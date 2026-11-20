@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+:root {
+  --font-sans: "Lexend", "Nunito", ui-sans-serif, system-ui, sans-serif;
+  --background: 35 60% 95%;
+  --foreground: 25 10% 25%;
+  --card: 38 55% 97%;
+  --card-foreground: 25 10% 25%;
+  --primary: 25 85% 55%;
+  --primary-foreground: 25 60% 10%;
+  --secondary: 35 45% 90%;
+  --secondary-foreground: 25 10% 25%;
+  --muted: 35 30% 90%;
+  --muted-foreground: 25 15% 40%;
+  --accent: 35 45% 88%;
+  --accent-foreground: 25 10% 25%;
+  --border: rgba(180, 110, 40, 0.25);
+  --canvas-bg-color: #f2e1c1;
+  --node-bg-default: #f4e8d0;
+  --node-label: #463f39;
+  --node-icon-color: #463f39;
+  --grid-dot-color: rgba(0, 0, 0, 0.1);
+  --glass-bg: rgba(255, 243, 230, 0.7);
+  --ws-radius: 20px;
+  --ws-blur: 7px;
+  --ws-shadow: 0 6px 24px 0 rgba(180, 110, 40, 0.18);
+  --hub-glass: rgba(255, 243, 230, 0.68);
+  --hub-text-main: #463f39;
+  --hub-text-muted: #756357;
+
+  --node-color-1: #48a788;
+  --node-color-2: #8a5a8b;
+  --node-color-3: #e87a4e;
+  --node-color-4: #417d9a;
+  --node-color-5: #b86f6f;
+  --node-color-6: #5d9b6f;
+  --node-color-7: #c9a050;
+  --node-color-8: #726a95;
+  --node-color-9: #3b8ea5;
+  --node-color-10: #9f7e69;
+  --node-color-11: #8d9e6f;
+  --node-color-12: #c46d5e;
+  --node-color-13: #6b717e;
+  --node-color-14: #c28cae;
+  --node-color-15: #5a9367;
+  --node-color-16: #d19a66;
+}
+
+@theme {
+  --font-sans: "Lexend", "Nunito", ui-sans-serif, system-ui, sans-serif;
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-border: var(--border);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  width: 100%;
+  overflow-x: hidden;
+  font-family: var(--font-sans);
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+  -webkit-font-smoothing: antialiased;
+}
+
+.material-symbols-rounded {
+  font-family: "Material Symbols Rounded";
+  font-weight: normal;
+  font-style: normal;
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-feature-settings: "liga";
+  font-feature-settings: "liga";
+  user-select: none;
+}
+
+.canvas-grid-dots {
+  background-color: var(--canvas-bg-color);
+  background-image: radial-gradient(var(--grid-dot-color) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+.hub-glass {
+  background: var(--hub-glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 6px 24px 0 rgba(180, 110, 40, 0.14);
+}
+
+.ws-card {
+  background: var(--node-bg-default);
+  border-radius: var(--ws-radius);
+  box-shadow: var(--ws-shadow);
+  border: 1px solid var(--border);
+}
+
+/* Clean custom scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(117, 99, 87, 0.25);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(117, 99, 87, 0.45);
+}

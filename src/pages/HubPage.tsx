@@ -1,0 +1,1677 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Icon } from '../components/Icon';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { BrandMark } from '../components/BrandMark';
+import { SiteFooter } from '../components/SiteFooter';
+import { useWorkspace } from '../data/WorkspaceContext';
+import { formatRelativeTime, getStorageStats, type WeaveSpace } from '../data/store';
+
+type HubTab = 'dashboard' | 'all' | 'starred' | 'pocket' | 'trash';
+type PocketViewMode = 'folders' | 'grid' | 'list' | 'graph';
+type PocketTypeFilter = 'all' | 'pdf' | 'image' | 'note';
+
+export function HubPage() {
+  const {
+    state,
+    createWeave,
+    updateWeave,
+    duplicateWeave,
+    trashWeave,
+    deleteWeavePermanently,
+    createFolder,
+    deleteFolder,
+    addTask,
+    toggleTask,
+    deleteTask,
+    addHabit,
+    toggleHabitDay,
+    deleteHabit,
+    setQuickDraft,
+    addPocketItem,
+    deletePocketItem,
+    resetAllData,
+  } = useWorkspace();
+
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [tab, setTab] = useState<HubTab>(() =>
+    searchParams.get('view') === 'pocket' ? 'pocket' : 'dashboard'
+  );
+  const [pocketView, setPocketView] = useState<PocketViewMode>('folders');
+  const [pocketFilter, setPocketFilter] = useState<PocketTypeFilter>('all');
+  const [pocketSearch, setPocketSearch] = useState('');
+  const [collapsedPocketGroups, setCollapsedPocketGroups] = useState<Set<string>>(new Set());
+  const pocketUploadRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get('view') === 'pocket') {
+      setTab('pocket');
+    }
+  }, [searchParams]);
+  const [search, setSearch] = useState('');
+  const [selectedFolderId, setSelectedFolderId] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<'updated' | 'title' | 'cards'>('updated');
+  const [listMode, setListMode] = useState<'grid' | 'list'>('grid');
+
+  // Modals / inline creation
+  const [newWeaveOpen, setNewWeaveOpen] = useState(false);
+  const [newWeaveTitle, setNewWeaveTitle] = useState('');
+  const [newWeaveFolder, setNewWeaveFolder] = useState<string>('');
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+
+  // Widget states
+  const [now, setNow] = useState(() => new Date());
+  const [taskInput, setTaskInput] = useState('');
+  const [habitInput, setHabitInput] = useState('');
+  const [pocketIdx, setPocketIdx] = useState(0);
+  const [addingPocket, setAddingPocket] = useState(false);
+  const [pocketTitle, setPocketTitle] = useState('');
+  const [pocketNote, setPocketNote] = useState('');
+  const [selectedCalDay, setSelectedCalDay] = useState(() => new Date().getDate());
+
+  // Card action menu / rename
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const stats = useMemo(() => getStorageStats(state), [state]);
+
+  const greetingText = useMemo(() => {
+    const h = now.getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 18) return 'Good afternoon';
+    return 'Good evening';
+  }, [now]);
+
+  const activeWeaves = useMemo(
+    () => state.weaves.filter((w) => !w.trashed),
+    [state.weaves]
+  );
+
+  const recentWeaves = useMemo(
+    () => [...activeWeaves].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4),
+    [activeWeaves]
+  );
+
+  const filteredWeaves = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    let list = state.weaves.filter((w) => {
+      if (tab === 'trash') return w.trashed;
+      if (w.trashed) return false;
+      if (tab === 'starred' && !w.starred) return false;
+      if (selectedFolderId !== 'all' && w.folderId !== selectedFolderId) return false;
+      if (q) {
+        const hay = `${w.title} ${w.description} ${w.nodes.map((n) => n.title).join(' ')}`.toLowerCase();
+        return hay.includes(q);
+      }
+      return true;
+    });
+    list = [...list].sort((a, b) => {
+      if (sortBy === 'title') return a.title.localeCompare(b.title);
+      if (sortBy === 'cards') return b.nodes.length - a.nodes.length;
+      return b.updatedAt - a.updatedAt;
+    });
+    return list;
+  }, [state.weaves, tab, selectedFolderId, search, sortBy]);
+
+  const handleCreateWeave = (e: React.FormEvent) => {
+    e.preventDefault();
+    const w = createWeave(newWeaveTitle || 'Untitled Weave', newWeaveFolder || null);
+    setNewWeaveTitle('');
+    setNewWeaveOpen(false);
+    navigate(`/space/${w.id}`);
+  };
+
+  const handleCreateFolder = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newFolderName.trim()) return;
+    createFolder(newFolderName.trim());
+    setNewFolderName('');
+    setNewFolderOpen(false);
+  };
+
+  const convertDraftToWeave = () => {
+    const lines = state.quickDraft
+      .split('\n')
+      .map((l) => l.replace(/^[-*]\s*/, '').trim())
+      .filter(Boolean);
+    const title = lines[0] || 'Quick Draft Weave';
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const nodes = (lines.length ? lines : [title]).map((line, idx) => ({
+      id: `draft-${Date.now()}-${idx}`,
+      title: line,
+      notes: idx === 0 ? 'Created from Hub Quick Draft' : 'Draft item',
+      x: idx === 0 ? 380 : 140 + ((idx - 1) % 3) * 260,
+      y: idx === 0 ? 120 : 300 + Math.floor((idx - 1) / 3) * 140,
+      width: 235,
+      color: idx === 0 ? '#ee7c2b' : '#f4e8d0',
+      status: 'Backlog' as const,
+      priority: 'Medium' as const,
+      startDate: todayIso,
+      dueDate: todayIso,
+      tags: ['draft'],
+      kind: 'card' as const,
+    }));
+    const created = createWeave(title, state.folders[0]?.id ?? null, nodes);
+    navigate(`/space/${created.id}`);
+  };
+
+  // Analog clock angles
+  const secsAngle = now.getSeconds() * 6;
+  const minsAngle = now.getMinutes() * 6 + now.getSeconds() * 0.1;
+  const hrsAngle = (now.getHours() % 12) * 30 + now.getMinutes() * 0.5;
+
+  // Calendar grid
+  const calYear = now.getFullYear();
+  const calMonth = now.getMonth();
+  const calMonthName = now.toLocaleString('en-US', { month: 'long' });
+  const firstDay = new Date(calYear, calMonth, 1).getDay();
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  const calCells: (number | null)[] = [
+    ...Array.from({ length: firstDay }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+  ];
+
+  const selectedDateIso = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(
+    selectedCalDay
+  ).padStart(2, '0')}`;
+  const dueOnSelectedDay = activeWeaves.flatMap((w) =>
+    w.nodes
+      .filter((n) => n.dueDate === selectedDateIso)
+      .map((n) => ({ weaveId: w.id, weaveTitle: w.title, nodeTitle: n.title }))
+  );
+
+  const safePocketIdx = state.pocket.length ? pocketIdx % state.pocket.length : 0;
+  const activePocket = state.pocket[safePocketIdx];
+
+  return (
+    <div className="min-h-screen w-full canvas-grid-dots flex flex-col">
+      {/* Hub Top Bar */}
+      <header className="sticky top-0 z-40 px-4 pt-3 pb-2">
+        <div className="max-w-7xl mx-auto rounded-[20px] hub-glass px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Link to="/" className="flex items-center gap-2 font-bold text-foreground">
+              <BrandMark className="w-7 h-7" />
+              <span className="text-[15px]">Mind Weaver</span>
+            </Link>
+            <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary">
+              Hub
+            </span>
+          </div>
+
+          {/* Nav Tabs */}
+          <div className="flex items-center gap-1 overflow-x-auto max-w-full">
+            {(
+              [
+                ['dashboard', 'dashboard', 'Dashboard'],
+                ['all', 'grid_view', 'Weaves'],
+                ['starred', 'star', 'Starred'],
+                ['pocket', 'bookmarks', `My Pocket (${state.pocket.length})`],
+                ['trash', 'delete', `Trash (${stats.trashedCount})`],
+              ] as const
+            ).map(([id, icon, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setTab(id);
+                  if (id === 'pocket') {
+                    setSearchParams({ view: 'pocket' });
+                  } else if (searchParams.has('view')) {
+                    setSearchParams({});
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold whitespace-nowrap transition-colors ${
+                  tab === id
+                    ? 'bg-primary text-white shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-black/5'
+                }`}
+              >
+                <Icon name={icon} className="w-4 h-4" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Search & Actions */}
+          <div className="flex items-center gap-2 w-full md:w-auto">
+            <div className="relative flex-1 md:w-56">
+              <Icon name="search" className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search weaves & cards..."
+                className="w-full h-8 pl-8 pr-3 rounded-full bg-background/80 border border-border text-[12px] outline-none focus:border-primary"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setNewWeaveOpen(true)}
+              className="h-8 px-3.5 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1 shrink-0 hover:opacity-90"
+            >
+              <Icon name="add" className="w-4 h-4" />
+              <span>New Weave</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Hub Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 py-5 space-y-5">
+        {tab === 'dashboard' && (
+          <section className="grid grid-cols-1 md:grid-cols-6 xl:grid-cols-12 gap-4">
+            {/* 1. Greeting Widget (12 cols) */}
+            <div className="md:col-span-6 xl:col-span-12 rounded-2xl hub-glass p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
+                  {now.toLocaleDateString('en-US', {
+                    weekday: 'long',
+                    month: 'long',
+                    day: 'numeric',
+                  })}
+                </p>
+                <h1 className="text-2xl md:text-3xl font-bold text-foreground">
+                  {greetingText}, Workspace Ready
+                </h1>
+                <p className="text-[13px] text-muted-foreground mt-1">
+                  {stats.weaveCount} active weaves · {stats.totalCards} cards ·{' '}
+                  {state.tasks.filter((t) => !t.done).length} open tasks
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNewWeaveOpen(true)}
+                  className="px-4 py-2 rounded-full bg-primary text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-90"
+                >
+                  <Icon name="add_circle" className="w-[18px] h-[18px]" />
+                  <span>Create Weave</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNewFolderOpen(true)}
+                  className="px-4 py-2 rounded-full bg-card border border-border text-foreground text-[13px] font-semibold inline-flex items-center gap-1.5 hover:bg-muted"
+                >
+                  <Icon name="create_new_folder" className="w-[18px] h-[18px]" />
+                  <span>New Folder</span>
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Recent Weaves Widget (8 cols) */}
+            <div className="md:col-span-6 xl:col-span-8 rounded-2xl hub-glass p-4 flex flex-col">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <Icon name="history" className="w-4 h-4 text-primary" />
+                  <span>Recent weaves</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('all')}
+                  className="text-[12px] font-semibold text-primary hover:underline"
+                >
+                  View all ({activeWeaves.length})
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+                {recentWeaves.map((w) => {
+                  const folder = state.folders.find((f) => f.id === w.folderId);
+                  return (
+                    <div
+                      key={w.id}
+                      onClick={() => navigate(`/space/${w.id}`)}
+                      className="rounded-2xl bg-card/90 border border-border p-3.5 cursor-pointer hover:border-primary/60 hover:shadow-md transition-all flex flex-col justify-between gap-2"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                            {folder?.name ?? 'Workspace'}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground">
+                            {formatRelativeTime(w.updatedAt)}
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-[14px] text-foreground truncate">{w.title}</h3>
+                        <p className="text-[12px] text-muted-foreground line-clamp-2 mt-0.5">
+                          {w.description}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/50">
+                        <span>
+                          {w.nodes.length} cards · {w.edges.length} links
+                        </span>
+                        <span className="font-semibold text-primary capitalize">{w.lastView}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3. Clock + Analog Clock Widget (4 cols) */}
+            <div className="md:col-span-3 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col justify-between">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <Icon name="schedule" className="w-4 h-4 text-primary" />
+                  <span>Clock &amp; Analog clock</span>
+                </div>
+                <span className="text-[11px] font-medium text-muted-foreground">Local time</span>
+              </div>
+              <div className="flex items-center justify-between gap-4 my-3">
+                <div>
+                  <div className="text-3xl font-bold tabular-nums tracking-tight text-foreground">
+                    {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </div>
+                  <div className="text-[12px] text-muted-foreground mt-1">
+                    {now.toLocaleTimeString([], { second: '2-digit' })} sec ·{' '}
+                    {now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  </div>
+                </div>
+                <svg viewBox="0 0 100 100" className="w-24 h-24 shrink-0" aria-label="Analog clock">
+                  <circle cx="50" cy="50" r="46" fill="#FAF4EB" stroke="#EE7C2B" strokeWidth="3" />
+                  {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => (
+                    <line
+                      key={deg}
+                      x1="50"
+                      y1="8"
+                      x2="50"
+                      y2="13"
+                      stroke="#756357"
+                      strokeWidth="2"
+                      transform={`rotate(${deg} 50 50)`}
+                    />
+                  ))}
+                  <line
+                    x1="50"
+                    y1="50"
+                    x2="50"
+                    y2="27"
+                    stroke="#463F39"
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    transform={`rotate(${hrsAngle} 50 50)`}
+                  />
+                  <line
+                    x1="50"
+                    y1="50"
+                    x2="50"
+                    y2="18"
+                    stroke="#463F39"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    transform={`rotate(${minsAngle} 50 50)`}
+                  />
+                  <line
+                    x1="50"
+                    y1="54"
+                    x2="50"
+                    y2="14"
+                    stroke="#EE7C2B"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    transform={`rotate(${secsAngle} 50 50)`}
+                  />
+                  <circle cx="50" cy="50" r="3.5" fill="#EE7C2B" />
+                </svg>
+              </div>
+            </div>
+
+            {/* 4. Quick Draft Widget (5 cols) */}
+            <div className="md:col-span-6 xl:col-span-5 rounded-2xl hub-glass p-4 flex flex-col">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <Icon name="edit_note" className="w-4 h-4 text-primary" />
+                  <span>Quick Draft</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuickDraft('')}
+                    className="text-[11px] text-muted-foreground hover:text-foreground"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    type="button"
+                    onClick={convertDraftToWeave}
+                    className="px-2.5 py-1 rounded-full bg-primary/15 text-primary text-[11px] font-semibold hover:bg-primary/25"
+                  >
+                    Convert to Weave
+                  </button>
+                </div>
+              </div>
+              <textarea
+                rows={5}
+                value={state.quickDraft}
+                onChange={(e) => setQuickDraft(e.target.value)}
+                placeholder="Jot down quick ideas, outline bullets, or notes..."
+                className="flex-1 w-full rounded-xl bg-card/80 border border-border p-3 text-[13px] text-foreground outline-none focus:border-primary resize-none leading-relaxed"
+              />
+              <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
+                <span>Auto-saved locally</span>
+                <span>{state.quickDraft.length} chars</span>
+              </div>
+            </div>
+
+            {/* 5. Tasks Widget (4 cols) */}
+            <div className="md:col-span-3 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <Icon name="checklist" className="w-4 h-4 text-primary" />
+                  <span>Tasks</span>
+                </div>
+                <span className="text-[11px] font-semibold text-primary">
+                  {state.tasks.filter((t) => t.done).length}/{state.tasks.length} done
+                </span>
+              </div>
+              <div className="flex gap-1.5 mb-2.5">
+                <input
+                  type="text"
+                  value={taskInput}
+                  onChange={(e) => setTaskInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && taskInput.trim()) {
+                      addTask(taskInput);
+                      setTaskInput('');
+                    }
+                  }}
+                  placeholder="Add a task..."
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-xl bg-card/90 border border-border text-[12px] outline-none focus:border-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!taskInput.trim()) return;
+                    addTask(taskInput);
+                    setTaskInput('');
+                  }}
+                  className="h-8 px-3 rounded-xl bg-primary text-white text-[12px] font-semibold"
+                >
+                  Add
+                </button>
+              </div>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                {state.tasks.map((t) => (
+                  <div
+                    key={t.id}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-card/70 px-2.5 py-1.5 text-[12px]"
+                  >
+                    <label className="flex items-center gap-2 cursor-pointer min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={t.done}
+                        onChange={() => toggleTask(t.id)}
+                        className="accent-[#ee7c2b]"
+                      />
+                      <span
+                        className={`truncate ${
+                          t.done ? 'line-through text-muted-foreground' : 'text-foreground'
+                        }`}
+                      >
+                        {t.text}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => deleteTask(t.id)}
+                      className="text-muted-foreground hover:text-red-700"
+                      aria-label="Delete task"
+                    >
+                      <Icon name="close" className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* 6. Storage Widget (3 cols) */}
+            <div className="md:col-span-3 xl:col-span-3 rounded-2xl hub-glass p-4 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-3">
+                  <Icon name="database" className="w-4 h-4 text-primary" />
+                  <span>Storage</span>
+                </div>
+                <div className="text-2xl font-bold text-foreground">{stats.kb} KB</div>
+                <p className="text-[12px] text-muted-foreground mb-3">
+                  of {stats.quotaKb} KB local browser quota
+                </p>
+                <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden mb-3">
+                  <div
+                    className="h-full bg-primary rounded-full"
+                    style={{ width: `${Math.min(100, Math.max(4, (stats.kb / stats.quotaKb) * 100))}%` }}
+                  />
+                </div>
+                <div className="space-y-1 text-[12px] text-muted-foreground">
+                  <div className="flex justify-between">
+                    <span>Weaves</span>
+                    <span className="font-semibold text-foreground">{stats.weaveCount}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Folders</span>
+                    <span className="font-semibold text-foreground">{stats.folderCount}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Cards &amp; Links</span>
+                    <span className="font-semibold text-foreground">
+                      {stats.totalCards} / {stats.totalEdges}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={resetAllData}
+                className="mt-3 w-full py-1.5 rounded-xl bg-muted hover:bg-accent text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors"
+              >
+                Reset demo workspace
+              </button>
+            </div>
+
+            {/* 7. Calendar Widget (4 cols) */}
+            <div className="md:col-span-6 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <Icon name="calendar_month" className="w-4 h-4 text-primary" />
+                  <span>Calendar</span>
+                </div>
+                <span className="text-[12px] font-bold text-foreground">
+                  {calMonthName} {calYear}
+                </span>
+              </div>
+              <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-muted-foreground mb-1">
+                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                  <span key={d}>{d}</span>
+                ))}
+              </div>
+              <div className="grid grid-cols-7 gap-1 text-center text-[11px]">
+                {calCells.map((day, idx) =>
+                  day === null ? (
+                    <span key={idx} />
+                  ) : (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedCalDay(day)}
+                      className={`h-7 w-7 mx-auto rounded-full flex items-center justify-center font-medium transition-colors ${
+                        day === selectedCalDay
+                          ? 'bg-primary text-white font-bold'
+                          : day === now.getDate()
+                            ? 'bg-primary/15 text-primary font-bold'
+                            : 'hover:bg-black/5 text-foreground'
+                      }`}
+                    >
+                      {day}
+                    </button>
+                  )
+                )}
+              </div>
+              <div className="mt-2.5 pt-2 border-t border-border/60 text-[11px]">
+                {dueOnSelectedDay.length > 0 ? (
+                  <div className="space-y-1">
+                    {dueOnSelectedDay.slice(0, 2).map((item, i) => (
+                      <Link
+                        key={i}
+                        to={`/space/${item.weaveId}`}
+                        className="block truncate text-primary font-medium hover:underline"
+                      >
+                        • {item.nodeTitle} ({item.weaveTitle})
+                      </Link>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-muted-foreground">No cards due on {selectedDateIso}</span>
+                )}
+              </div>
+            </div>
+
+            {/* 8. Habit Tracker Widget (4 cols) */}
+            <div className="md:col-span-6 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <Icon name="check_circle" className="w-4 h-4 text-primary" />
+                  <span>Habit tracker</span>
+                </div>
+                <span className="text-[11px] text-muted-foreground">Mon–Sun</span>
+              </div>
+              <div className="space-y-2 flex-1">
+                {state.habits.map((h) => {
+                  const count = h.days.filter(Boolean).length;
+                  return (
+                    <div key={h.id} className="rounded-xl bg-card/75 p-2 space-y-1.5">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="font-semibold truncate">{h.name}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[11px] font-bold text-primary">{count}/7</span>
+                          <button
+                            type="button"
+                            onClick={() => deleteHabit(h.id)}
+                            className="text-muted-foreground hover:text-red-700"
+                            aria-label="Remove habit"
+                          >
+                            <Icon name="close" className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-7 gap-1">
+                        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((lbl, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => toggleHabitDay(h.id, idx)}
+                            className={`h-6 rounded-lg text-[10px] font-bold transition-colors ${
+                              h.days[idx]
+                                ? 'bg-primary text-white'
+                                : 'bg-muted/80 text-muted-foreground hover:bg-accent'
+                            }`}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex gap-1.5 mt-2.5">
+                <input
+                  type="text"
+                  value={habitInput}
+                  onChange={(e) => setHabitInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && habitInput.trim()) {
+                      addHabit(habitInput);
+                      setHabitInput('');
+                    }
+                  }}
+                  placeholder="New habit..."
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-xl bg-card/90 border border-border text-[12px] outline-none focus:border-primary"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!habitInput.trim()) return;
+                    addHabit(habitInput);
+                    setHabitInput('');
+                  }}
+                  className="h-8 px-3 rounded-xl bg-primary text-white text-[12px] font-semibold"
+                >
+                  Add
+                </button>
+              </div>
+            </div>
+
+            {/* 9. Pocket Slider Widget (4 cols) */}
+            <div className="md:col-span-6 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col justify-between">
+              <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <Icon name="bookmarks" className="w-4 h-4 text-primary" />
+                  <span>Pocket slider</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAddingPocket((v) => !v)}
+                  className="text-[11px] font-semibold text-primary hover:underline"
+                >
+                  {addingPocket ? 'Cancel' : '+ Add clip'}
+                </button>
+              </div>
+
+              {addingPocket ? (
+                <div className="space-y-2 my-1">
+                  <input
+                    type="text"
+                    value={pocketTitle}
+                    onChange={(e) => setPocketTitle(e.target.value)}
+                    placeholder="Clip title..."
+                    className="w-full h-8 px-2.5 rounded-xl bg-card border border-border text-[12px] outline-none focus:border-primary"
+                  />
+                  <textarea
+                    rows={3}
+                    value={pocketNote}
+                    onChange={(e) => setPocketNote(e.target.value)}
+                    placeholder="Saved excerpt or note..."
+                    className="w-full p-2.5 rounded-xl bg-card border border-border text-[12px] outline-none focus:border-primary resize-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!pocketTitle.trim()) return;
+                      addPocketItem({
+                        title: pocketTitle.trim(),
+                        category: 'Saved Clip',
+                        note: pocketNote.trim() || 'Quick saved reference',
+                      });
+                      setPocketTitle('');
+                      setPocketNote('');
+                      setAddingPocket(false);
+                      setPocketIdx(0);
+                    }}
+                    className="w-full h-8 rounded-xl bg-primary text-white text-[12px] font-semibold"
+                  >
+                    Save to Pocket
+                  </button>
+                </div>
+              ) : activePocket ? (
+                <div className="rounded-2xl bg-card/85 border border-border p-3.5 flex-1 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary">
+                        {activePocket.category}
+                      </span>
+                      {state.pocket.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => deletePocketItem(activePocket.id)}
+                          className="text-muted-foreground hover:text-red-700"
+                          aria-label="Delete clip"
+                        >
+                          <Icon name="delete" className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <h4 className="font-bold text-[14px] text-foreground">{activePocket.title}</h4>
+                    <p className="text-[12px] text-muted-foreground mt-1 leading-relaxed">
+                      {activePocket.note}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between pt-3 mt-2 border-t border-border/50">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPocketIdx((i) => (i - 1 + state.pocket.length) % state.pocket.length)
+                      }
+                      className="w-7 h-7 rounded-full bg-muted hover:bg-accent flex items-center justify-center"
+                      aria-label="Previous clip"
+                    >
+                      <Icon name="chevron_left" className="w-4 h-4" />
+                    </button>
+                    <div className="flex items-center gap-1">
+                      {state.pocket.map((p, idx) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setPocketIdx(idx)}
+                          className={`w-2 h-2 rounded-full transition-colors ${
+                            idx === safePocketIdx ? 'bg-primary' : 'bg-muted-foreground/30'
+                          }`}
+                          aria-label={`Clip ${idx + 1}`}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPocketIdx((i) => (i + 1) % state.pocket.length)}
+                      className="w-7 h-7 rounded-full bg-muted hover:bg-accent flex items-center justify-center"
+                      aria-label="Next clip"
+                    >
+                      <Icon name="chevron_right" className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </section>
+        )}
+
+        {tab === 'pocket' && (() => {
+          const q = pocketSearch.trim().toLowerCase();
+          const normalized = state.pocket.map((item) => {
+            const inferredKind =
+              item.kind ??
+              (item.url?.toLowerCase().endsWith('.pdf') || item.category.toLowerCase() === 'pdf'
+                ? 'pdf'
+                : item.url && /\.(png|jpe?g|gif|webp|svg)$/i.test(item.url)
+                ? 'image'
+                : 'note');
+            return { ...item, resolvedKind: inferredKind };
+          });
+          const pdfCount = normalized.filter((i) => i.resolvedKind === 'pdf').length;
+          const imgCount = normalized.filter((i) => i.resolvedKind === 'image').length;
+          const noteCount = normalized.filter((i) => i.resolvedKind === 'note').length;
+
+          const visibleItems = normalized.filter((i) => {
+            if (pocketFilter !== 'all' && i.resolvedKind !== pocketFilter) return false;
+            if (q && !`${i.title} ${i.note} ${i.category}`.toLowerCase().includes(q)) return false;
+            return true;
+          });
+
+          const groupMap = new Map<string, typeof visibleItems>();
+          visibleItems.forEach((item) => {
+            const grp = item.weaveTitle || item.category || 'Saved Assets';
+            const arr = groupMap.get(grp) ?? [];
+            arr.push(item);
+            groupMap.set(grp, arr);
+          });
+          const groups = Array.from(groupMap.entries());
+
+          return (
+            <section className="rounded-2xl hub-glass p-4 md:p-6 space-y-4">
+              {/* Top Header Row */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Icon name="bookmarks" className="w-5 h-5 text-primary" />
+                  <h1 className="text-xl font-bold text-foreground">My Pocket</h1>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="relative w-52 sm:w-64">
+                    <Icon
+                      name="search"
+                      className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+                    />
+                    <input
+                      type="search"
+                      value={pocketSearch}
+                      onChange={(e) => setPocketSearch(e.target.value)}
+                      placeholder="Search your Pocket"
+                      className="w-full h-9 pl-9 pr-3 rounded-full bg-card/90 border border-border text-[12px] outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  {/* View Switcher: Folders | Grid | List | Graph */}
+                  <div className="flex items-center p-1 rounded-full bg-card/90 border border-border shadow-sm">
+                    {(
+                      [
+                        ['folders', 'folder', 'Folders'],
+                        ['grid', 'grid_view', 'Grid'],
+                        ['list', 'list', 'List'],
+                        ['graph', 'hub', 'Graph'],
+                      ] as const
+                    ).map(([vId, vIcon, vLabel]) => (
+                      <button
+                        key={vId}
+                        type="button"
+                        onClick={() => setPocketView(vId)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold transition-colors ${
+                          pocketView === vId
+                            ? 'bg-background text-foreground shadow-sm border border-border/60'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        <Icon name={vIcon} className="w-3.5 h-3.5" />
+                        <span>{vLabel}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Upload button */}
+                  <input
+                    ref={pocketUploadRef}
+                    type="file"
+                    accept="image/*,application/pdf,.txt,.md"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+                      const isImg = file.type.startsWith('image/');
+                      const kind = isPdf ? 'pdf' : isImg ? 'image' : 'file';
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        const result = typeof reader.result === 'string' ? reader.result : '';
+                        addPocketItem({
+                          title: file.name,
+                          category: isPdf ? 'PDF' : isImg ? 'Image' : 'File',
+                          note: `${(file.size / 1024).toFixed(1)} KB uploaded`,
+                          url: result || undefined,
+                          kind,
+                          createdAt: Date.now(),
+                        });
+                      };
+                      if (file.size <= 1800000) {
+                        reader.readAsDataURL(file);
+                      } else {
+                        addPocketItem({
+                          title: file.name,
+                          category: isPdf ? 'PDF' : isImg ? 'Image' : 'File',
+                          note: `${(file.size / 1024).toFixed(1)} KB uploaded`,
+                          url: URL.createObjectURL(file),
+                          kind,
+                          createdAt: Date.now(),
+                        });
+                      }
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => pocketUploadRef.current?.click()}
+                    className="h-9 px-4 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-90"
+                  >
+                    <Icon name="download" className="w-4 h-4 rotate-180" />
+                    <span>Upload</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Filter pills + Expand/Collapse */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ['all', `All (${normalized.length})`],
+                      ['pdf', `PDF ${pdfCount}`],
+                      ['image', `Images ${imgCount}`],
+                      ['note', `Notes ${noteCount}`],
+                    ] as const
+                  ).map(([fId, fLabel]) => (
+                    <button
+                      key={fId}
+                      type="button"
+                      onClick={() => setPocketFilter(fId)}
+                      className={`px-3 py-1 rounded-full text-[12px] font-semibold border transition-colors ${
+                        pocketFilter === fId
+                          ? 'bg-primary/15 border-primary text-primary'
+                          : 'bg-card/80 border-border text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {fLabel}
+                    </button>
+                  ))}
+                </div>
+
+                {(pocketView === 'grid' || pocketView === 'list') && groups.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setCollapsedPocketGroups(new Set())}
+                      className="px-3 py-1 rounded-full bg-card border border-border text-[11px] font-semibold hover:bg-muted"
+                    >
+                      Expand all
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCollapsedPocketGroups(new Set(groups.map(([g]) => g)))}
+                      className="px-3 py-1 rounded-full bg-card border border-border text-[11px] font-semibold hover:bg-muted"
+                    >
+                      Collapse all
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Pocket Content */}
+              {visibleItems.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-border p-10 text-center space-y-2">
+                  <p className="font-semibold text-foreground">No items in My Pocket</p>
+                  <p className="text-[12px] text-muted-foreground">
+                    Save cards from any weave or click Upload to add PDFs, images, or notes.
+                  </p>
+                </div>
+              ) : pocketView === 'folders' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {groups.map(([grpName, items]) => (
+                    <button
+                      key={grpName}
+                      type="button"
+                      onClick={() => setPocketView('grid')}
+                      className="rounded-2xl bg-card/90 border border-border p-3.5 text-left hover:border-primary/60 hover:shadow-md transition-all space-y-3"
+                    >
+                      <div className="grid grid-cols-2 gap-1.5 p-2 rounded-xl bg-background/70 border border-border/60 h-28">
+                        {[0, 1, 2, 3].map((slot) => {
+                          const slotItem = items[slot];
+                          return (
+                            <div
+                              key={slot}
+                              className="rounded-lg bg-muted/70 overflow-hidden flex items-center justify-center text-[10px] font-semibold text-muted-foreground px-1 truncate"
+                            >
+                              {slotItem ? (
+                                slotItem.resolvedKind === 'image' && slotItem.url ? (
+                                  <img
+                                    src={slotItem.url}
+                                    alt={slotItem.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <span className="truncate">{slotItem.title}</span>
+                                )
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 font-bold text-[13px] text-foreground truncate">
+                          <span className="w-2.5 h-2.5 rounded-full bg-foreground/70 shrink-0" />
+                          <span className="truncate">{grpName}</span>
+                        </span>
+                        <span className="text-[12px] text-muted-foreground font-semibold shrink-0">
+                          {items.length}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : pocketView === 'grid' ? (
+                <div className="space-y-5">
+                  {groups.map(([grpName, items]) => {
+                    const isCollapsed = collapsedPocketGroups.has(grpName);
+                    const linkedWeaveId = items.find((i) => i.weaveId)?.weaveId;
+                    return (
+                      <div key={grpName} className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCollapsedPocketGroups((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(grpName)) next.delete(grpName);
+                                else next.add(grpName);
+                                return next;
+                              })
+                            }
+                            className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wider text-foreground hover:text-primary"
+                          >
+                            <Icon
+                              name={isCollapsed ? 'chevron_right' : 'expand_more'}
+                              className="w-4 h-4"
+                            />
+                            <span className="w-2.5 h-2.5 rounded-full bg-primary" />
+                            <span>{grpName}</span>
+                            <span className="text-muted-foreground font-semibold">{items.length}</span>
+                          </button>
+                          {linkedWeaveId && (
+                            <Link
+                              to={`/space/${linkedWeaveId}`}
+                              className="text-[12px] font-semibold text-primary hover:underline"
+                            >
+                              Open weave →
+                            </Link>
+                          )}
+                        </div>
+                        {!isCollapsed && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                            {items.map((item) => (
+                              <div
+                                key={item.id}
+                                className="rounded-2xl bg-card/90 border border-border p-3.5 flex flex-col justify-between gap-2.5 hover:shadow-md transition-shadow"
+                              >
+                                {item.resolvedKind === 'image' && item.url ? (
+                                  <img
+                                    src={item.url}
+                                    alt={item.title}
+                                    className="w-full h-32 object-cover rounded-xl border border-border/60"
+                                  />
+                                ) : item.resolvedKind === 'pdf' ? (
+                                  <div className="w-full h-24 rounded-xl bg-primary/10 border border-primary/20 flex flex-col items-center justify-center gap-1 text-primary">
+                                    <Icon name="picture_as_pdf" className="w-7 h-7" />
+                                    <span className="text-[10px] font-bold uppercase">PDF Document</span>
+                                  </div>
+                                ) : null}
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                                      {item.category}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => deletePocketItem(item.id)}
+                                      className="p-1 rounded-full text-muted-foreground hover:text-red-600 hover:bg-red-500/10"
+                                      title="Delete item"
+                                    >
+                                      <Icon name="delete" className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                  <h3 className="font-bold text-[13px] text-foreground truncate">
+                                    {item.title}
+                                  </h3>
+                                  <p className="text-[12px] text-muted-foreground line-clamp-2">
+                                    {item.note}
+                                  </p>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : pocketView === 'list' ? (
+                <div className="space-y-4">
+                  {groups.map(([grpName, items]) => {
+                    const isCollapsed = collapsedPocketGroups.has(grpName);
+                    const linkedWeaveId = items.find((i) => i.weaveId)?.weaveId;
+                    return (
+                      <div key={grpName} className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCollapsedPocketGroups((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(grpName)) next.delete(grpName);
+                                else next.add(grpName);
+                                return next;
+                              })
+                            }
+                            className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wider text-foreground hover:text-primary"
+                          >
+                            <Icon
+                              name={isCollapsed ? 'chevron_right' : 'expand_more'}
+                              className="w-4 h-4"
+                            />
+                            <span className="w-2.5 h-2.5 rounded-full bg-primary" />
+                            <span>{grpName}</span>
+                            <span className="text-muted-foreground font-semibold">{items.length}</span>
+                          </button>
+                          {linkedWeaveId && (
+                            <Link
+                              to={`/space/${linkedWeaveId}`}
+                              className="text-[12px] font-semibold text-primary hover:underline"
+                            >
+                              Open weave →
+                            </Link>
+                          )}
+                        </div>
+                        {!isCollapsed && (
+                          <div className="rounded-2xl bg-card/85 border border-border divide-y divide-border/60">
+                            {items.map((item) => (
+                              <div
+                                key={item.id}
+                                className="px-4 py-2.5 flex items-center justify-between gap-4 hover:bg-primary/5"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-semibold text-[13px] text-foreground truncate">
+                                    {item.title}
+                                  </div>
+                                  <div className="text-[11px] text-muted-foreground truncate">
+                                    {item.note}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-4 shrink-0 text-[11px] text-muted-foreground">
+                                  <span className="font-bold uppercase px-2 py-0.5 rounded-full bg-muted text-foreground">
+                                    {item.resolvedKind.toUpperCase()}
+                                  </span>
+                                  <span>
+                                    {item.createdAt
+                                      ? new Date(item.createdAt).toLocaleDateString()
+                                      : 'Saved'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => deletePocketItem(item.id)}
+                                    className="p-1 rounded-full hover:text-red-600 hover:bg-red-500/10"
+                                    title="Delete item"
+                                  >
+                                    <Icon name="delete" className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                /* Graph View */
+                <div className="rounded-2xl bg-card/85 border border-border p-4 overflow-x-auto">
+                  <svg viewBox="0 0 820 380" className="w-full h-[360px] min-w-[640px]">
+                    {/* Center hub */}
+                    <circle cx="410" cy="190" r="40" fill="#ee7c2b" fillOpacity="0.18" stroke="#ee7c2b" strokeWidth="2.5" />
+                    <text x="410" y="194" textAnchor="middle" fill="#29170a" fontSize="13" fontWeight="700">
+                      My Pocket
+                    </text>
+
+                    {groups.map(([grpName, items], gIdx) => {
+                      const gAngle = (gIdx / Math.max(1, groups.length)) * Math.PI * 2 - Math.PI / 2;
+                      const gx = 410 + Math.cos(gAngle) * 145;
+                      const gy = 190 + Math.sin(gAngle) * 110;
+                      return (
+                        <g key={grpName}>
+                          <line x1="410" y1="190" x2={gx} y2={gy} stroke="#ee7c2b" strokeOpacity="0.45" strokeWidth="2" strokeDasharray="4 4" />
+                          {items.slice(0, 5).map((item, iIdx) => {
+                            const spread = (iIdx - (Math.min(items.length, 5) - 1) / 2) * 0.42;
+                            const ix = gx + Math.cos(gAngle + spread) * 115;
+                            const iy = gy + Math.sin(gAngle + spread) * 75;
+                            return (
+                              <g key={item.id}>
+                                <line x1={gx} y1={gy} x2={ix} y2={iy} stroke="#8f7868" strokeOpacity="0.4" strokeWidth="1.5" />
+                                <rect x={ix - 54} y={iy - 15} width="108" height="30" rx="12" fill="#fffaf3" stroke="#e2ceb0" strokeWidth="1.5" />
+                                <text x={ix} y={iy + 4} textAnchor="middle" fill="#463f39" fontSize="10" fontWeight="600">
+                                  {item.title.length > 14 ? `${item.title.slice(0, 14)}…` : item.title}
+                                </text>
+                              </g>
+                            );
+                          })}
+                          <rect x={gx - 56} y={gy - 16} width="112" height="32" rx="16" fill="#f4e8d0" stroke="#ee7c2b" strokeWidth="1.8" />
+                          <text x={gx} y={gy + 4} textAnchor="middle" fill="#29170a" fontSize="11" fontWeight="700">
+                            {grpName.length > 14 ? `${grpName.slice(0, 14)}…` : grpName}
+                          </text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              )}
+            </section>
+          );
+        })()}
+
+        {/* 10. Weave List & Folder Explorer (shown on non-pocket tabs) */}
+        {tab !== 'pocket' && (
+        <section className="rounded-2xl hub-glass p-4 md:p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Icon name="folder_open" className="w-[18px] h-[18px] text-primary" />
+              <h2 className="text-lg font-bold text-foreground">
+                {tab === 'trash'
+                  ? 'Trash'
+                  : tab === 'starred'
+                    ? 'Starred Weaves'
+                    : 'Weave list'}
+              </h2>
+              <span className="text-[12px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground font-semibold">
+                {filteredWeaves.length}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as 'updated' | 'title' | 'cards')}
+                className="h-8 px-3 rounded-full bg-card border border-border text-[12px] font-medium"
+              >
+                <option value="updated">Sort: Recently updated</option>
+                <option value="title">Sort: Title A–Z</option>
+                <option value="cards">Sort: Most cards</option>
+              </select>
+
+              <div className="flex items-center p-0.5 rounded-full bg-muted/80">
+                <button
+                  type="button"
+                  onClick={() => setListMode('grid')}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                    listMode === 'grid' ? 'bg-card shadow-sm text-primary' : 'text-muted-foreground'
+                  }`}
+                  aria-label="Grid view"
+                >
+                  <Icon name="grid_view" className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setListMode('list')}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                    listMode === 'list' ? 'bg-card shadow-sm text-primary' : 'text-muted-foreground'
+                  }`}
+                  aria-label="List view"
+                >
+                  <Icon name="view_list" className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Folder Filter Pills */}
+          {tab !== 'trash' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedFolderId('all')}
+                className={`px-3 py-1 rounded-full text-[12px] font-semibold transition-colors ${
+                  selectedFolderId === 'all'
+                    ? 'bg-primary text-white'
+                    : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                All Folders
+              </button>
+              {state.folders.map((fld) => (
+                <div key={fld.id} className="inline-flex items-center group">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFolderId(fld.id)}
+                    className={`px-3 py-1 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      selectedFolderId === fld.id
+                        ? 'bg-primary text-white'
+                        : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ backgroundColor: fld.color }}
+                    />
+                    <span>{fld.name}</span>
+                  </button>
+                  {state.folders.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (selectedFolderId === fld.id) setSelectedFolderId('all');
+                        deleteFolder(fld.id);
+                      }}
+                      title="Delete folder"
+                      className="ml-0.5 w-5 h-5 rounded-full text-muted-foreground hover:text-red-700 opacity-60 hover:opacity-100 flex items-center justify-center"
+                    >
+                      <Icon name="close" className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setNewFolderOpen(true)}
+                className="px-2.5 py-1 rounded-full text-[12px] font-semibold text-primary hover:bg-primary/10 inline-flex items-center gap-1"
+              >
+                <Icon name="add" className="w-3.5 h-3.5" />
+                <span>Folder</span>
+              </button>
+            </div>
+          )}
+
+          {/* Weaves Grid / List */}
+          {filteredWeaves.length === 0 ? (
+            <div className="rounded-2xl bg-card/70 border border-dashed border-border p-10 text-center space-y-2">
+              <Icon name="inventory_2" className="w-8 h-8 text-muted-foreground" />
+              <p className="text-[14px] font-semibold text-foreground">No weaves match this view</p>
+              <p className="text-[12px] text-muted-foreground">
+                Create a new weave or clear your search filter.
+              </p>
+            </div>
+          ) : (
+            <div
+              className={
+                listMode === 'grid'
+                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
+                  : 'space-y-2.5'
+              }
+            >
+              {filteredWeaves.map((w: WeaveSpace) => {
+                const folder = state.folders.find((f) => f.id === w.folderId);
+                return (
+                  <div
+                    key={w.id}
+                    className={`relative rounded-2xl bg-card border border-border p-4 shadow-sm hover:shadow-md transition-all ${
+                      listMode === 'list' ? 'flex flex-col sm:flex-row sm:items-center justify-between gap-3' : 'flex flex-col justify-between gap-3'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                          {folder?.name ?? 'Unfiled'}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {!w.trashed && (
+                            <button
+                              type="button"
+                              onClick={() => updateWeave(w.id, { starred: !w.starred })}
+                              aria-label="Toggle star"
+                              className={`w-7 h-7 rounded-full flex items-center justify-center hover:bg-muted ${
+                                w.starred ? 'text-primary' : 'text-muted-foreground'
+                              }`}
+                            >
+                              <Icon name={w.starred ? 'star' : 'star_outline'} className="w-4 h-4" />
+                            </button>
+                          )}
+                          <div className="relative">
+                            <button
+                              type="button"
+                              aria-label="Weave options"
+                              onClick={() =>
+                                setOpenMenuId((cur) => (cur === w.id ? null : w.id))
+                              }
+                              className="w-7 h-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
+                            >
+                              <Icon name="more_horiz" className="w-[18px] h-[18px]" />
+                            </button>
+                            {openMenuId === w.id && (
+                              <div className="absolute right-0 top-8 z-30 w-44 rounded-xl bg-card border border-border shadow-xl py-1 text-[12px]">
+                                {!w.trashed ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMenuId(null);
+                                        navigate(`/space/${w.id}`);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
+                                    >
+                                      <Icon name="open_in_new" className="w-3.5 h-3.5" />
+                                      <span>Open Space</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setRenamingId(w.id);
+                                        setRenameText(w.title);
+                                        setOpenMenuId(null);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
+                                    >
+                                      <Icon name="edit" className="w-3.5 h-3.5" />
+                                      <span>Rename</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        duplicateWeave(w.id);
+                                        setOpenMenuId(null);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
+                                    >
+                                      <Icon name="content_copy" className="w-3.5 h-3.5" />
+                                      <span>Duplicate</span>
+                                    </button>
+                                    <div className="my-1 border-t border-border/60" />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        trashWeave(w.id, true);
+                                        setOpenMenuId(null);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-500/10 flex items-center gap-2"
+                                    >
+                                      <Icon name="delete" className="w-3.5 h-3.5" />
+                                      <span>Move to Trash</span>
+                                    </button>
+                                  </>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        trashWeave(w.id, false);
+                                        setOpenMenuId(null);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
+                                    >
+                                      <Icon name="restore_from_trash" className="w-3.5 h-3.5" />
+                                      <span>Restore</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        deleteWeavePermanently(w.id);
+                                        setOpenMenuId(null);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-500/10 flex items-center gap-2"
+                                    >
+                                      <Icon name="delete_forever" className="w-3.5 h-3.5" />
+                                      <span>Delete permanently</span>
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {renamingId === w.id ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            updateWeave(w.id, { title: renameText.trim() || w.title });
+                            setRenamingId(null);
+                          }}
+                          className="flex gap-1.5 my-1"
+                        >
+                          <input
+                            type="text"
+                            autoFocus
+                            value={renameText}
+                            onChange={(e) => setRenameText(e.target.value)}
+                            className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-background border border-primary text-[13px] font-bold outline-none"
+                          />
+                          <button
+                            type="submit"
+                            className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-semibold"
+                          >
+                            Save
+                          </button>
+                        </form>
+                      ) : (
+                        <h3
+                          onClick={() => !w.trashed && navigate(`/space/${w.id}`)}
+                          className="font-bold text-[15px] text-foreground truncate cursor-pointer hover:text-primary"
+                        >
+                          {w.title}
+                        </h3>
+                      )}
+                      <p className="text-[12px] text-muted-foreground line-clamp-2 mt-1">
+                        {w.description}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/50 text-[11px] text-muted-foreground shrink-0">
+                      <span>
+                        {w.nodes.length} cards · {formatRelativeTime(w.updatedAt)}
+                      </span>
+                      {!w.trashed && (
+                        <Link
+                          to={`/space/${w.id}`}
+                          className="px-3 py-1 rounded-full bg-primary/15 text-primary font-semibold hover:bg-primary/25 transition-colors"
+                        >
+                          Open
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+        )}
+      </main>
+
+      <SiteFooter />
+
+      {/* Create Weave Modal */}
+      {newWeaveOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateWeave}
+            className="w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold">Create New Weave</h3>
+              <button
+                type="button"
+                onClick={() => setNewWeaveOpen(false)}
+                className="w-7 h-7 rounded-full hover:bg-muted flex items-center justify-center"
+              >
+                <Icon name="close" className="w-[18px] h-[18px]" />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-muted-foreground">Title</label>
+              <input
+                type="text"
+                autoFocus
+                value={newWeaveTitle}
+                onChange={(e) => setNewWeaveTitle(e.target.value)}
+                placeholder="e.g. Sprint Planning, Book Notes..."
+                className="w-full h-10 px-3 rounded-xl bg-background border border-border text-[14px] outline-none focus:border-primary"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-[12px] font-semibold text-muted-foreground">Folder</label>
+              <select
+                value={newWeaveFolder}
+                onChange={(e) => setNewWeaveFolder(e.target.value)}
+                className="w-full h-10 px-3 rounded-xl bg-background border border-border text-[14px] outline-none focus:border-primary"
+              >
+                <option value="">Unfiled</option>
+                {state.folders.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setNewWeaveOpen(false)}
+                className="px-4 py-2 rounded-full bg-muted text-foreground text-[13px] font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-full bg-primary text-white text-[13px] font-semibold"
+              >
+                Create &amp; Open
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Create Folder Modal */}
+      {newFolderOpen && (
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateFolder}
+            className="w-full max-w-sm rounded-2xl bg-card border border-border shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold">New Folder</h3>
+              <button
+                type="button"
+                onClick={() => setNewFolderOpen(false)}
+                className="w-7 h-7 rounded-full hover:bg-muted flex items-center justify-center"
+              >
+                <Icon name="close" className="w-[18px] h-[18px]" />
+              </button>
+            </div>
+            <input
+              type="text"
+              autoFocus
+              value={newFolderName}
+              onChange={(e) => setNewFolderName(e.target.value)}
+              placeholder="Folder name..."
+              className="w-full h-10 px-3 rounded-xl bg-background border border-border text-[14px] outline-none focus:border-primary"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setNewFolderOpen(false)}
+                className="px-4 py-2 rounded-full bg-muted text-foreground text-[13px] font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-full bg-primary text-white text-[13px] font-semibold"
+              >
+                Create Folder
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

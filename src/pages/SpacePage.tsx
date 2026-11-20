@@ -1,0 +1,828 @@
+import { useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { BrandMark } from '../components/BrandMark';
+import { Icon } from '../components/Icon';
+import { InteractiveWorkspace } from '../components/InteractiveWorkspace';
+import { useWorkspace } from '../data/WorkspaceContext';
+import type { WeaveCardNode } from '../data/store';
+
+export function SpacePage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const {
+    state,
+    createWeave,
+    updateWeave,
+    updateWeaveNodesAndEdges,
+    addPocketItem,
+  } = useWorkspace();
+
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [sidebarSearch, setSidebarSearch] = useState('');
+  const [sidebarFilter, setSidebarFilter] = useState<'all' | 'starred'>('all');
+  const [foldersExpanded, setFoldersExpanded] = useState(true);
+  const [starredExpanded, setStarredExpanded] = useState(true);
+  const [recentExpanded, setRecentExpanded] = useState(true);
+  const [weaveMenuOpen, setWeaveMenuOpen] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [exportSubOpen, setExportSubOpen] = useState(false);
+  const importFileRef = useRef<HTMLInputElement | null>(null);
+
+  const activeWeaves = useMemo(
+    () => state.weaves.filter((w) => !w.trashed),
+    [state.weaves]
+  );
+
+  const weave = activeWeaves.find((w) => w.id === id) ?? activeWeaves[0] ?? state.weaves[0];
+
+  const filteredWeaves = useMemo(() => {
+    const q = sidebarSearch.trim().toLowerCase();
+    return activeWeaves.filter((w) => {
+      if (sidebarFilter === 'starred' && !w.starred) return false;
+      if (q) return w.title.toLowerCase().includes(q);
+      return true;
+    });
+  }, [activeWeaves, sidebarSearch, sidebarFilter]);
+
+  const starredWeaves = useMemo(
+    () => filteredWeaves.filter((w) => w.starred),
+    [filteredWeaves]
+  );
+
+  const recentWeaves = useMemo(
+    () => [...filteredWeaves].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6),
+    [filteredWeaves]
+  );
+
+  const otherWeaves = useMemo(
+    () => activeWeaves.filter((w) => w.id !== weave?.id).map((w) => ({ id: w.id, title: w.title })),
+    [activeWeaves, weave?.id]
+  );
+
+  if (!weave) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <h1 className="text-2xl font-bold">Weave not found</h1>
+        <Link
+          to="/hub"
+          className="px-5 py-2 rounded-full bg-primary text-[#29170a] text-sm font-semibold"
+        >
+          Back to Hub
+        </Link>
+      </div>
+    );
+  }
+
+  const handleNewWeave = () => {
+    const created = createWeave('Untitled Weave', weave.folderId);
+    setWeaveMenuOpen(false);
+    navigate(`/space/${created.id}`);
+  };
+
+  const handleSaveToPocket = (node: WeaveCardNode) => {
+    addPocketItem({
+      title: node.title,
+      note: node.notes || 'Saved from canvas',
+      category: node.tags[0] || 'Card',
+      url: node.url,
+    });
+  };
+
+  const handleStitchToWeave = (targetWeaveId: string, node: WeaveCardNode) => {
+    const target = state.weaves.find((w) => w.id === targetWeaveId);
+    if (!target) return;
+    const cloned: WeaveCardNode = {
+      ...node,
+      id: 'stitched-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+      x: 160 + (target.nodes.length % 4) * 55,
+      y: 140 + (target.nodes.length % 3) * 65,
+      pinned: false,
+    };
+    updateWeaveNodesAndEdges(
+      target.id,
+      [...target.nodes, cloned],
+      target.edges,
+      target.strokes,
+      target.lastView
+    );
+  };
+
+  const insertPocketItemToCanvas = (title: string, note: string) => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const newNode: WeaveCardNode = {
+      id: 'pkt-' + Date.now(),
+      title,
+      notes: note,
+      x: 240 + (weave.nodes.length % 4) * 50,
+      y: 150 + (weave.nodes.length % 3) * 60,
+      width: 240,
+      color: '#f4e8d0',
+      status: 'Backlog',
+      priority: 'Medium',
+      startDate: todayIso,
+      dueDate: todayIso,
+      tags: ['pocket'],
+      kind: 'card',
+    };
+    updateWeaveNodesAndEdges(
+      weave.id,
+      [...weave.nodes, newNode],
+      weave.edges,
+      weave.strokes,
+      weave.lastView
+    );
+  };
+
+  return (
+    <div className="h-screen w-full flex overflow-hidden bg-background">
+      {/* Left Workspace Sidebar (Picture 3) */}
+      {sidebarOpen && (
+        <aside className="fixed md:static inset-y-0 left-0 z-50 w-[260px] shrink-0 bg-[#faf4eb] border-r border-border flex flex-col shadow-xl md:shadow-none">
+          {/* Sidebar Header */}
+          <div className="h-14 px-4 border-b border-border/70 flex items-center justify-between">
+            <Link to="/" className="flex items-center gap-2.5 font-bold text-foreground">
+              <BrandMark className="w-6 h-6" />
+              <span className="text-[16px] tracking-tight">Mind Weaver</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-black/5"
+            >
+              <Icon name="dock_to_left" className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3 space-y-3">
+            {/* + New Weave */}
+            <button
+              type="button"
+              onClick={handleNewWeave}
+              className="w-full h-10 px-3.5 rounded-2xl bg-white border border-border shadow-sm hover:border-primary/60 flex items-center gap-2.5 text-[13px] font-semibold text-foreground transition-colors"
+            >
+              <span className="w-5 h-5 rounded-full bg-primary/15 text-primary flex items-center justify-center">
+                <Icon name="add" className="w-3.5 h-3.5" />
+              </span>
+              <span>New Weave</span>
+            </button>
+
+            {/* Search weaves */}
+            <div className="relative">
+              <Icon
+                name="search"
+                className="w-4 h-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2"
+              />
+              <input
+                type="search"
+                value={sidebarSearch}
+                onChange={(e) => setSidebarSearch(e.target.value)}
+                placeholder="Search weaves..."
+                className="w-full h-9 pl-9 pr-3 rounded-xl bg-white/80 border border-border text-[12px] outline-none focus:border-primary"
+              />
+            </div>
+
+            {/* Quick Icon Nav Row (Overview, Starred, Trash) */}
+            <div className="flex items-center justify-between gap-1 p-1 rounded-2xl bg-white/70 border border-border/60">
+              <Link
+                to="/hub"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-primary/15 text-primary text-[12px] font-semibold"
+              >
+                <Icon name="dashboard" className="w-3.5 h-3.5" />
+                <span>Overview</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSidebarFilter((f) => (f === 'starred' ? 'all' : 'starred'))}
+                title="Filter starred weaves"
+                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${
+                  sidebarFilter === 'starred'
+                    ? 'bg-primary text-[#29170a]'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-black/5'
+                }`}
+              >
+                <Icon name="star" className="w-4 h-4" />
+              </button>
+              <Link
+                to="/hub"
+                title="Open Hub & Trash"
+                className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-black/5"
+              >
+                <Icon name="delete" className="w-4 h-4" />
+              </Link>
+            </div>
+
+            {/* ASSETS / My Pocket */}
+            <div className="space-y-1.5 pt-1">
+              <div className="px-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                Assets
+              </div>
+              <div className="rounded-2xl bg-white/80 border border-border/70 p-3 space-y-2">
+                <Link
+                  to="/hub?view=pocket"
+                  className="flex items-center justify-between gap-2 text-[12px] font-semibold text-foreground hover:text-primary transition-colors"
+                  title="Open My Pocket"
+                >
+                  <span className="flex items-center gap-2">
+                    <Icon name="bookmarks" className="w-4 h-4 text-primary" />
+                    <span>My Pocket</span>
+                  </span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
+                    {state.pocket.length}
+                  </span>
+                </Link>
+                {state.pocket.length === 0 ? (
+                  <p className="text-[11px] italic text-muted-foreground">Empty...</p>
+                ) : (
+                  <div className="space-y-1 max-h-28 overflow-y-auto">
+                    {state.pocket.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => insertPocketItemToCanvas(item.title, item.note)}
+                        title="Click to drop onto canvas"
+                        className="w-full px-2 py-1 rounded-lg bg-background/80 hover:bg-primary/10 text-left text-[11px] truncate text-foreground"
+                      >
+                        + {item.title}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* FOLDERS */}
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setFoldersExpanded((v) => !v)}
+                className="w-full px-1 py-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Icon name="folder_open" className="w-3.5 h-3.5" />
+                  <span>Folders</span>
+                  <span className="text-[10px] font-normal">{state.folders.length}</span>
+                </span>
+                <Icon name={foldersExpanded ? 'expand_less' : 'expand_more'} className="w-3.5 h-3.5" />
+              </button>
+              {foldersExpanded && (
+                <div className="space-y-0.5 pl-1">
+                  {state.folders.map((folder) => {
+                    const count = filteredWeaves.filter((w) => w.folderId === folder.id).length;
+                    return (
+                      <Link
+                        key={folder.id}
+                        to="/hub"
+                        className="px-2 py-1.5 rounded-xl flex items-center justify-between text-[12px] text-foreground hover:bg-black/5"
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: folder.color }}
+                          />
+                          <span className="truncate">{folder.name}</span>
+                        </span>
+                        <span className="text-[10px] text-muted-foreground">{count}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* STARRED */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setStarredExpanded((v) => !v)}
+                className="w-full px-1 py-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Icon name="star_outline" className="w-3.5 h-3.5" />
+                  <span>Starred</span>
+                  <span className="text-[10px] font-normal">{starredWeaves.length}</span>
+                </span>
+                <Icon name={starredExpanded ? 'expand_less' : 'expand_more'} className="w-3.5 h-3.5" />
+              </button>
+              {starredExpanded && (
+                <div className="space-y-0.5 pl-1">
+                  {starredWeaves.map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => navigate(`/space/${w.id}`)}
+                      className={`w-full px-2 py-1.5 rounded-xl text-left text-[12px] truncate ${
+                        w.id === weave.id
+                          ? 'bg-primary/15 text-primary font-semibold'
+                          : 'text-foreground hover:bg-black/5'
+                      }`}
+                    >
+                      {w.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* RECENT */}
+            <div>
+              <button
+                type="button"
+                onClick={() => setRecentExpanded((v) => !v)}
+                className="w-full px-1 py-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Icon name="history" className="w-3.5 h-3.5" />
+                  <span>Recent</span>
+                </span>
+                <Icon name={recentExpanded ? 'expand_less' : 'expand_more'} className="w-3.5 h-3.5" />
+              </button>
+              {recentExpanded && (
+                <div className="space-y-0.5 pl-1">
+                  {recentWeaves.map((w) => (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => navigate(`/space/${w.id}`)}
+                      className={`w-full px-2 py-1.5 rounded-xl text-left text-[12px] truncate ${
+                        w.id === weave.id
+                          ? 'bg-primary/15 text-primary font-semibold'
+                          : 'text-foreground hover:bg-black/5'
+                      }`}
+                    >
+                      {w.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </aside>
+      )}
+
+      {/* Main Workspace Area */}
+      <div className="relative flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0">
+          <InteractiveWorkspace
+            key={weave.id}
+            nodes={weave.nodes}
+            edges={weave.edges}
+            strokes={weave.strokes}
+            initialView={weave.lastView}
+            compactTopPadding
+            includeAllLenses
+            toolbarPosition="left"
+            onSaveToPocket={handleSaveToPocket}
+            otherWeaves={otherWeaves}
+            onStitchToWeave={handleStitchToWeave}
+            onChange={(nodes, edges, strokes, lastView) =>
+              updateWeaveNodesAndEdges(weave.id, nodes, edges, strokes, lastView)
+            }
+            topLeftSlot={
+              <div className="relative flex items-center gap-1 p-1 rounded-full bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
+                {!sidebarOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setSidebarOpen(true)}
+                    aria-label="Open sidebar"
+                    title="Open sidebar"
+                    className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
+                  >
+                    <Icon name="dock_to_left" className="w-4 h-4" />
+                  </button>
+                )}
+                <Link
+                  to="/hub"
+                  aria-label="Back to Hub"
+                  title="Back to Hub"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
+                >
+                  <Icon name="home" className="w-4 h-4" />
+                </Link>
+                <div className="h-4 w-px bg-border" />
+                <div className="relative flex items-center">
+                  <input
+                    type="text"
+                    value={weave.title}
+                    onChange={(e) => updateWeave(weave.id, { title: e.target.value })}
+                    aria-label="Weave title"
+                    className="w-28 sm:w-36 lg:w-40 px-2 py-1 rounded-full bg-primary/10 text-[12px] font-bold text-foreground outline-none focus:ring-2 focus:ring-primary/40 truncate"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setWeaveMenuOpen((v) => !v)}
+                    aria-label="Switch weave"
+                    className="w-6 h-6 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground"
+                  >
+                    <Icon name="expand_more" className="w-3.5 h-3.5" />
+                  </button>
+                  {weaveMenuOpen && (
+                    <div className="absolute left-0 top-10 z-50 w-56 max-h-60 overflow-y-auto rounded-2xl bg-white border border-border shadow-xl p-1.5 text-[12px]">
+                      {activeWeaves.map((w) => (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => {
+                            setWeaveMenuOpen(false);
+                            navigate(`/space/${w.id}`);
+                          }}
+                          className={`w-full px-3 py-1.5 rounded-xl text-left truncate ${
+                            w.id === weave.id
+                              ? 'bg-primary/15 text-primary font-semibold'
+                              : 'hover:bg-black/5 text-foreground'
+                          }`}
+                        >
+                          {w.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleNewWeave}
+                  aria-label="New weave"
+                  title="New weave"
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
+                >
+                  <Icon name="add" className="w-4 h-4" />
+                </button>
+              </div>
+            }
+            topRightSlot={
+              <div className="relative flex items-center gap-1.5 p-1 rounded-full bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
+                <select
+                  value={weave.folderId ?? ''}
+                  onChange={(e) => updateWeave(weave.id, { folderId: e.target.value || null })}
+                  className="h-7 px-2.5 rounded-full bg-transparent text-[12px] font-medium outline-none max-w-[130px] truncate"
+                >
+                  <option value="">Unfiled</option>
+                  {state.folders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => updateWeave(weave.id, { starred: !weave.starred })}
+                  aria-label="Toggle star"
+                  className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                    weave.starred ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-black/5'
+                  }`}
+                >
+                  <Icon name={weave.starred ? 'star' : 'star_outline'} className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionsMenuOpen((v) => !v);
+                    setExportSubOpen(false);
+                  }}
+                  aria-label="Weave options"
+                  title="Import & Export"
+                  className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                    actionsMenuOpen ? 'bg-primary/15 text-primary' : 'text-foreground hover:bg-black/5'
+                  }`}
+                >
+                  <Icon name="more_horiz" className="w-4 h-4" />
+                </button>
+
+                <input
+                  ref={importFileRef}
+                  type="file"
+                  accept=".md,.txt,.csv,.opml,.xml,.mmd,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      const text = typeof reader.result === 'string' ? reader.result : '';
+                      if (!text.trim()) return;
+                      const todayIso = new Date().toISOString().slice(0, 10);
+                      const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
+                      const imported: WeaveCardNode[] = [];
+                      const mkNode = (title: string, notes: string, idx: number): WeaveCardNode => ({
+                        id: `imp-${Date.now()}-${idx}`,
+                        title: title.slice(0, 100) || `Imported ${idx + 1}`,
+                        notes: notes.slice(0, 400),
+                        x: 180 + (idx % 4) * 260,
+                        y: 140 + Math.floor(idx / 4) * 160,
+                        width: 240,
+                        color: '#f4e8d0',
+                        status: 'Backlog',
+                        priority: 'Medium',
+                        startDate: todayIso,
+                        dueDate: todayIso,
+                        tags: ['imported'],
+                        kind: 'card',
+                        createdAt: Date.now(),
+                      });
+
+                      if (ext === 'csv') {
+                        const rows = text.split(/\r?\n/).filter((r) => r.trim());
+                        rows.slice(1).forEach((row, idx) => {
+                          const cols = row.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
+                          if (cols[0]) imported.push(mkNode(cols[0], cols[1] ?? '', idx));
+                        });
+                      } else if (ext === 'opml' || ext === 'xml') {
+                        const matches = Array.from(text.matchAll(/text="([^"]+)"/g));
+                        matches.forEach((m, idx) => {
+                          if (m[1]) imported.push(mkNode(m[1], '', idx));
+                        });
+                      } else if (ext === 'json') {
+                        try {
+                          const parsed = JSON.parse(text);
+                          const arr = Array.isArray(parsed) ? parsed : parsed?.nodes;
+                          if (Array.isArray(arr)) {
+                            arr.forEach((item, idx) => {
+                              if (item?.title) imported.push(mkNode(String(item.title), String(item.notes ?? ''), idx));
+                            });
+                          }
+                        } catch {
+                          // fallback line import
+                        }
+                      } else {
+                        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+                        lines.forEach((line, idx) => {
+                          const cleaned = line.replace(/^#+\s*|^[-*]\s*/, '');
+                          if (cleaned) imported.push(mkNode(cleaned, '', idx));
+                        });
+                      }
+
+                      if (imported.length > 0) {
+                        updateWeaveNodesAndEdges(
+                          weave.id,
+                          [...weave.nodes, ...imported],
+                          weave.edges,
+                          weave.strokes,
+                          weave.lastView
+                        );
+                      }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                    setActionsMenuOpen(false);
+                  }}
+                />
+
+                {actionsMenuOpen && (
+                  <div className="absolute right-0 top-10 z-50 w-52 rounded-2xl bg-white/95 backdrop-blur-xl border border-border shadow-2xl py-1.5 text-[12px] text-foreground">
+                    <button
+                      type="button"
+                      onClick={() => importFileRef.current?.click()}
+                      className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                    >
+                      <Icon name="download" className="w-4 h-4 rotate-180 text-muted-foreground" />
+                      <span>Import files...</span>
+                    </button>
+
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setExportSubOpen((v) => !v)}
+                        className={`w-full px-3.5 py-2 flex items-center justify-between hover:bg-primary/10 text-left ${
+                          exportSubOpen ? 'bg-primary/10 font-semibold' : ''
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <Icon name="download" className="w-4 h-4 text-muted-foreground" />
+                          <span>Export</span>
+                        </span>
+                        <Icon name="chevron_right" className="w-3.5 h-3.5 text-muted-foreground" />
+                      </button>
+
+                      {exportSubOpen && (
+                        <div className="absolute right-full top-0 mr-1.5 w-56 rounded-2xl bg-white/95 backdrop-blur-xl border border-border shadow-2xl py-1.5 text-[12px] text-foreground">
+                          {(() => {
+                            const slug = weave.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'weave';
+                            const dl = (name: string, body: string, mime = 'text/plain;charset=utf-8') => {
+                              const blob = new Blob([body], { type: mime });
+                              const url = URL.createObjectURL(blob);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = name;
+                              a.click();
+                              URL.revokeObjectURL(url);
+                              setExportSubOpen(false);
+                              setActionsMenuOpen(false);
+                            };
+                            const escHtml = (s: string) =>
+                              s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+                            return (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const md = [
+                                      `# ${weave.title}`,
+                                      '',
+                                      ...weave.nodes.map(
+                                        (n) => `## ${n.title}\n- Status: ${n.status} | Priority: ${n.priority} | Due: ${n.dueDate}\n\n${n.notes}\n`
+                                      ),
+                                    ].join('\n');
+                                    dl(`${slug}.md`, md, 'text/markdown;charset=utf-8');
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="description" className="w-4 h-4 text-muted-foreground" />
+                                  <span>Markdown (.md)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const docHtml = `<html><head><meta charset="utf-8"><title>${escHtml(weave.title)}</title></head><body><h1>${escHtml(weave.title)}</h1>${weave.nodes
+                                      .map((n) => `<h2>${escHtml(n.title)}</h2><p>${escHtml(n.notes)}</p>`)
+                                      .join('')}</body></html>`;
+                                    dl(`${slug}.docx`, docHtml, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="description" className="w-4 h-4 text-muted-foreground" />
+                                  <span>Word (.docx)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const pptHtml = `<html><head><meta charset="utf-8"><title>${escHtml(weave.title)}</title></head><body>${weave.nodes
+                                      .map((n, i) => `<section><h1>Slide ${i + 1}: ${escHtml(n.title)}</h1><p>${escHtml(n.notes)}</p></section><hr/>`)
+                                      .join('')}</body></html>`;
+                                    dl(`${slug}.pptx`, pptHtml, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="slideshow" className="w-4 h-4 text-muted-foreground" />
+                                  <span>PowerPoint (.pptx)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setExportSubOpen(false);
+                                    setActionsMenuOpen(false);
+                                    window.print();
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="picture_as_pdf" className="w-4 h-4 text-muted-foreground" />
+                                  <span>PDF (.pdf)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const csv = [
+                                      'Title,Description,Status,Priority,StartDate,DueDate,Label,Tags',
+                                      ...weave.nodes.map((n) =>
+                                        [n.title, n.notes, n.status, n.priority, n.startDate, n.dueDate, n.label ?? 'Card', n.tags.join(';')]
+                                          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+                                          .join(',')
+                                      ),
+                                    ].join('\n');
+                                    dl(`${slug}.csv`, csv, 'text/csv;charset=utf-8');
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="table_chart" className="w-4 h-4 text-muted-foreground" />
+                                  <span>Spreadsheet (.csv)</span>
+                                </button>
+
+                                <div className="my-1 border-t border-border/60" />
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const canvas = document.createElement('canvas');
+                                    canvas.width = 1400;
+                                    canvas.height = 900;
+                                    const ctx = canvas.getContext('2d');
+                                    if (ctx) {
+                                      ctx.fillStyle = '#f8ecd9';
+                                      ctx.fillRect(0, 0, canvas.width, canvas.height);
+                                      weave.nodes.forEach((n) => {
+                                        ctx.fillStyle = n.color || '#f4e8d0';
+                                        ctx.fillRect(n.x + 80, n.y + 80, n.width ?? 230, 90);
+                                        ctx.strokeStyle = '#d6c3a5';
+                                        ctx.strokeRect(n.x + 80, n.y + 80, n.width ?? 230, 90);
+                                        ctx.fillStyle = '#29170a';
+                                        ctx.font = 'bold 14px sans-serif';
+                                        ctx.fillText(n.title.slice(0, 28), n.x + 92, n.y + 110);
+                                      });
+                                      canvas.toBlob((blob) => {
+                                        if (!blob) return;
+                                        const url = URL.createObjectURL(blob);
+                                        const a = document.createElement('a');
+                                        a.href = url;
+                                        a.download = `${slug}.png`;
+                                        a.click();
+                                        URL.revokeObjectURL(url);
+                                      });
+                                    }
+                                    setExportSubOpen(false);
+                                    setActionsMenuOpen(false);
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="image" className="w-4 h-4 text-muted-foreground" />
+                                  <span>Image (.png)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const svgBody = `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" style="background:#f8ecd9">${weave.nodes
+                                      .map(
+                                        (n) =>
+                                          `<rect x="${n.x + 60}" y="${n.y + 60}" width="${n.width ?? 230}" height="90" rx="16" fill="${n.color || '#f4e8d0'}" stroke="#d6c3a5"/><text x="${n.x + 74}" y="${n.y + 94}" font-family="sans-serif" font-size="14" font-weight="bold" fill="#29170a">${escHtml(n.title)}</text>`
+                                      )
+                                      .join('')}</svg>`;
+                                    dl(`${slug}.svg`, svgBody, 'image/svg+xml;charset=utf-8');
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="draw" className="w-4 h-4 text-muted-foreground" />
+                                  <span>Vector (.svg)</span>
+                                </button>
+
+                                <div className="my-1 border-t border-border/60" />
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const opml = `<?xml version="1.0" encoding="UTF-8"?><opml version="2.0"><head><title>${escHtml(weave.title)}</title></head><body>${weave.nodes
+                                      .map((n) => `<outline text="${escHtml(n.title)}" _note="${escHtml(n.notes)}"/>`)
+                                      .join('')}</body></opml>`;
+                                    dl(`${slug}.opml`, opml, 'text/xml;charset=utf-8');
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="account_tree" className="w-4 h-4 text-muted-foreground" />
+                                  <span>Outline (.opml)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const mmd = [
+                                      'mindmap',
+                                      `  root((${weave.title}))`,
+                                      ...weave.nodes.map((n) => `    ${n.title.replace(/[()[\]]/g, '')}`),
+                                    ].join('\n');
+                                    dl(`${slug}-mindmap.mmd`, mmd);
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="hub" className="w-4 h-4 text-muted-foreground" />
+                                  <span>Mermaid (.mmd)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const flow = [
+                                      'flowchart LR',
+                                      ...weave.nodes.map(
+                                        (n) => `  ${n.id.replace(/[^a-zA-Z0-9_]/g, '_')}["${n.title.replace(/"/g, "'")}"]`
+                                      ),
+                                      ...weave.edges.map(
+                                        (ed) =>
+                                          `  ${ed.source.replace(/[^a-zA-Z0-9_]/g, '_')} --> ${ed.target.replace(/[^a-zA-Z0-9_]/g, '_')}`
+                                      ),
+                                    ].join('\n');
+                                    dl(`${slug}-flowchart.mmd`, flow);
+                                  }}
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="link" className="w-4 h-4 text-muted-foreground" />
+                                  <span>Mermaid Flowchart (.mmd)</span>
+                                </button>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="my-1 border-t border-border/60" />
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateWeave(weave.id, { starred: !weave.starred });
+                        setActionsMenuOpen(false);
+                      }}
+                      className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                    >
+                      <Icon name={weave.starred ? 'star' : 'star_outline'} className="w-4 h-4 text-primary" />
+                      <span>{weave.starred ? 'Unstar' : 'Star'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            }
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
