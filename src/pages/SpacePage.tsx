@@ -693,7 +693,7 @@ export function SpacePage() {
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="table_chart" className="w-4 h-4 text-muted-foreground" />
-                                  <span>Spreadsheet (.csv)</span>
+                                  <span>Hoja de cálculo (.csv)</span>
                                 </button>
 
                                 <div className="my-1 border-t border-border/60" />
@@ -733,7 +733,7 @@ export function SpacePage() {
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="image" className="w-4 h-4 text-muted-foreground" />
-                                  <span>Image (.png)</span>
+                                  <span>Imagen (.png)</span>
                                 </button>
                                 <button
                                   type="button"
@@ -749,7 +749,7 @@ export function SpacePage() {
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="draw" className="w-4 h-4 text-muted-foreground" />
-                                  <span>Vector (.svg)</span>
+                                  <span>Gráfico vectorial (.svg)</span>
                                 </button>
 
                                 <div className="my-1 border-t border-border/60" />
@@ -765,7 +765,7 @@ export function SpacePage() {
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="account_tree" className="w-4 h-4 text-muted-foreground" />
-                                  <span>Outline (.opml)</span>
+                                  <span>Esquema (.opml)</span>
                                 </button>
                                 <button
                                   type="button"
@@ -780,7 +780,7 @@ export function SpacePage() {
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="hub" className="w-4 h-4 text-muted-foreground" />
-                                  <span>Mermaid (.mmd)</span>
+                                  <span>Mapa Mermaid (.mmd)</span>
                                 </button>
                                 <button
                                   type="button"
@@ -800,7 +800,7 @@ export function SpacePage() {
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="link" className="w-4 h-4 text-muted-foreground" />
-                                  <span>Mermaid Flowchart (.mmd)</span>
+                                  <span>Flujo Mermaid (.mmd)</span>
                                 </button>
                               </>
                             );

@@ -6122,8 +6122,8 @@ export function InteractiveWorkspace({
               columns.push({
                 key: iso,
                 label: `${d.getDate()}`,
-                subLabel: d.toLocaleDateString('en-US', { weekday: 'short' }),
-                year: d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+                subLabel: d.toLocaleDateString('es', { weekday: 'short' }),
+                year: d.toLocaleDateString('es', { month: 'short', year: 'numeric' }),
                 startMs: new Date(iso + 'T00:00:00').getTime(),
                 endMs: new Date(iso + 'T00:00:00').getTime() + 86400000,
                 clickIso: iso,
@@ -6138,7 +6138,7 @@ export function InteractiveWorkspace({
               const iso = fmtIso(d);
               columns.push({
                 key: iso,
-                label: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+                label: d.toLocaleDateString('es', { month: 'short', day: 'numeric' }),
                 year: String(d.getFullYear()),
                 startMs: new Date(iso + 'T00:00:00').getTime(),
                 endMs: new Date(iso + 'T00:00:00').getTime() + 7 * 86400000,
@@ -6153,7 +6153,7 @@ export function InteractiveWorkspace({
               const iso = fmtIso(d);
               columns.push({
                 key: iso,
-                label: d.toLocaleDateString('en-US', { month: 'short' }),
+                label: d.toLocaleDateString('es', { month: 'short' }),
                 year: String(d.getFullYear()),
                 startMs: d.getTime(),
                 endMs: nextD.getTime(),
@@ -6223,7 +6223,7 @@ export function InteractiveWorkspace({
                     <span>Gantt</span>
                   </div>
                   {renderViewFilter({
-                    title: 'Filter Gantt Tasks',
+                    title: 'Filtrar tareas de Gantt',
                     open: ganttFilterOpen,
                     setOpen: setGanttFilterOpen,
                     field: ganttFilterField,
@@ -6238,23 +6238,30 @@ export function InteractiveWorkspace({
                     onClick={() => setGanttCursor(new Date())}
                     className="h-7 px-3 rounded-full bg-white border border-border text-[12px] font-semibold hover:bg-muted"
                   >
-                    Today
+                    Hoy
                   </button>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Zoom
+                      Escala
                     </span>
                     <div className="flex items-center p-0.5 rounded-full bg-white border border-border text-[11px]">
-                      {(['hour', 'day', 'week', 'month'] as const).map((z) => (
+                      {(
+                        [
+                          ['hour', 'Hora'],
+                          ['day', 'Día'],
+                          ['week', 'Semana'],
+                          ['month', 'Mes'],
+                        ] as const
+                      ).map(([z, zLabel]) => (
                         <button
                           key={z}
                           type="button"
                           onClick={() => setGanttZoom(z)}
-                          className={`px-2.5 py-0.5 rounded-full font-semibold capitalize transition-colors ${
+                          className={`px-2.5 py-0.5 rounded-full font-semibold transition-colors ${
                             ganttZoom === z ? 'bg-primary text-white' : 'text-muted-foreground hover:text-foreground'
                           }`}
                         >
-                          {z}
+                          {zLabel}
                         </button>
                       ))}
                     </div>
@@ -6268,7 +6275,7 @@ export function InteractiveWorkspace({
                   {/* Left Hierarchical Tasks Sidebar */}
                   <div className="w-64 md:w-72 shrink-0 border-r border-border/70 flex flex-col overflow-hidden bg-white">
                     <div className="h-12 px-3.5 border-b border-border/70 flex items-center text-[12px] font-bold text-muted-foreground">
-                      Tasks
+                      Tareas
                     </div>
                     <div className="flex-1 overflow-y-auto divide-y divide-border/40">
                       {filteredRows.map(({ node, depth, childIds }) => {
@@ -6311,10 +6318,10 @@ export function InteractiveWorkspace({
                               </div>
                               <div className="text-[10px] text-muted-foreground truncate">
                                 {childIds.length > 0
-                                  ? `${childIds.length} ${childIds.length === 1 ? 'item' : 'items'}`
+                                  ? `${childIds.length} ${childIds.length === 1 ? 'elemento' : 'elementos'}`
                                   : node.dueDate || node.startDate
                                   ? `${node.startDate || node.dueDate} → ${node.dueDate || node.startDate}`
-                                  : `${lbl.name} · no date`}
+                                  : `${lbl.name} · sin fecha`}
                               </div>
                             </div>
                           </div>
@@ -6391,7 +6398,7 @@ export function InteractiveWorkspace({
                                     if (!range) {
                                       const endIso = addDaysIso(c.clickIso, 6);
                                       updateNode(node.id, { startDate: c.clickIso, dueDate: endIso });
-                                      notify(`Scheduled ${node.title} from ${c.clickIso}`);
+                                      notify(`Programada "${node.title}" desde ${c.clickIso}`);
                                     }
                                   }}
                                   className="h-full border-r border-border/40 last:border-r-0 flex items-center justify-center group/cell cursor-pointer"
@@ -6409,7 +6416,7 @@ export function InteractiveWorkspace({
                                   /* Parent Summary Bar (Pictures 1a, 1c) */
                                   <div
                                     style={{ left: `${barLeftPct}%`, width: `${barWidthPct}%` }}
-                                    title={`${range.start} → ${range.end} — drag to move the whole branch`}
+                                    title={`${range.start} → ${range.end} — arrastra para mover toda la rama`}
                                     onPointerDown={(e) => {
                                       e.stopPropagation();
                                       setGanttDrag({
@@ -6471,7 +6478,7 @@ export function InteractiveWorkspace({
                                           pxPerDay: startPxPerDay(),
                                         });
                                       }}
-                                      title="Drag to adjust start date"
+                                      title="Arrastra para ajustar fecha de inicio"
                                       className="w-2 h-4 rounded-full bg-white/90 border border-black/20 cursor-ew-resize shrink-0 opacity-70 group-hover/bar:opacity-100"
                                     />
                                     <span className="px-1.5 text-[10px] font-bold text-foreground truncate pointer-events-none">
@@ -6489,7 +6496,7 @@ export function InteractiveWorkspace({
                                           pxPerDay: startPxPerDay(),
                                         });
                                       }}
-                                      title="Drag to adjust end date"
+                                      title="Arrastra para ajustar fecha de fin"
                                       className="w-2 h-4 rounded-full bg-white/90 border border-black/20 cursor-ew-resize shrink-0 opacity-70 group-hover/bar:opacity-100"
                                     />
                                   </div>
@@ -6521,8 +6528,8 @@ export function InteractiveWorkspace({
 
           const dayHeaders =
             calWeekStart === 'monday'
-              ? ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN']
-              : ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+              ? ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM']
+              : ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
 
           const gridDays: Date[] = [];
           if (calMode === 'month') {
@@ -6573,7 +6580,7 @@ export function InteractiveWorkspace({
           };
 
           const labelNames = Array.from(
-            new Set(['Card', ...labels.map((l) => l.name), ...nodes.map((n) => n.label || 'Card')])
+            new Set(['Tarjeta', ...labels.map((l) => l.name), ...nodes.map((n) => n.label || 'Tarjeta')])
           );
 
           return (
@@ -6583,10 +6590,10 @@ export function InteractiveWorkspace({
                 <div className="flex items-center gap-3">
                   <div className="flex items-center gap-1.5 text-[13px] font-bold text-foreground">
                     <Icon name="calendar_month" className="w-4 h-4 text-primary" />
-                    <span>Calendar</span>
+                    <span>Calendario</span>
                   </div>
                   {renderViewFilter({
-                    title: 'Filter Calendar Events',
+                    title: 'Filtrar eventos del calendario',
                     open: calFilterOpen,
                     setOpen: (v) => {
                       setCalFilterOpen(v);
@@ -6613,15 +6620,15 @@ export function InteractiveWorkspace({
                     }`}
                   >
                     <Icon name="tune" className="w-3.5 h-3.5" />
-                    <span>View Settings</span>
+                    <span>Ajustes de vista</span>
                   </button>
                   {calSettingsOpen && (
                     <div className="absolute right-0 top-10 z-50 w-64 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        View Settings
+                        Ajustes de vista
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Label</span>
+                        <span className="text-muted-foreground">Etiqueta</span>
                         <select
                           value={calFilterField === 'label' ? calFilterValue : ''}
                           onChange={(e) => {
@@ -6631,7 +6638,7 @@ export function InteractiveWorkspace({
                           }}
                           className="h-7 px-2 rounded-lg bg-background border border-border text-[11px] font-semibold max-w-[120px]"
                         >
-                          <option value="">All</option>
+                          <option value="">Todas</option>
                           {labelNames.map((ln) => (
                             <option key={ln} value={ln}>
                               {ln}
@@ -6640,18 +6647,18 @@ export function InteractiveWorkspace({
                         </select>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Week starts</span>
+                        <span className="text-muted-foreground">Inicio de semana</span>
                         <select
                           value={calWeekStart}
                           onChange={(e) => setCalWeekStart(e.target.value as 'monday' | 'sunday')}
                           className="h-7 px-2 rounded-lg bg-background border border-border text-[11px] font-semibold"
                         >
-                          <option value="monday">Monday</option>
-                          <option value="sunday">Sunday</option>
+                          <option value="monday">Lunes</option>
+                          <option value="sunday">Domingo</option>
                         </select>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Row height</span>
+                        <span className="text-muted-foreground">Alto de fila</span>
                         <select
                           value={calRowHeight}
                           onChange={(e) =>
@@ -6659,13 +6666,13 @@ export function InteractiveWorkspace({
                           }
                           className="h-7 px-2 rounded-lg bg-background border border-border text-[11px] font-semibold"
                         >
-                          <option value="compact">Compact</option>
-                          <option value="medium">Medium</option>
-                          <option value="tall">Tall</option>
+                          <option value="compact">Compacto</option>
+                          <option value="medium">Medio</option>
+                          <option value="tall">Alto</option>
                         </select>
                       </div>
                       <label className="flex items-center justify-between cursor-pointer pt-1 border-t border-border/60">
-                        <span className="text-muted-foreground">Show Unscheduled</span>
+                        <span className="text-muted-foreground">Mostrar sin programar</span>
                         <input
                           type="checkbox"
                           checked={calShowUnscheduled}
@@ -6710,10 +6717,10 @@ export function InteractiveWorkspace({
                     onClick={() => setCalCursor(new Date())}
                     className="px-3 h-7 rounded-full bg-white border border-border text-[12px] font-semibold hover:bg-muted"
                   >
-                    Today
+                    Hoy
                   </button>
-                  <span className="text-[15px] font-bold text-foreground ml-1">
-                    {calCursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                  <span className="text-[15px] font-bold text-foreground ml-1 capitalize">
+                    {calCursor.toLocaleDateString('es', { month: 'long', year: 'numeric' })}
                   </span>
                 </div>
 
@@ -6725,7 +6732,7 @@ export function InteractiveWorkspace({
                       calMode === 'month' ? 'bg-primary text-white' : 'text-muted-foreground'
                     }`}
                   >
-                    Month
+                    Mes
                   </button>
                   <button
                     type="button"
@@ -6734,7 +6741,7 @@ export function InteractiveWorkspace({
                       calMode === 'week' ? 'bg-primary text-white' : 'text-muted-foreground'
                     }`}
                   >
-                    Week
+                    Semana
                   </button>
                 </div>
               </div>
@@ -6761,7 +6768,7 @@ export function InteractiveWorkspace({
                           {/* Day Header Row */}
                           <div className="grid grid-cols-[56px_repeat(7,minmax(0,1fr))] border-b border-border/70 bg-muted/30 sticky top-0 z-10">
                             <div className="px-2 py-2 text-[10px] font-bold text-muted-foreground border-r border-border/40 text-center">
-                              TIME
+                              HORA
                             </div>
                             {weekDays.map((d, di) => {
                               const iso = fmtIso(d);
@@ -6787,7 +6794,7 @@ export function InteractiveWorkspace({
                           {/* All-Day / Multi-Day Continuous Strips Row */}
                           <div className="grid grid-cols-[56px_1fr] border-b border-border/70 bg-background/40">
                             <div className="px-1.5 py-2 text-[9px] font-bold uppercase text-muted-foreground border-r border-border/40 flex items-center justify-center">
-                              All day
+                              Todo el día
                             </div>
                             <div className="relative min-h-[42px]">
                               <div className="grid grid-cols-7 h-full min-h-[42px]">
@@ -6801,7 +6808,7 @@ export function InteractiveWorkspace({
                                         if (!calDragNodeId) return;
                                         scheduleNodeToDate(calDragNodeId, iso);
                                         updateNode(calDragNodeId, { startTime: undefined });
-                                        notify(`Scheduled for ${iso}`);
+                                        notify(`Programada para el ${iso}`);
                                         setCalDragNodeId(null);
                                       }}
                                       className="border-r border-border/40 last:border-r-0 hover:bg-primary/[0.03]"
@@ -6885,7 +6892,7 @@ export function InteractiveWorkspace({
                                             dueDate: iso,
                                             startTime: hrStr,
                                           });
-                                          notify(`Scheduled for ${iso} at ${labelHr}`);
+                                          notify(`Programada para el ${iso} a las ${labelHr}`);
                                           setCalDragNodeId(null);
                                         }}
                                         className="p-1 border-r border-border/40 last:border-r-0 hover:bg-primary/[0.04] space-y-1"
@@ -6960,7 +6967,7 @@ export function InteractiveWorkspace({
                                       onDrop={() => {
                                         if (!calDragNodeId) return;
                                         scheduleNodeToDate(calDragNodeId, dayIso);
-                                        notify(`Scheduled for ${dayIso}`);
+                                        notify(`Programada para el ${dayIso}`);
                                         setCalDragNodeId(null);
                                       }}
                                       className={`p-1.5 border-r border-border/50 last:border-r-0 transition-colors hover:bg-primary/[0.03] ${
@@ -7038,14 +7045,14 @@ export function InteractiveWorkspace({
                     onDrop={() => {
                       if (!calDragNodeId) return;
                       updateNode(calDragNodeId, { startDate: '', dueDate: '' });
-                      notify('Moved to Unscheduled');
+                      notify('Movida a Sin programar');
                       setCalDragNodeId(null);
                     }}
                     className="hidden md:flex w-60 shrink-0 flex-col rounded-2xl bg-white/85 border border-border/80 p-3 overflow-y-auto space-y-2"
                   >
                     <div className="flex items-center justify-between pb-1.5 border-b border-border/60">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        Unscheduled
+                        Sin programar
                       </span>
                       <span className="text-[11px] font-bold text-primary">
                         {unscheduledNodes.length}
@@ -7053,7 +7060,7 @@ export function InteractiveWorkspace({
                     </div>
                     {unscheduledNodes.length === 0 ? (
                       <p className="text-[11px] italic text-muted-foreground py-4 text-center">
-                        All cards are scheduled! Drag a card here to unschedule.
+                        ¡Todas las tarjetas están programadas! Arrastra una tarjeta aquí para quitar su fecha.
                       </p>
                     ) : (
                       <div className="space-y-1.5">
@@ -7066,7 +7073,7 @@ export function InteractiveWorkspace({
                               onDragStart={() => setCalDragNodeId(n.id)}
                               onDragEnd={() => setCalDragNodeId(null)}
                               style={{ borderLeftColor: lbl.color, borderLeftWidth: 3 }}
-                              title="Drag onto a day to schedule"
+                              title="Arrastra sobre un día para programar"
                               className="px-2.5 py-1.5 rounded-xl bg-background border border-border text-[11px] font-semibold text-foreground truncate cursor-grab active:cursor-grabbing hover:border-primary/60"
                             >
                               {n.title}
@@ -7084,7 +7091,7 @@ export function InteractiveWorkspace({
 
         {view === 'gallery' && (() => {
           const labelNames = Array.from(
-            new Set(['Card', ...labels.map((l) => l.name), ...nodes.map((n) => n.label || 'Card')])
+            new Set(['Tarjeta', ...labels.map((l) => l.name), ...nodes.map((n) => n.label || 'Tarjeta')])
           );
           const galleryNodes = sortedNodes.filter((n) => {
             const q = gallerySearch.trim().toLowerCase();
@@ -7095,7 +7102,7 @@ export function InteractiveWorkspace({
             const val = galleryFilterValue.trim().toLowerCase();
             let match = false;
             if (galleryFilterField === 'label') {
-              match = (n.label || 'Card').toLowerCase() === val;
+              match = (n.label || 'Tarjeta').toLowerCase() === val;
             } else if (galleryFilterField === 'status') {
               match = n.status.toLowerCase() === val;
             } else if (galleryFilterField === 'priority') {
@@ -7130,7 +7137,7 @@ export function InteractiveWorkspace({
                 <div className="flex flex-wrap items-center gap-2.5">
                   <div className="flex items-center gap-1.5 text-[13px] font-bold text-foreground">
                     <Icon name="image" className="w-4 h-4 text-primary" />
-                    <span>Gallery</span>
+                    <span>Galería</span>
                   </div>
 
                   {/* Filter Popover */}
@@ -7148,13 +7155,13 @@ export function InteractiveWorkspace({
                       }`}
                     >
                       <Icon name="tune" className="w-3.5 h-3.5" />
-                      <span>Filter</span>
+                      <span>Filtro</span>
                     </button>
                     {galleryFilterOpen && (
                       <div className="absolute left-0 top-9 z-50 w-72 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]">
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                            Filter Gallery
+                            Filtrar galería
                           </span>
                           {galleryFilterValue && (
                             <button
@@ -7162,7 +7169,7 @@ export function InteractiveWorkspace({
                               onClick={() => setGalleryFilterValue('')}
                               className="text-[11px] text-primary hover:underline font-semibold"
                             >
-                              Clear
+                              Limpiar
                             </button>
                           )}
                         </div>
@@ -7177,10 +7184,10 @@ export function InteractiveWorkspace({
                             }}
                             className="h-8 px-2 rounded-xl bg-background border border-border text-[12px] font-medium"
                           >
-                            <option value="label">Label</option>
-                            <option value="status">Status</option>
-                            <option value="priority">Priority</option>
-                            <option value="media">Media type</option>
+                            <option value="label">Etiqueta</option>
+                            <option value="status">Estado</option>
+                            <option value="priority">Prioridad</option>
+                            <option value="media">Tipo de archivo</option>
                             <option value="tag">Tag</option>
                           </select>
                           <select
@@ -7188,8 +7195,8 @@ export function InteractiveWorkspace({
                             onChange={(e) => setGalleryFilterOp(e.target.value as 'is' | 'is_not')}
                             className="h-8 px-2 rounded-xl bg-background border border-border text-[12px] font-medium"
                           >
-                            <option value="is">is</option>
-                            <option value="is_not">is not</option>
+                            <option value="is">es</option>
+                            <option value="is_not">no es</option>
                           </select>
                         </div>
                         {galleryFilterField === 'label' ? (
@@ -7198,7 +7205,7 @@ export function InteractiveWorkspace({
                             onChange={(e) => setGalleryFilterValue(e.target.value)}
                             className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                           >
-                            <option value="">All labels...</option>
+                            <option value="">Todas las etiquetas...</option>
                             {labelNames.map((l) => (
                               <option key={l} value={l}>
                                 {l}
@@ -7211,10 +7218,10 @@ export function InteractiveWorkspace({
                             onChange={(e) => setGalleryFilterValue(e.target.value)}
                             className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                           >
-                            <option value="">All statuses...</option>
-                            <option value="Backlog">Backlog</option>
-                            <option value="In Progress">In Progress</option>
-                            <option value="Done">Done</option>
+                            <option value="">Todos los estados...</option>
+                            <option value="Backlog">{getStatusLabel('Backlog')}</option>
+                            <option value="In Progress">{getStatusLabel('In Progress')}</option>
+                            <option value="Done">{getStatusLabel('Done')}</option>
                           </select>
                         ) : galleryFilterField === 'priority' ? (
                           <select
@@ -7222,10 +7229,10 @@ export function InteractiveWorkspace({
                             onChange={(e) => setGalleryFilterValue(e.target.value)}
                             className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                           >
-                            <option value="">All priorities...</option>
-                            <option value="Low">Low</option>
-                            <option value="Medium">Medium</option>
-                            <option value="High">High</option>
+                            <option value="">Todas las prioridades...</option>
+                            <option value="Low">{getPriorityLabel('Low')}</option>
+                            <option value="Medium">{getPriorityLabel('Medium')}</option>
+                            <option value="High">{getPriorityLabel('High')}</option>
                           </select>
                         ) : galleryFilterField === 'media' ? (
                           <select
@@ -7233,20 +7240,20 @@ export function InteractiveWorkspace({
                             onChange={(e) => setGalleryFilterValue(e.target.value)}
                             className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                           >
-                            <option value="">All media types...</option>
-                            <option value="image">Image</option>
+                            <option value="">Todos los tipos...</option>
+                            <option value="image">Imagen</option>
                             <option value="video">Video</option>
                             <option value="pdf">PDF</option>
-                            <option value="model3d">3D model (.glb)</option>
-                            <option value="embed">Web embed</option>
-                            <option value="none">No media</option>
+                            <option value="model3d">Modelo 3D (.glb)</option>
+                            <option value="embed">Embebido web</option>
+                            <option value="none">Sin archivo</option>
                           </select>
                         ) : (
                           <input
                             type="text"
                             value={galleryFilterValue}
                             onChange={(e) => setGalleryFilterValue(e.target.value)}
-                            placeholder="Type tag name..."
+                            placeholder="Escribe un tag..."
                             className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px] outline-none focus:border-primary"
                           />
                         )}
@@ -7261,7 +7268,22 @@ export function InteractiveWorkspace({
                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[11px] font-semibold hover:bg-primary/25"
                     >
                       <span>
-                        {galleryFilterField} {galleryFilterOp === 'is' ? 'is' : 'is not'} "{galleryFilterValue}"
+                        {galleryFilterField === 'label'
+                          ? 'Etiqueta'
+                          : galleryFilterField === 'status'
+                            ? 'Estado'
+                            : galleryFilterField === 'priority'
+                              ? 'Prioridad'
+                              : galleryFilterField === 'media'
+                                ? 'Archivo'
+                                : 'Tag'}{' '}
+                        {galleryFilterOp === 'is' ? 'es' : 'no es'} "
+                        {galleryFilterField === 'status'
+                          ? getStatusLabel(galleryFilterValue as NodeStatus)
+                          : galleryFilterField === 'priority'
+                            ? getPriorityLabel(galleryFilterValue as NodePriority)
+                            : galleryFilterValue}
+                        "
                       </span>
                       <Icon name="close" className="w-3 h-3" />
                     </button>
@@ -7280,7 +7302,7 @@ export function InteractiveWorkspace({
                         type="search"
                         value={gallerySearch}
                         onChange={(e) => setGallerySearch(e.target.value)}
-                        placeholder="Search gallery..."
+                        placeholder="Buscar en galería..."
                         autoFocus
                         className="w-full h-8 pl-8 pr-2.5 rounded-full bg-white border border-border text-[12px] outline-none focus:border-primary"
                       />
@@ -7290,7 +7312,7 @@ export function InteractiveWorkspace({
                       type="button"
                       onClick={() => setGallerySearchOpen(true)}
                       className="w-8 h-8 rounded-full bg-white border border-border flex items-center justify-center hover:bg-muted text-foreground"
-                      title="Search gallery"
+                      title="Buscar en galería"
                     >
                       <Icon name="search" className="w-4 h-4" />
                     </button>
@@ -7310,15 +7332,15 @@ export function InteractiveWorkspace({
                       }`}
                     >
                       <Icon name="tune" className="w-3.5 h-3.5" />
-                      <span>View Settings</span>
+                      <span>Ajustes de vista</span>
                     </button>
                     {gallerySettingsOpen && (
                       <div className="absolute right-0 top-10 z-50 w-64 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]">
                         <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                          View Settings
+                          Ajustes de vista
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">Card size</span>
+                          <span className="text-muted-foreground">Tamaño de tarjeta</span>
                           <select
                             value={galleryCardSize}
                             onChange={(e) =>
@@ -7326,13 +7348,13 @@ export function InteractiveWorkspace({
                             }
                             className="h-7 px-2 rounded-lg bg-background border border-border text-[11px] font-semibold"
                           >
-                            <option value="small">Small</option>
-                            <option value="medium">Medium</option>
-                            <option value="large">Large</option>
+                            <option value="small">Pequeño</option>
+                            <option value="medium">Mediano</option>
+                            <option value="large">Grande</option>
                           </select>
                         </div>
                         <div className="flex items-center justify-between">
-                          <span className="text-muted-foreground">Sort</span>
+                          <span className="text-muted-foreground">Ordenar</span>
                           <select
                             value={sortKey}
                             onChange={(e) =>
@@ -7343,13 +7365,13 @@ export function InteractiveWorkspace({
                             className="h-7 px-2 rounded-lg bg-background border border-border text-[11px] font-semibold"
                           >
                             <option value="manual">Manual</option>
-                            <option value="dueDate">Due Date</option>
-                            <option value="title">Title</option>
-                            <option value="priority">Priority</option>
+                            <option value="dueDate">Vencimiento</option>
+                            <option value="title">Título</option>
+                            <option value="priority">Prioridad</option>
                           </select>
                         </div>
                         <label className="flex items-center justify-between cursor-pointer">
-                          <span className="text-muted-foreground">Fit image (cover)</span>
+                          <span className="text-muted-foreground">Ajustar imagen (cubrir)</span>
                           <input
                             type="checkbox"
                             checked={galleryFitCover}
@@ -7358,7 +7380,7 @@ export function InteractiveWorkspace({
                           />
                         </label>
                         <label className="flex items-center justify-between cursor-pointer pt-1 border-t border-border/60">
-                          <span className="text-muted-foreground">Show properties</span>
+                          <span className="text-muted-foreground">Mostrar propiedades</span>
                           <input
                             type="checkbox"
                             checked={galleryShowProps}
@@ -7376,9 +7398,9 @@ export function InteractiveWorkspace({
               <div className="flex-1 overflow-y-auto p-4 md:p-6">
                 {galleryNodes.length === 0 ? (
                   <div className="max-w-md mx-auto mt-12 rounded-2xl border border-dashed border-border bg-white/70 p-8 text-center space-y-2">
-                    <p className="font-bold text-foreground">No matching cards</p>
+                    <p className="font-bold text-foreground">No hay tarjetas coincidentes</p>
                     <p className="text-[12px] text-muted-foreground">
-                      Try clearing your Gallery filter or search query.
+                      Prueba limpiar el filtro o la búsqueda de la Galería.
                     </p>
                   </div>
                 ) : (
@@ -7430,14 +7452,14 @@ export function InteractiveWorkspace({
                               <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-primary">
                                 <Icon name="picture_as_pdf" className="w-8 h-8" />
                                 <span className="text-[11px] font-bold truncate max-w-full px-2">
-                                  {media.name || 'PDF Document'}
+                                  {media.name || 'Documento PDF'}
                                 </span>
                               </div>
                             ) : media && media.kind === 'model3d' ? (
                               <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 text-primary">
                                 <Icon name="view_in_ar" className="w-8 h-8" />
                                 <span className="text-[11px] font-bold truncate max-w-full px-2">
-                                  {media.name || '3D Model (.glb)'}
+                                  {media.name || 'Modelo 3D (.glb)'}
                                 </span>
                               </div>
                             ) : media && media.kind === 'embed' ? (
@@ -7479,7 +7501,7 @@ export function InteractiveWorkspace({
                                   </span>
                                 )}
                                 <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-semibold">
-                                  {n.status}
+                                  {getStatusLabel(n.status)}
                                 </span>
                               </div>
                             )}
@@ -7507,13 +7529,13 @@ export function InteractiveWorkspace({
                       className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-border text-[12px] font-semibold text-foreground hover:border-primary hover:text-primary shadow-sm transition-colors"
                     >
                       <Icon name="add" className="w-3.5 h-3.5" />
-                      <span>Add</span>
+                      <span>Agregar</span>
                     </button>
 
                     {deckAddOpen && (
                       <div className="absolute left-0 top-10 z-50 w-52 rounded-2xl bg-white border border-border shadow-2xl p-1.5 space-y-0.5 text-[12px]">
                         <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                          Add View to Deck
+                          Agregar vista al Deck
                         </div>
                         {DECK_VIEW_OPTIONS.map((opt) => {
                           const countInDeck = deckPanels.filter((p) => p.view === opt.id).length;
@@ -7560,11 +7582,11 @@ export function InteractiveWorkspace({
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-border text-[12px] font-semibold text-foreground hover:bg-muted shadow-sm transition-colors"
                   >
                     <Icon name="refresh" className="w-3.5 h-3.5" />
-                    <span>Reset</span>
+                    <span>Restablecer</span>
                   </button>
 
                   <span className="hidden sm:inline-block text-[11px] text-muted-foreground pl-1">
-                    Drag headers to reorder · Drag corner to resize
+                    Arrastra cabeceras para reordenar · Arrastra la esquina para redimensionar
                   </span>
                 </div>
 
@@ -7577,7 +7599,7 @@ export function InteractiveWorkspace({
                   className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary text-[#29170a] text-[12px] font-semibold shadow-sm hover:opacity-90 transition-opacity"
                 >
                   <Icon name="check" className="w-3.5 h-3.5" />
-                  <span>Done</span>
+                  <span>Listo</span>
                 </button>
               </div>
             ) : (
@@ -7586,7 +7608,7 @@ export function InteractiveWorkspace({
                   <Icon name="dashboard" className="w-4 h-4 text-primary" />
                   <span className="text-[13px] font-bold text-foreground">Deck</span>
                   <span className="text-[11px] text-muted-foreground">
-                    ({deckPanels.length} {deckPanels.length === 1 ? 'view' : 'views'})
+                    ({deckPanels.length} {deckPanels.length === 1 ? 'vista' : 'vistas'})
                   </span>
                 </div>
                 <button
@@ -7595,7 +7617,7 @@ export function InteractiveWorkspace({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-border text-[12px] font-semibold text-foreground hover:border-primary hover:text-primary shadow-sm transition-colors"
                 >
                   <Icon name="tune" className="w-3.5 h-3.5" />
-                  <span>Customize Deck</span>
+                  <span>Personalizar Deck</span>
                 </button>
               </div>
             )}
@@ -7603,9 +7625,9 @@ export function InteractiveWorkspace({
             {/* Combined Panels Area */}
             {deckPanels.length === 0 ? (
               <div className="rounded-2xl border-2 border-dashed border-border bg-white/70 p-10 text-center space-y-3">
-                <p className="text-[14px] font-semibold text-foreground">No views in your Deck yet</p>
+                <p className="text-[14px] font-semibold text-foreground">Todavía no hay vistas en tu Deck</p>
                 <p className="text-[12px] text-muted-foreground">
-                  Click Add above to combine Map, Doc, Board, Table, Gantt, Calendar, Gallery, or Slides.
+                  Haz clic en Agregar para combinar Mapa, Documento, Tablero, Tabla, Gantt, Calendario, Galería o Presentación.
                 </p>
               </div>
             ) : (
@@ -7664,7 +7686,7 @@ export function InteractiveWorkspace({
                             <button
                               type="button"
                               disabled={idx === 0}
-                              title="Move left"
+                              title="Mover a la izquierda"
                               onClick={() => {
                                 if (idx === 0) return;
                                 setDeckPanels((prev) => {
@@ -7680,7 +7702,7 @@ export function InteractiveWorkspace({
                             <button
                               type="button"
                               disabled={idx === deckPanels.length - 1}
-                              title="Move right"
+                              title="Mover a la derecha"
                               onClick={() => {
                                 if (idx === deckPanels.length - 1) return;
                                 setDeckPanels((prev) => {
@@ -7695,7 +7717,7 @@ export function InteractiveWorkspace({
                             </button>
                             <button
                               type="button"
-                              title="Remove view from Deck"
+                              title="Quitar vista del Deck"
                               onClick={() =>
                                 setDeckPanels((prev) => prev.filter((p) => p.id !== panel.id))
                               }
@@ -7730,8 +7752,8 @@ export function InteractiveWorkspace({
                       {deckEditMode && (
                         <button
                           type="button"
-                          title="Drag to resize panel"
-                          aria-label="Resize panel"
+                          title="Arrastra para redimensionar el panel"
+                          aria-label="Redimensionar panel"
                           onPointerDown={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
@@ -7762,10 +7784,10 @@ export function InteractiveWorkspace({
               <div className="w-full max-w-2xl ws-card p-8 md:p-10 space-y-5">
                 <div className="flex items-center justify-between text-[12px] text-muted-foreground">
                   <span>
-                    Slide {Math.min(slideIdx, nodes.length - 1) + 1} of {nodes.length}
+                    Diapositiva {Math.min(slideIdx, nodes.length - 1) + 1} de {nodes.length}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-primary/15 text-primary font-semibold">
-                    {nodes[Math.min(slideIdx, nodes.length - 1)].status}
+                    {getStatusLabel(nodes[Math.min(slideIdx, nodes.length - 1)].status)}
                   </span>
                 </div>
                 <h2 className="text-2xl md:text-3xl font-bold text-foreground">
@@ -7780,14 +7802,14 @@ export function InteractiveWorkspace({
                     onClick={() => setSlideIdx((i) => Math.max(0, i - 1))}
                     className="px-4 py-1.5 rounded-full bg-muted text-foreground text-[13px] font-semibold hover:bg-accent"
                   >
-                    Previous
+                    Anterior
                   </button>
                   <button
                     type="button"
                     onClick={() => setSlideIdx((i) => Math.min(nodes.length - 1, i + 1))}
                     className="px-4 py-1.5 rounded-full bg-primary text-white text-[13px] font-semibold hover:opacity-90"
                   >
-                    Next Slide
+                    Siguiente
                   </button>
                 </div>
               </div>
