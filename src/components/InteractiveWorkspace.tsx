@@ -21,7 +21,7 @@ import {
   type WidgetKind,
 } from '../data/store';
 import { CanvasWidgetCard } from './CanvasWidgets';
-import { getViewLabel } from '../i18n/es';
+import { getPriorityLabel, getStatusLabel, getViewLabel } from '../i18n/es';
 
 const APPEARANCE_PALETTE = [
   '#5f6b7a',
@@ -431,7 +431,7 @@ export function InteractiveWorkspace({
             }`}
           >
             <Icon name="tune" className="w-3.5 h-3.5" />
-            <span>Filter</span>
+            <span>Filtro</span>
           </button>
           {opts.open && (
             <div className="absolute left-0 top-9 z-50 w-72 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]">
@@ -445,7 +445,7 @@ export function InteractiveWorkspace({
                     onClick={() => opts.setValue('')}
                     className="text-[11px] text-primary hover:underline font-semibold"
                   >
-                    Clear
+                    Limpiar
                   </button>
                 )}
               </div>
@@ -458,13 +458,13 @@ export function InteractiveWorkspace({
                   }}
                   className="h-8 px-2 rounded-xl bg-background border border-border text-[12px] font-medium"
                 >
-                  <option value="label">Label</option>
-                  <option value="status">Status</option>
-                  <option value="priority">Priority</option>
+                  <option value="label">Etiqueta</option>
+                  <option value="status">Estado</option>
+                  <option value="priority">Prioridad</option>
                   <option value="tag">Tag</option>
                   {customPropNames.map((pn) => (
                     <option key={pn} value={`prop:${pn}`}>
-                      Prop: {pn}
+                      Prop.: {pn}
                     </option>
                   ))}
                 </select>
@@ -473,8 +473,8 @@ export function InteractiveWorkspace({
                   onChange={(e) => opts.setOp(e.target.value as 'is' | 'is_not')}
                   className="h-8 px-2 rounded-xl bg-background border border-border text-[12px] font-medium"
                 >
-                  <option value="is">is</option>
-                  <option value="is_not">is not</option>
+                  <option value="is">es</option>
+                  <option value="is_not">no es</option>
                 </select>
               </div>
               {opts.field === 'label' ? (
@@ -483,7 +483,7 @@ export function InteractiveWorkspace({
                   onChange={(e) => opts.setValue(e.target.value)}
                   className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                 >
-                  <option value="">All labels...</option>
+                  <option value="">Todas las etiquetas...</option>
                   {labelChoices.map((l) => (
                     <option key={l} value={l}>
                       {l}
@@ -496,10 +496,10 @@ export function InteractiveWorkspace({
                   onChange={(e) => opts.setValue(e.target.value)}
                   className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                 >
-                  <option value="">All statuses...</option>
-                  <option value="Backlog">Backlog</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Done">Done</option>
+                  <option value="">Todos los estados...</option>
+                  <option value="Backlog">{getStatusLabel('Backlog')}</option>
+                  <option value="In Progress">{getStatusLabel('In Progress')}</option>
+                  <option value="Done">{getStatusLabel('Done')}</option>
                 </select>
               ) : opts.field === 'priority' ? (
                 <select
@@ -507,10 +507,10 @@ export function InteractiveWorkspace({
                   onChange={(e) => opts.setValue(e.target.value)}
                   className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                 >
-                  <option value="">All priorities...</option>
-                  <option value="Low">Low</option>
-                  <option value="Medium">Medium</option>
-                  <option value="High">High</option>
+                  <option value="">Todas las prioridades...</option>
+                  <option value="Low">{getPriorityLabel('Low')}</option>
+                  <option value="Medium">{getPriorityLabel('Medium')}</option>
+                  <option value="High">{getPriorityLabel('High')}</option>
                 </select>
               ) : (
                 <input
@@ -519,8 +519,8 @@ export function InteractiveWorkspace({
                   onChange={(e) => opts.setValue(e.target.value)}
                   placeholder={
                     opts.field.startsWith('prop:')
-                      ? 'Value (e.g. true, 100, text)...'
-                      : 'Type tag name...'
+                      ? 'Valor (ej. sí, 100, texto)...'
+                      : 'Escribe un tag...'
                   }
                   className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px] outline-none focus:border-primary"
                 />
@@ -535,8 +535,22 @@ export function InteractiveWorkspace({
             className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[11px] font-semibold hover:bg-primary/25"
           >
             <span>
-              {opts.field.startsWith('prop:') ? opts.field.slice(5) : opts.field}{' '}
-              {opts.op === 'is' ? 'is' : 'is not'} "{opts.value}"
+              {opts.field.startsWith('prop:')
+                ? opts.field.slice(5)
+                : opts.field === 'label'
+                  ? 'Etiqueta'
+                  : opts.field === 'status'
+                    ? 'Estado'
+                    : opts.field === 'priority'
+                      ? 'Prioridad'
+                      : 'Tag'}{' '}
+              {opts.op === 'is' ? 'es' : 'no es'} "
+              {opts.field === 'status'
+                ? getStatusLabel(opts.value as NodeStatus)
+                : opts.field === 'priority'
+                  ? getPriorityLabel(opts.value as NodePriority)
+                  : opts.value}
+              "
             </span>
             <Icon name="close" className="w-3 h-3" />
           </button>
@@ -631,7 +645,7 @@ export function InteractiveWorkspace({
 
   const renderMarkdownLines = (text: string) => {
     if (!text.trim()) {
-      return <span className="italic text-muted-foreground/60">Click to write notes or Markdown...</span>;
+      return <span className="italic text-muted-foreground/60">Haz clic para escribir notas o Markdown...</span>;
     }
     const renderInline = (line: string) => {
       const tokens = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
@@ -909,9 +923,9 @@ export function InteractiveWorkspace({
     const id = (kind === 'widget' ? 'w-' : 'n-') + Date.now();
     const titleMap: Record<WidgetKind, string> = {
       pomodoro: 'Pomodoro',
-      calendar: 'Calendar',
-      calculator: 'Calculator',
-      checklist: 'Focus Checklist',
+      calendar: 'Calendario',
+      calculator: 'Calculadora',
+      checklist: 'Lista de enfoque',
     };
     const newNode: WeaveCardNode = {
       id,
@@ -919,12 +933,12 @@ export function InteractiveWorkspace({
         kind === 'widget' && widgetKind
           ? titleMap[widgetKind]
           : kind === 'link'
-            ? 'Reference Link'
-            : 'New Idea Card',
+            ? 'Enlace de referencia'
+            : 'Nueva tarjeta',
       notes:
         kind === 'link'
-          ? 'Saved web resource or reading note.'
-          : 'Click to edit notes, status, priority, and due date.',
+          ? 'Recurso web o nota de lectura guardada.'
+          : 'Haz clic para editar notas, estado, prioridad y fecha.',
       x: 260 + (nodes.length % 4) * 55,
       y: 160 + (nodes.length % 3) * 65,
       width: kind === 'widget' ? 235 : 240,
@@ -934,13 +948,13 @@ export function InteractiveWorkspace({
       startDate: todayIso,
       createdAt: Date.now(),
       dueDate: todayIso,
-      tags: [kind],
+      tags: [kind === 'widget' ? 'widget' : kind === 'link' ? 'enlace' : 'tarjeta'],
       kind,
       widgetKind,
-      url: kind === 'link' ? 'https://mindweaver.space' : undefined,
+      url: kind === 'link' ? 'https://' : undefined,
       checklist:
         widgetKind === 'checklist'
-          ? [{ id: 'chk-1', text: 'First action item', done: false }]
+          ? [{ id: 'chk-1', text: 'Primera acción', done: false }]
           : undefined,
     };
     onChange([...nodes, newNode], edges, strokes, view);
@@ -978,14 +992,14 @@ export function InteractiveWorkspace({
     const copy: WeaveCardNode = {
       ...node,
       id: 'n-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
-      title: `${node.title} (copy)`,
+      title: `${node.title} (copia)`,
       x: node.x + 36,
       y: node.y + 36,
       pinned: false,
     };
     onChange([...nodes, copy], edges, strokes, view);
     setSelectedId(copy.id);
-    notify('Duplicated card');
+    notify('Tarjeta duplicada');
   };
 
   const pasteCopiedNode = () => {
@@ -999,7 +1013,7 @@ export function InteractiveWorkspace({
     };
     onChange([...nodes, pasted], edges, strokes, view);
     setSelectedId(pasted.id);
-    notify('Pasted card');
+    notify('Tarjeta pegada');
   };
 
   const zoomToNode = (node: WeaveCardNode) => {
@@ -1024,7 +1038,7 @@ export function InteractiveWorkspace({
       return { ...n, x: 70 + col * 285, y: 80 + row * 195 };
     });
     onChange(nextNodes, edges, strokes, view);
-    notify('Arranged cards');
+    notify('Tarjetas ordenadas');
   };
 
   const exportCardData = (node: WeaveCardNode, format: 'json' | 'md') => {
@@ -1033,15 +1047,20 @@ export function InteractiveWorkspace({
     const content =
       format === 'json'
         ? JSON.stringify(list, null, 2)
-        : list.map((n) => `## ${n.title}\nStatus: ${n.status} | Priority: ${n.priority}\n\n${n.notes}\n`).join('\n---\n\n');
+        : list
+            .map(
+              (n) =>
+                `## ${n.title}\nEstado: ${getStatusLabel(n.status)} | Prioridad: ${getPriorityLabel(n.priority)}\n\n${n.notes}\n`
+            )
+            .join('\n---\n\n');
     const blob = new Blob([content], { type: format === 'json' ? 'application/json' : 'text/markdown' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${node.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'cards'}.${format}`;
+    a.download = `${node.title.replace(/[^a-z0-9]+/gi, '-').toLowerCase() || 'tarjetas'}.${format}`;
     a.click();
     URL.revokeObjectURL(url);
-    notify(`Exported ${list.length} card(s) as ${format.toUpperCase()}`);
+    notify(`${list.length} tarjeta(s) exportada(s) como ${format.toUpperCase()}`);
   };
 
   const saveCardPreset = (node: WeaveCardNode) => {
@@ -1060,7 +1079,7 @@ export function InteractiveWorkspace({
     } catch {
       // ignore storage errors
     }
-    notify('Saved as preset');
+    notify('Guardado como ajuste preestablecido');
   };
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1802,7 +1821,7 @@ export function InteractiveWorkspace({
                         >
                           <button
                             type="button"
-                            title="Edit Details"
+                            title="Editar detalles"
                             onClick={() => {
                               setInspectorOpen((v) => !v);
                               setFloatingSub(null);
@@ -1815,12 +1834,12 @@ export function InteractiveWorkspace({
                           </button>
                           <button
                             type="button"
-                            title="Connect with Arrow"
+                            title="Conectar con flecha"
                             onClick={() => {
                               setConnectKind('arrow');
                               setConnectFromId(node.id);
                               setFloatingSub(null);
-                              notify('Click target card to draw an Arrow');
+                              notify('Haz clic en la tarjeta destino para trazar una flecha');
                             }}
                             className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
                               connectFromId === node.id && connectKind === 'arrow'
@@ -1832,12 +1851,12 @@ export function InteractiveWorkspace({
                           </button>
                           <button
                             type="button"
-                            title="Connect as Branch (child)"
+                            title="Conectar como rama (hija)"
                             onClick={() => {
                               setConnectKind('branch');
                               setConnectFromId(node.id);
                               setFloatingSub(null);
-                              notify('Click target card to attach as a Branch');
+                              notify('Haz clic en la tarjeta destino para enlazar como rama');
                             }}
                             className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
                               connectFromId === node.id && connectKind === 'branch'
@@ -1849,10 +1868,10 @@ export function InteractiveWorkspace({
                           </button>
                           <button
                             type="button"
-                            title={node.pinned ? 'Unpin' : 'Pin'}
+                            title={node.pinned ? 'Desfijar' : 'Fijar'}
                             onClick={() => {
                               updateNode(node.id, { pinned: !node.pinned });
-                              notify(node.pinned ? 'Card unpinned' : 'Card pinned');
+                              notify(node.pinned ? 'Tarjeta desfijada' : 'Tarjeta fijada');
                             }}
                             className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
                               node.pinned ? 'bg-[#29170a] text-white' : 'text-foreground hover:bg-black/5'
@@ -1862,7 +1881,7 @@ export function InteractiveWorkspace({
                           </button>
                           <button
                             type="button"
-                            title="Appearance"
+                            title="Apariencia"
                             onClick={() => setFloatingSub((s) => (s === 'color' ? null : 'color'))}
                             className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
                               floatingSub === 'color' ? 'bg-primary text-[#29170a]' : 'text-foreground hover:bg-black/5'
@@ -1872,7 +1891,7 @@ export function InteractiveWorkspace({
                           </button>
                           <button
                             type="button"
-                            title="Add Media"
+                            title="Agregar multimedia"
                             onClick={() => {
                               setFloatingSub((s) => (s === 'media' ? null : 'media'));
                               setMediaInputKind(null);
@@ -1933,7 +1952,7 @@ export function InteractiveWorkspace({
                                           imageUrl: kind === 'image' ? result : undefined,
                                         });
                                         setFloatingSub(null);
-                                        notify(`Added ${file.name}`);
+                                        notify(`Agregado ${file.name}`);
                                       }
                                     };
                                     reader.readAsDataURL(file);
@@ -1944,7 +1963,7 @@ export function InteractiveWorkspace({
                                       imageUrl: kind === 'image' ? objUrl : undefined,
                                     });
                                     setFloatingSub(null);
-                                    notify(`Added ${file.name}`);
+                                    notify(`Agregado ${file.name}`);
                                   }
                                   e.target.value = '';
                                 }}
@@ -1953,11 +1972,11 @@ export function InteractiveWorkspace({
                                 <div className="flex flex-col">
                                   {(
                                     [
-                                      { kind: 'image' as CardMediaKind, label: 'Image', icon: 'image', accept: 'image/*' },
-                                      { kind: 'video' as CardMediaKind, label: 'Video file', icon: 'video_file', accept: 'video/*' },
+                                      { kind: 'image' as CardMediaKind, label: 'Imagen', icon: 'image', accept: 'image/*' },
+                                      { kind: 'video' as CardMediaKind, label: 'Archivo de video', icon: 'video_file', accept: 'video/*' },
                                       { kind: 'pdf' as CardMediaKind, label: 'PDF', icon: 'picture_as_pdf', accept: 'application/pdf' },
-                                      { kind: 'model3d' as CardMediaKind, label: '3D model (.glb)', icon: 'view_in_ar', accept: '.glb,.gltf' },
-                                      { kind: 'embed' as CardMediaKind, label: 'Web embed / video URL', icon: 'language', accept: '' },
+                                      { kind: 'model3d' as CardMediaKind, label: 'Modelo 3D (.glb)', icon: 'view_in_ar', accept: '.glb,.gltf' },
+                                      { kind: 'embed' as CardMediaKind, label: 'Embebido web / URL de video', icon: 'language', accept: '' },
                                     ]
                                   ).map((item) => (
                                     <button
@@ -1988,12 +2007,12 @@ export function InteractiveWorkspace({
                                         onClick={() => {
                                           updateNode(node.id, { media: undefined, imageUrl: undefined });
                                           setFloatingSub(null);
-                                          notify('Media removed');
+                                          notify('Archivo eliminado');
                                         }}
                                         className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-red-500/10 text-red-600 text-left transition-colors"
                                       >
                                         <Icon name="delete" className="w-4 h-4" />
-                                        <span>Remove media</span>
+                                        <span>Quitar archivo</span>
                                       </button>
                                     </>
                                   )}
@@ -2003,21 +2022,21 @@ export function InteractiveWorkspace({
                                   <div className="flex items-center justify-between">
                                     <span className="font-semibold text-[11px] uppercase tracking-wider text-muted-foreground">
                                       {mediaInputKind === 'image'
-                                        ? 'Image'
+                                        ? 'Imagen'
                                         : mediaInputKind === 'video'
-                                        ? 'Video file'
+                                        ? 'Archivo de video'
                                         : mediaInputKind === 'pdf'
                                         ? 'PDF'
                                         : mediaInputKind === 'model3d'
-                                        ? '3D model (.glb)'
-                                        : 'Web embed / URL'}
+                                        ? 'Modelo 3D (.glb)'
+                                        : 'Embebido web / URL'}
                                     </span>
                                     <button
                                       type="button"
                                       onClick={() => setMediaInputKind(null)}
                                       className="text-[11px] text-primary hover:underline"
                                     >
-                                      Back
+                                      Volver
                                     </button>
                                   </div>
                                   {mediaInputKind !== 'embed' && (
@@ -2029,7 +2048,7 @@ export function InteractiveWorkspace({
                                       }}
                                       className="w-full h-8 rounded-xl bg-primary/15 hover:bg-primary/25 text-[#29170a] font-semibold text-[11px] transition-colors"
                                     >
-                                      Choose file from device...
+                                      Elegir archivo del equipo...
                                     </button>
                                   )}
                                   <div className="flex gap-1">
@@ -2037,7 +2056,7 @@ export function InteractiveWorkspace({
                                       type="url"
                                       value={mediaUrlDraft}
                                       onChange={(e) => setMediaUrlDraft(e.target.value)}
-                                      placeholder="Or paste https://..."
+                                      placeholder="O pega https://..."
                                       className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-background border border-border text-[11px] outline-none focus:border-primary"
                                     />
                                     <button
@@ -2051,11 +2070,11 @@ export function InteractiveWorkspace({
                                         });
                                         setFloatingSub(null);
                                         setMediaInputKind(null);
-                                        notify('Media attached');
+                                        notify('Archivo adjuntado');
                                       }}
                                       className="px-2.5 h-7 rounded-lg bg-primary text-[#29170a] font-semibold text-[11px]"
                                     >
-                                      Add
+                                      Agregar
                                     </button>
                                   </div>
                                 </div>
@@ -2065,7 +2084,7 @@ export function InteractiveWorkspace({
 
                           {floatingSub === 'tags' && (
                             <div className="absolute top-10 left-1/2 -translate-x-1/2 p-2.5 rounded-2xl bg-white border border-border shadow-xl w-56 space-y-1.5 text-[11px]">
-                              <div className="font-semibold text-foreground">Tags (comma separated)</div>
+                              <div className="font-semibold text-foreground">Tags (separados por coma)</div>
                               <input
                                 type="text"
                                 value={node.tags.join(', ')}
@@ -2077,7 +2096,7 @@ export function InteractiveWorkspace({
                                       .filter(Boolean),
                                   })
                                 }
-                                placeholder="idea, priority, v1"
+                                placeholder="idea, prioridad, v1"
                                 className="w-full h-7 px-2 rounded-lg bg-background border border-border outline-none focus:border-primary"
                               />
                             </div>
@@ -2368,7 +2387,7 @@ export function InteractiveWorkspace({
               >
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Edit Card
+                    Editar tarjeta
                   </span>
                   <button
                     type="button"
@@ -2401,7 +2420,7 @@ export function InteractiveWorkspace({
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                          Label
+                          Etiqueta
                         </span>
                         <div className="relative">
                           <button
@@ -2417,7 +2436,7 @@ export function InteractiveWorkspace({
                           {labelMenuOpen && (
                             <div className="absolute right-0 top-7 z-50 w-64 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]">
                               <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                                Edit Current Label
+                                Editar etiqueta actual
                               </div>
                               <div className="flex items-center gap-2">
                                 <span
@@ -2497,7 +2516,7 @@ export function InteractiveWorkspace({
                                       setLabelMenuOpen(false);
                                     }
                                   }}
-                                  placeholder="Switch or create label..."
+                                  placeholder="Cambiar o crear etiqueta..."
                                   className="w-full h-7 px-2.5 rounded-xl bg-background border border-border text-[11px] outline-none focus:border-primary"
                                 />
                                 <div className="max-h-36 overflow-y-auto space-y-1 pr-0.5">
@@ -2511,9 +2530,9 @@ export function InteractiveWorkspace({
                                       }}
                                       className="w-full px-2 py-1 rounded-lg hover:bg-primary/10 flex items-center justify-between text-left"
                                     >
-                                      {lbl.name === 'Card' ? (
+                                      {lbl.id === 'card' ? (
                                         <span className="text-[12px] italic text-muted-foreground">
-                                          Card
+                                          {lbl.name}
                                         </span>
                                       ) : (
                                         <span
@@ -2544,7 +2563,7 @@ export function InteractiveWorkspace({
                                       }}
                                       className="w-full px-2 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-semibold text-[11px] text-left"
                                     >
-                                      + Create "{labelSearch.trim()}"
+                                      + Crear "{labelSearch.trim()}"
                                     </button>
                                   )}
                                 </div>
@@ -2591,9 +2610,9 @@ export function InteractiveWorkspace({
                     }
                     className="px-2 py-1 rounded-lg bg-background border border-border text-foreground"
                   >
-                    <option value="Backlog">Backlog</option>
-                    <option value="In Progress">In Progress</option>
-                    <option value="Done">Done</option>
+                    <option value="Backlog">{getStatusLabel('Backlog')}</option>
+                    <option value="In Progress">{getStatusLabel('In Progress')}</option>
+                    <option value="Done">{getStatusLabel('Done')}</option>
                   </select>
                   <select
                     value={selectedNode.priority}
@@ -2602,9 +2621,9 @@ export function InteractiveWorkspace({
                     }
                     className="px-2 py-1 rounded-lg bg-background border border-border text-foreground"
                   >
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
+                    <option value="Low">{getPriorityLabel('Low')}</option>
+                    <option value="Medium">{getPriorityLabel('Medium')}</option>
+                    <option value="High">{getPriorityLabel('High')}</option>
                   </select>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -2625,7 +2644,7 @@ export function InteractiveWorkspace({
                         : 'bg-background border-border text-foreground hover:bg-muted'
                     }`}
                   >
-                    {connectFromId === selectedNode.id ? 'Click target...' : 'Connect node'}
+                    {connectFromId === selectedNode.id ? 'Haz clic en destino...' : 'Conectar tarjeta'}
                   </button>
                 </div>
 
@@ -2633,7 +2652,7 @@ export function InteractiveWorkspace({
                 <div className="pt-2 border-t border-border/60 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Properties
+                      Propiedades
                     </span>
                     <div className="relative">
                       <button
@@ -2642,7 +2661,7 @@ export function InteractiveWorkspace({
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-primary/15 hover:bg-primary/25 text-primary font-semibold text-[11px] transition-colors"
                       >
                         <Icon name="add" className="w-3 h-3" />
-                        <span>Add property</span>
+                        <span>Agregar propiedad</span>
                       </button>
                       {propMenuOpen && (
                         <div className="absolute right-0 top-8 z-50 w-60 max-h-80 overflow-y-auto rounded-2xl bg-white border border-border shadow-2xl p-2 space-y-2 text-[12px]">
@@ -2651,12 +2670,12 @@ export function InteractiveWorkspace({
                               type="text"
                               value={newPropName}
                               onChange={(e) => setNewPropName(e.target.value)}
-                              placeholder="Property name"
+                              placeholder="Nombre de propiedad"
                               className="w-full bg-transparent text-[12px] outline-none text-foreground"
                             />
                           </div>
                           <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-1">
-                            Type
+                            Tipo
                           </div>
                           <div className="space-y-0.5">
                             {PROPERTY_TYPE_OPTIONS.filter((p) => p.group === 'type').map((opt) => (
@@ -2680,7 +2699,7 @@ export function InteractiveWorkspace({
                                         : '',
                                     options:
                                       opt.type === 'select' || opt.type === 'multiselect'
-                                        ? ['Option 1', 'Option 2', 'Option 3']
+                                        ? ['Opción 1', 'Opción 2', 'Opción 3']
                                         : undefined,
                                   };
                                   updateNode(selectedNode.id, {
@@ -2699,7 +2718,7 @@ export function InteractiveWorkspace({
                             ))}
                           </div>
                           <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground px-1 pt-1 border-t border-border/60">
-                            System (Read-Only)
+                            Sistema (solo lectura)
                           </div>
                           <div className="space-y-0.5">
                             {PROPERTY_TYPE_OPTIONS.filter((p) => p.group === 'system').map((opt) => (
@@ -2758,7 +2777,7 @@ export function InteractiveWorkspace({
                               <button
                                 type="button"
                                 onClick={removeProp}
-                                title="Remove property"
+                                title="Quitar propiedad"
                                 className="text-muted-foreground hover:text-red-600 p-0.5"
                               >
                                 <Icon name="close" className="w-3 h-3" />
@@ -2773,7 +2792,7 @@ export function InteractiveWorkspace({
                                   onChange={(e) => patchProp({ value: e.target.checked })}
                                   className="rounded border-border text-primary"
                                 />
-                                <span>{prop.value ? 'Done / Yes' : 'Pending / No'}</span>
+                                <span>{prop.value ? 'Listo / Sí' : 'Pendiente / No'}</span>
                               </label>
                             )}
 
@@ -2782,7 +2801,7 @@ export function InteractiveWorkspace({
                                 type="text"
                                 value={String(prop.value ?? '')}
                                 onChange={(e) => patchProp({ value: e.target.value })}
-                                placeholder="Short text..."
+                                placeholder="Texto breve..."
                                 className="w-full h-7 px-2 rounded-lg bg-background border border-border text-[11px] outline-none focus:border-primary"
                               />
                             )}
@@ -2801,7 +2820,7 @@ export function InteractiveWorkspace({
                                 type="text"
                                 value={String(prop.value ?? '')}
                                 onChange={(e) => patchProp({ value: e.target.value })}
-                                placeholder="Assign person (e.g. Architect)"
+                                placeholder="Asignar persona (ej. Diseño)"
                                 className="w-full h-7 px-2 rounded-lg bg-background border border-border text-[11px] outline-none focus:border-primary"
                               />
                             )}
@@ -2822,7 +2841,7 @@ export function InteractiveWorkspace({
                                     rel="noreferrer"
                                     className="px-2 h-7 rounded-lg bg-primary/15 text-primary flex items-center text-[11px] font-semibold"
                                   >
-                                    Open
+                                    Abrir
                                   </a>
                                 )}
                               </div>
@@ -2840,7 +2859,7 @@ export function InteractiveWorkspace({
                                   type="date"
                                   value={prop.endDate ?? ''}
                                   onChange={(e) => patchProp({ endDate: e.target.value })}
-                                  title="Optional end date"
+                                  title="Fecha de fin opcional"
                                   className="h-7 px-1.5 rounded-lg bg-background border border-border text-[10px]"
                                 />
                               </div>
@@ -2853,7 +2872,7 @@ export function InteractiveWorkspace({
                                   onChange={(e) => patchProp({ value: e.target.value })}
                                   className="w-full h-7 px-2 rounded-lg bg-background border border-border text-[11px]"
                                 >
-                                  <option value="">Select option...</option>
+                                  <option value="">Elegir opción...</option>
                                   {(prop.options ?? []).map((o) => (
                                     <option key={o} value={o}>
                                       {o}
@@ -2867,7 +2886,7 @@ export function InteractiveWorkspace({
                                     onChange={(e) =>
                                       setPropOptionDraft((d) => ({ ...d, [prop.id]: e.target.value }))
                                     }
-                                    placeholder="New option..."
+                                    placeholder="Nueva opción..."
                                     className="flex-1 h-6 px-2 rounded bg-background border border-border text-[10px]"
                                   />
                                   <button
@@ -2921,7 +2940,7 @@ export function InteractiveWorkspace({
                                     onChange={(e) =>
                                       setPropOptionDraft((d) => ({ ...d, [prop.id]: e.target.value }))
                                     }
-                                    placeholder="Add tag option..."
+                                    placeholder="Agregar opción..."
                                     className="flex-1 h-6 px-2 rounded bg-background border border-border text-[10px]"
                                   />
                                   <button
@@ -2948,7 +2967,7 @@ export function InteractiveWorkspace({
                                 onChange={(e) => patchProp({ value: e.target.value })}
                                 className="w-full h-7 px-2 rounded-lg bg-background border border-border text-[11px]"
                               >
-                                <option value="">Link to card...</option>
+                                <option value="">Vincular con tarjeta...</option>
                                 {nodes
                                   .filter((other) => other.id !== selectedNode.id)
                                   .map((other) => (
@@ -2961,7 +2980,7 @@ export function InteractiveWorkspace({
 
                             {prop.type === 'created_time' && (
                               <div className="text-[11px] text-muted-foreground">
-                                {new Date(selectedNode.createdAt ?? Date.now()).toLocaleString()}
+                                {new Date(selectedNode.createdAt ?? Date.now()).toLocaleString('es')}
                               </div>
                             )}
                             {prop.type === 'card_id' && (
@@ -2971,12 +2990,12 @@ export function InteractiveWorkspace({
                             )}
                             {prop.type === 'media_type' && (
                               <div className="text-[11px] text-muted-foreground uppercase font-semibold">
-                                {selectedNode.media?.kind ?? (selectedNode.imageUrl ? 'image' : 'none')}
+                                {selectedNode.media?.kind ?? (selectedNode.imageUrl ? 'imagen' : 'ninguno')}
                               </div>
                             )}
                             {prop.type === 'sub_cards' && (
                               <div className="text-[11px] font-semibold text-foreground">
-                                {edges.filter((ed) => ed.source === selectedNode.id).length} sub-cards
+                                {edges.filter((ed) => ed.source === selectedNode.id).length} subtarjetas
                               </div>
                             )}
                             {prop.type === 'connections' && (
@@ -2987,7 +3006,7 @@ export function InteractiveWorkspace({
                                       ed.source === selectedNode.id || ed.target === selectedNode.id
                                   ).length
                                 }{' '}
-                                connections
+                                conexiones
                               </div>
                             )}
                           </div>
@@ -3018,7 +3037,7 @@ export function InteractiveWorkspace({
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-red-700 hover:bg-red-500/10 font-medium"
                   >
                     <Icon name="delete" className="w-3.5 h-3.5" />
-                    <span>Delete</span>
+                    <span>Eliminar</span>
                   </button>
                 </div>
               </div>
@@ -3047,7 +3066,7 @@ export function InteractiveWorkspace({
                       className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                     >
                       <Icon name="edit" className="w-4 h-4 text-muted-foreground" />
-                      <span>Edit Details</span>
+                      <span>Editar detalles</span>
                     </button>
 
                     <button
@@ -3063,7 +3082,7 @@ export function InteractiveWorkspace({
                     >
                       <span className="flex items-center gap-2.5">
                         <Icon name="palette" className="w-4 h-4 text-muted-foreground" />
-                        <span>Appearance</span>
+                        <span>Apariencia</span>
                       </span>
                       <Icon name="chevron_right" className="w-3.5 h-3.5 text-muted-foreground" />
                     </button>
@@ -3074,12 +3093,12 @@ export function InteractiveWorkspace({
                       setConnectKind('arrow');
                       setConnectFromId(ctxNode.id);
                       setContextMenu(null);
-                      notify('Click target card to draw an Arrow');
+                      notify('Haz clic en la tarjeta destino para trazar una flecha');
                     }}
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="arrow_forward" className="w-4 h-4 text-muted-foreground" />
-                    <span>Connect Arrow</span>
+                    <span>Conectar flecha</span>
                   </button>
                   <button
                     type="button"
@@ -3087,12 +3106,12 @@ export function InteractiveWorkspace({
                       setConnectKind('branch');
                       setConnectFromId(ctxNode.id);
                       setContextMenu(null);
-                      notify('Click target card to attach as a Branch');
+                      notify('Haz clic en la tarjeta destino para enlazar como rama');
                     }}
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="account_tree" className="w-4 h-4 text-muted-foreground" />
-                    <span>Connect Branch</span>
+                    <span>Conectar rama</span>
                   </button>
 
                   <div className="my-1 border-t border-border/60" />
@@ -3102,12 +3121,12 @@ export function InteractiveWorkspace({
                     onClick={() => {
                       setCopiedNode(ctxNode);
                       setContextMenu(null);
-                      notify('Copied card');
+                      notify('Tarjeta copiada');
                     }}
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="content_copy" className="w-4 h-4 text-muted-foreground" />
-                    <span>Copy</span>
+                    <span>Copiar</span>
                   </button>
 
                   <button
@@ -3119,7 +3138,7 @@ export function InteractiveWorkspace({
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="layers" className="w-4 h-4 text-muted-foreground" />
-                    <span>Duplicate</span>
+                    <span>Duplicar</span>
                   </button>
 
                   <button
@@ -3131,7 +3150,7 @@ export function InteractiveWorkspace({
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="unfold_less" className="w-4 h-4 text-muted-foreground" />
-                    <span>{ctxNode.collapsed ? 'Expand subtree' : 'Collapse subtree'}</span>
+                    <span>{ctxNode.collapsed ? 'Expandir rama' : 'Contraer rama'}</span>
                   </button>
 
                   <button
@@ -3139,12 +3158,12 @@ export function InteractiveWorkspace({
                     onClick={() => {
                       updateNode(ctxNode.id, { pinned: !ctxNode.pinned });
                       setContextMenu(null);
-                      notify(ctxNode.pinned ? 'Unpinned' : 'Pinned');
+                      notify(ctxNode.pinned ? 'Desfijada' : 'Fijada');
                     }}
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="push_pin" className="w-4 h-4 text-muted-foreground" />
-                    <span>{ctxNode.pinned ? 'Unpin' : 'Pin'}</span>
+                    <span>{ctxNode.pinned ? 'Desfijar' : 'Fijar'}</span>
                   </button>
 
                   <div className="relative">
@@ -3159,7 +3178,7 @@ export function InteractiveWorkspace({
                     >
                       <span className="flex items-center gap-2.5">
                         <Icon name="download" className="w-4 h-4 text-muted-foreground" />
-                        <span>Export cards</span>
+                        <span>Exportar tarjetas</span>
                       </span>
                       <Icon name="chevron_right" className="w-3.5 h-3.5 text-muted-foreground" />
                     </button>
@@ -3173,7 +3192,7 @@ export function InteractiveWorkspace({
                           }}
                           className="w-full px-2.5 py-1.5 rounded-lg hover:bg-primary/10 text-left"
                         >
-                          Export as JSON
+                          Exportar como JSON
                         </button>
                         <button
                           type="button"
@@ -3183,7 +3202,7 @@ export function InteractiveWorkspace({
                           }}
                           className="w-full px-2.5 py-1.5 rounded-lg hover:bg-primary/10 text-left"
                         >
-                          Export as Markdown
+                          Exportar como Markdown
                         </button>
                       </div>
                     )}
@@ -3200,7 +3219,7 @@ export function InteractiveWorkspace({
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="center_focus_strong" className="w-4 h-4 text-muted-foreground" />
-                    <span>Zoom to card</span>
+                    <span>Acercar a tarjeta</span>
                   </button>
 
                   <button
@@ -3210,12 +3229,12 @@ export function InteractiveWorkspace({
                       sub.add(ctxNode.id);
                       setSelectedSubtreeIds(sub);
                       setContextMenu(null);
-                      notify(`Selected ${sub.size} card(s)`);
+                      notify(`${sub.size} tarjeta(s) seleccionada(s)`);
                     }}
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="account_tree" className="w-4 h-4 text-muted-foreground" />
-                    <span>Select subtree</span>
+                    <span>Seleccionar rama</span>
                   </button>
 
                   <button
@@ -3223,12 +3242,12 @@ export function InteractiveWorkspace({
                     onClick={() => {
                       onSaveToPocket?.(ctxNode);
                       setContextMenu(null);
-                      notify('Saved to Pocket');
+                      notify('Guardado en el Bolsillo');
                     }}
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="bookmarks" className="w-4 h-4 text-muted-foreground" />
-                    <span>Save to Pocket</span>
+                    <span>Guardar en Bolsillo</span>
                   </button>
 
                   {otherWeaves.length > 0 && (
@@ -3244,7 +3263,7 @@ export function InteractiveWorkspace({
                       >
                         <span className="flex items-center gap-2.5">
                           <Icon name="open_in_new" className="w-4 h-4 text-muted-foreground" />
-                          <span>Stitch to...</span>
+                          <span>Enviar a otro Hilo...</span>
                         </span>
                         <Icon name="chevron_right" className="w-3.5 h-3.5 text-muted-foreground" />
                       </button>
@@ -3257,7 +3276,7 @@ export function InteractiveWorkspace({
                               onClick={() => {
                                 onStitchToWeave?.(ow.id, ctxNode);
                                 setContextMenu(null);
-                                notify(`Stitched to ${ow.title}`);
+                                notify(`Enviada a ${ow.title}`);
                               }}
                               className="w-full px-2.5 py-1.5 rounded-lg hover:bg-primary/10 text-left truncate"
                             >
@@ -3278,7 +3297,7 @@ export function InteractiveWorkspace({
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                   >
                     <Icon name="bookmark" className="w-4 h-4 text-muted-foreground" />
-                    <span>Save as preset</span>
+                    <span>Guardar como ajuste</span>
                   </button>
 
                   <div className="my-1 border-t border-border/60" />
@@ -3302,7 +3321,7 @@ export function InteractiveWorkspace({
                     className="w-full px-3.5 py-2 flex items-center gap-2.5 text-red-600 hover:bg-red-500/10 text-left font-medium"
                   >
                     <Icon name="delete" className="w-4 h-4" />
-                    <span>Delete Card(s)</span>
+                    <span>Eliminar tarjeta(s)</span>
                   </button>
                 </div>
 
@@ -3330,7 +3349,7 @@ export function InteractiveWorkspace({
                       <div className="grid grid-cols-6 gap-2 items-center">
                         <button
                           type="button"
-                          title="Default color"
+                          title="Color predeterminado"
                           onClick={() => updateNode(ctxNode.id, { color: '#f4e8d0' })}
                           className={`w-7 h-7 rounded-full border border-dashed flex items-center justify-center text-[11px] font-bold transition-transform hover:scale-105 ${
                             ctxNode.color === '#f4e8d0'
@@ -3354,7 +3373,7 @@ export function InteractiveWorkspace({
                           />
                         ))}
                         <label
-                          title="Custom color"
+                          title="Color personalizado"
                           className="w-7 h-7 rounded-full border border-black/15 cursor-pointer hover:scale-110 transition-transform overflow-hidden block"
                           style={{
                             background:
@@ -3377,10 +3396,10 @@ export function InteractiveWorkspace({
                         <div className="grid grid-cols-4 gap-1.5">
                           {(
                             [
-                              { id: 'circle' as CardShape, label: 'Circle' },
-                              { id: 'rounded' as CardShape, label: 'Rounded' },
-                              { id: 'pill' as CardShape, label: 'Pill' },
-                              { id: 'square' as CardShape, label: 'Square' },
+                              { id: 'circle' as CardShape, label: 'Círculo' },
+                              { id: 'rounded' as CardShape, label: 'Redondeada' },
+                              { id: 'pill' as CardShape, label: 'Píldora' },
+                              { id: 'square' as CardShape, label: 'Cuadrada' },
                             ]
                           ).map((shape) => {
                             const active = (ctxNode.cardShape ?? 'rounded') === shape.id;
@@ -3418,7 +3437,7 @@ export function InteractiveWorkspace({
                             onClick={() => updateNode(ctxNode.id, { cardShape: 'rounded' })}
                             className="text-[11px] text-primary hover:underline"
                           >
-                            Reset to default shape
+                            Restablecer forma predeterminada
                           </button>
                         )}
                       </div>
@@ -3427,9 +3446,9 @@ export function InteractiveWorkspace({
                       <div className="grid grid-cols-3 gap-1.5">
                         {(
                           [
-                            { id: 'none' as CardFillStyle, label: 'No fill' },
-                            { id: 'soft' as CardFillStyle, label: 'Soft fill' },
-                            { id: 'solid' as CardFillStyle, label: 'Solid fill' },
+                            { id: 'none' as CardFillStyle, label: 'Sin relleno' },
+                            { id: 'soft' as CardFillStyle, label: 'Relleno suave' },
+                            { id: 'solid' as CardFillStyle, label: 'Relleno sólido' },
                           ]
                         ).map((fill) => {
                           const active = (ctxNode.fillStyle ?? 'solid') === fill.id;
@@ -3465,10 +3484,10 @@ export function InteractiveWorkspace({
                       <div className="grid grid-cols-4 gap-1.5">
                         {(
                           [
-                            { id: 'none' as CardBorderStyle, label: 'No border' },
-                            { id: 'solid' as CardBorderStyle, label: 'Solid border' },
-                            { id: 'dashed' as CardBorderStyle, label: 'Dashed border' },
-                            { id: 'dotted' as CardBorderStyle, label: 'Dotted border' },
+                            { id: 'none' as CardBorderStyle, label: 'Sin borde' },
+                            { id: 'solid' as CardBorderStyle, label: 'Borde sólido' },
+                            { id: 'dashed' as CardBorderStyle, label: 'Borde discontinuo' },
+                            { id: 'dotted' as CardBorderStyle, label: 'Borde punteado' },
                           ]
                         ).map((b) => {
                           const active = (ctxNode.borderStyle ?? 'solid') === b.id;
@@ -3497,7 +3516,7 @@ export function InteractiveWorkspace({
 
                       {/* Icon */}
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-muted-foreground w-12 shrink-0">Icon</span>
+                        <span className="text-[11px] text-muted-foreground w-12 shrink-0">Ícono</span>
                         <select
                           value={ctxNode.cardIcon ?? ''}
                           onChange={(e) => updateNode(ctxNode.id, { cardIcon: e.target.value || undefined })}
@@ -3511,7 +3530,7 @@ export function InteractiveWorkspace({
                         </select>
                         <button
                           type="button"
-                          title="Reset icon"
+                          title="Restablecer ícono"
                           onClick={() => updateNode(ctxNode.id, { cardIcon: undefined, hideIcon: false })}
                           className="w-7 h-7 rounded-full border border-dashed border-border flex items-center justify-center text-[11px] text-muted-foreground hover:text-foreground"
                         >
@@ -3519,7 +3538,7 @@ export function InteractiveWorkspace({
                         </button>
                         <button
                           type="button"
-                          title={ctxNode.hideIcon ? 'Show icon' : 'Hide icon'}
+                          title={ctxNode.hideIcon ? 'Mostrar ícono' : 'Ocultar ícono'}
                           onClick={() => updateNode(ctxNode.id, { hideIcon: !ctxNode.hideIcon })}
                           className="w-7 h-7 rounded-full hover:bg-black/5 flex items-center justify-center text-muted-foreground"
                         >
@@ -3529,7 +3548,7 @@ export function InteractiveWorkspace({
 
                       {/* Header Size & Visibility */}
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-[11px] text-muted-foreground w-12 shrink-0">Header</span>
+                        <span className="text-[11px] text-muted-foreground w-12 shrink-0">Título</span>
                         <div className="flex items-center gap-1">
                           {(['S', 'M', 'L', 'XL'] as CardTextSize[]).map((sz) => {
                             const active = (ctxNode.headerSize ?? 'M') === sz;
@@ -3551,7 +3570,7 @@ export function InteractiveWorkspace({
                         </div>
                         <button
                           type="button"
-                          title="Reset header"
+                          title="Restablecer título"
                           onClick={() => updateNode(ctxNode.id, { headerSize: 'M', hideHeader: false })}
                           className="w-6 h-6 rounded-full border border-dashed border-border flex items-center justify-center text-[10px] text-muted-foreground hover:text-foreground"
                         >
@@ -3559,7 +3578,7 @@ export function InteractiveWorkspace({
                         </button>
                         <button
                           type="button"
-                          title={ctxNode.hideHeader ? 'Show header' : 'Hide header'}
+                          title={ctxNode.hideHeader ? 'Mostrar título' : 'Ocultar título'}
                           onClick={() => updateNode(ctxNode.id, { hideHeader: !ctxNode.hideHeader })}
                           className="w-6 h-6 rounded-full hover:bg-black/5 flex items-center justify-center text-muted-foreground"
                         >
@@ -3569,7 +3588,7 @@ export function InteractiveWorkspace({
 
                       {/* Body Size & Visibility */}
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="text-[11px] text-muted-foreground w-12 shrink-0">Body</span>
+                        <span className="text-[11px] text-muted-foreground w-12 shrink-0">Cuerpo</span>
                         <div className="flex items-center gap-1">
                           {(['S', 'M', 'L', 'XL'] as CardTextSize[]).map((sz) => {
                             const active = (ctxNode.bodySize ?? 'M') === sz;
@@ -3591,7 +3610,7 @@ export function InteractiveWorkspace({
                         </div>
                         <button
                           type="button"
-                          title="Reset body"
+                          title="Restablecer cuerpo"
                           onClick={() => updateNode(ctxNode.id, { bodySize: 'M', hideBody: false })}
                           className="w-6 h-6 rounded-full border border-dashed border-border flex items-center justify-center text-[10px] text-muted-foreground hover:text-foreground"
                         >
@@ -3599,7 +3618,7 @@ export function InteractiveWorkspace({
                         </button>
                         <button
                           type="button"
-                          title={ctxNode.hideBody ? 'Show body' : 'Hide body'}
+                          title={ctxNode.hideBody ? 'Mostrar cuerpo' : 'Ocultar cuerpo'}
                           onClick={() => updateNode(ctxNode.id, { hideBody: !ctxNode.hideBody })}
                           className="w-6 h-6 rounded-full hover:bg-black/5 flex items-center justify-center text-muted-foreground"
                         >
@@ -3639,7 +3658,7 @@ export function InteractiveWorkspace({
                 </span>
                 <button
                   type="button"
-                  title="Pin / Unpin selected"
+                  title="Fijar / Desfijar selección"
                   onClick={() => {
                     const selNodes = nodes.filter((n) => selectedIds.has(n.id));
                     const allPinned = selNodes.every((n) => n.pinned);
@@ -3647,7 +3666,7 @@ export function InteractiveWorkspace({
                       selectedIds.has(n.id) ? { ...n, pinned: !allPinned } : n
                     );
                     onChange(nextNodes, edges, strokes, view);
-                    notify(allPinned ? 'Unpinned selected' : 'Pinned selected');
+                    notify(allPinned ? 'Selección desfijada' : 'Selección fijada');
                   }}
                   className="w-8 h-8 rounded-full flex items-center justify-center hover:bg-black/5 text-foreground"
                 >
@@ -3656,7 +3675,7 @@ export function InteractiveWorkspace({
                 <div className="relative">
                   <button
                     type="button"
-                    title="Color selected"
+                    title="Color de selección"
                     onClick={() => setMultiColorOpen((v) => !v)}
                     className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
                       multiColorOpen ? 'bg-primary text-[#29170a]' : 'hover:bg-black/5 text-foreground'
@@ -3686,7 +3705,7 @@ export function InteractiveWorkspace({
                 </div>
                 <button
                   type="button"
-                  title="Delete selected cards"
+                  title="Eliminar tarjetas seleccionadas"
                   onClick={() => {
                     const nextNodes = nodes.filter((n) => !selectedIds.has(n.id));
                     const nextEdges = edges.filter(
@@ -3695,7 +3714,7 @@ export function InteractiveWorkspace({
                     onChange(nextNodes, nextEdges, strokes, view);
                     setSelectedIds(new Set());
                     setSelectedId(null);
-                    notify('Deleted selected cards');
+                    notify('Tarjetas seleccionadas eliminadas');
                   }}
                   className="w-8 h-8 rounded-full flex items-center justify-center text-red-600 hover:bg-red-500/10"
                 >
@@ -3704,7 +3723,7 @@ export function InteractiveWorkspace({
                 <div className="w-px h-4 bg-border mx-0.5" />
                 <button
                   type="button"
-                  title="Clear selection"
+                  title="Limpiar selección"
                   onClick={() => {
                     setSelectedIds(new Set());
                     setSelectedId(null);
@@ -3746,7 +3765,7 @@ export function InteractiveWorkspace({
                       }`}
                     >
                       <Icon name="arrow_forward" className="w-3.5 h-3.5" />
-                      <span>Arrow</span>
+                      <span>Flecha</span>
                     </button>
                     <button
                       type="button"
@@ -3758,7 +3777,7 @@ export function InteractiveWorkspace({
                       }`}
                     >
                       <Icon name="account_tree" className="w-3.5 h-3.5" />
-                      <span>Branch</span>
+                      <span>Rama</span>
                     </button>
                   </div>
 
@@ -3768,7 +3787,7 @@ export function InteractiveWorkspace({
                       type="text"
                       value={activeEdge.label ?? ''}
                       onChange={(e) => updateEdge(activeEdge.id, { label: e.target.value })}
-                      placeholder="Add label..."
+                      placeholder="Agregar etiqueta..."
                       className="w-full px-2.5 py-1.5 rounded-xl bg-background/80 border border-border text-[12px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary"
                     />
                   </div>
@@ -3781,22 +3800,22 @@ export function InteractiveWorkspace({
                           key={anc}
                           type="button"
                           onClick={() => updateEdge(activeEdge.id, { anchor: anc })}
-                          className={`px-2.5 h-7 rounded-lg border text-[11px] font-semibold capitalize transition-colors ${
+                          className={`px-2.5 h-7 rounded-lg border text-[11px] font-semibold transition-colors ${
                             anchor === anc
                               ? 'bg-primary/12 border-primary text-primary'
                               : 'border-border text-muted-foreground hover:bg-black/5'
                           }`}
                         >
-                          {anc}
+                          {anc === 'center' ? 'Centro' : 'Borde'}
                         </button>
                       ))}
                     </div>
                     <div className="flex items-center gap-1">
                       {(
                         [
-                          { id: 'straight', label: '—', title: 'Straight' },
-                          { id: 'curved', label: '∿', title: 'Curved' },
-                          { id: 'elbow', label: '↳', title: 'Elbow' },
+                          { id: 'straight', label: '—', title: 'Recta' },
+                          { id: 'curved', label: '∿', title: 'Curva' },
+                          { id: 'elbow', label: '↳', title: 'Ortogonal' },
                         ] as const
                       ).map((c) => (
                         <button
@@ -3821,9 +3840,9 @@ export function InteractiveWorkspace({
                     <div className="flex items-center gap-1">
                       {(
                         [
-                          { id: 'solid', title: 'Solid', cls: 'border-t-2 border-current' },
-                          { id: 'dashed', title: 'Dashed', cls: 'border-t-2 border-dashed border-current' },
-                          { id: 'dotted', title: 'Dotted', cls: 'border-t-2 border-dotted border-current' },
+                          { id: 'solid', title: 'Sólida', cls: 'border-t-2 border-current' },
+                          { id: 'dashed', title: 'Discontinua', cls: 'border-t-2 border-dashed border-current' },
+                          { id: 'dotted', title: 'Punteada', cls: 'border-t-2 border-dotted border-current' },
                         ] as const
                       ).map((st) => (
                         <button
@@ -3868,12 +3887,23 @@ export function InteractiveWorkspace({
                   <div className="space-y-1.5 pt-0.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] text-muted-foreground font-medium">
-                        Cap: <span className="text-foreground capitalize">{endCap === 'tbar' ? 'T-Bar' : endCap}</span>
+                        Punta:{' '}
+                        <span className="text-foreground">
+                          {endCap === 'tbar'
+                            ? 'Tope T'
+                            : endCap === 'none'
+                              ? 'Ninguna'
+                              : endCap === 'arrow'
+                                ? 'Flecha'
+                                : endCap === 'circle'
+                                  ? 'Círculo'
+                                  : 'Rombo'}
+                        </span>
                       </span>
                       <div className="relative flex items-center gap-1.5">
                         <button
                           type="button"
-                          title="Reset to default"
+                          title="Restablecer predeterminado"
                           onClick={() => updateEdge(activeEdge.id, { color: undefined, endCap: kind === 'branch' ? 'none' : 'arrow' })}
                           className="w-6 h-6 rounded-full border border-dashed border-border flex items-center justify-center text-[10px] text-muted-foreground hover:text-foreground"
                         >
@@ -3881,7 +3911,7 @@ export function InteractiveWorkspace({
                         </button>
                         <button
                           type="button"
-                          title="Connector color"
+                          title="Color del conector"
                           onClick={() => setEdgeColorOpen((v) => !v)}
                           style={{ backgroundColor: activeEdge.color || '#756357' }}
                           className="w-6 h-6 rounded-full border border-black/20 shadow-sm hover:scale-110 transition-transform"
@@ -3891,7 +3921,7 @@ export function InteractiveWorkspace({
                             <div className="flex items-center justify-between gap-1">
                               <button
                                 type="button"
-                                title="Auto color"
+                                title="Color automático"
                                 onClick={() => {
                                   updateEdge(activeEdge.id, { color: undefined });
                                   setEdgeColorOpen(false);
@@ -3914,7 +3944,7 @@ export function InteractiveWorkspace({
                               ))}
                             </div>
                             <label className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground cursor-pointer pt-1 border-t border-border/60">
-                              <span>Custom color</span>
+                              <span>Color personalizado</span>
                               <input
                                 type="color"
                                 value={activeEdge.color || '#ee7c2b'}
@@ -3929,11 +3959,11 @@ export function InteractiveWorkspace({
                     <div className="grid grid-cols-5 gap-1">
                       {(
                         [
-                          { id: 'none', label: 'None' },
-                          { id: 'arrow', label: 'Arrow' },
-                          { id: 'circle', label: 'Circle' },
-                          { id: 'tbar', label: 'T-Bar' },
-                          { id: 'diamond', label: 'Diamond' },
+                          { id: 'none', label: 'Ning.' },
+                          { id: 'arrow', label: 'Flecha' },
+                          { id: 'circle', label: 'Círc.' },
+                          { id: 'tbar', label: 'Tope' },
+                          { id: 'diamond', label: 'Rombo' },
                         ] as const
                       ).map((cap) => (
                         <button
@@ -3961,7 +3991,7 @@ export function InteractiveWorkspace({
                     className="w-full py-1.5 rounded-xl flex items-center justify-center gap-1.5 text-red-600 hover:bg-red-500/10 font-semibold transition-colors"
                   >
                     <Icon name="delete" className="w-4 h-4" />
-                    <span>Delete connection</span>
+                    <span>Eliminar conexión</span>
                   </button>
                 </div>
               );
@@ -3981,7 +4011,7 @@ export function InteractiveWorkspace({
                 onClick={(e) => e.stopPropagation()}
                 className="absolute top-12 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-xl border border-border shadow-lg text-[12px]"
               >
-                <span className="text-muted-foreground font-medium">Click target card:</span>
+                <span className="text-muted-foreground font-medium">Haz clic en la tarjeta destino:</span>
                 <button
                   type="button"
                   onClick={() => setConnectKind('arrow')}
@@ -3992,7 +4022,7 @@ export function InteractiveWorkspace({
                   }`}
                 >
                   <Icon name="arrow_forward" className="w-3 h-3" />
-                  <span>Arrow</span>
+                  <span>Flecha</span>
                 </button>
                 <button
                   type="button"
@@ -4004,13 +4034,13 @@ export function InteractiveWorkspace({
                   }`}
                 >
                   <Icon name="account_tree" className="w-3 h-3" />
-                  <span>Branch</span>
+                  <span>Rama</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setConnectFromId(null)}
                   className="ml-1 p-1 rounded-full hover:bg-black/5 text-muted-foreground"
-                  title="Cancel connection"
+                  title="Cancelar conexión"
                 >
                   <Icon name="close" className="w-3.5 h-3.5" />
                 </button>
@@ -4023,8 +4053,8 @@ export function InteractiveWorkspace({
                 <div className="absolute left-3 top-4 z-30 flex flex-col items-center gap-1 p-1.5 rounded-2xl bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.16)]">
                   <button
                     type="button"
-                    aria-label="Add to canvas"
-                    title="Add card or widget"
+                    aria-label="Agregar al mapa"
+                    title="Agregar tarjeta o widget"
                     onClick={() => {
                       setAddMenuOpen((v) => !v);
                       setWidgetMenuOpen(false);
@@ -4037,8 +4067,8 @@ export function InteractiveWorkspace({
                   </button>
                   <button
                     type="button"
-                    aria-label="Freehand draw"
-                    title="Freehand draw"
+                    aria-label="Dibujo libre"
+                    title="Dibujo libre"
                     onClick={() => setTool((t) => (t === 'draw' ? 'select' : 'draw'))}
                     className={`w-9 h-9 rounded-xl flex items-center justify-center ${
                       tool === 'draw' ? 'bg-primary text-[#29170a]' : 'text-foreground hover:bg-primary/15'
@@ -4048,8 +4078,8 @@ export function InteractiveWorkspace({
                   </button>
                   <button
                     type="button"
-                    aria-label="Eraser"
-                    title="Eraser"
+                    aria-label="Borrador"
+                    title="Borrador"
                     onClick={() => setTool((t) => (t === 'erase' ? 'select' : 'erase'))}
                     className={`w-9 h-9 rounded-xl flex items-center justify-center ${
                       tool === 'erase' ? 'bg-primary text-[#29170a]' : 'text-foreground hover:bg-primary/15'
@@ -4059,8 +4089,8 @@ export function InteractiveWorkspace({
                   </button>
                   <button
                     type="button"
-                    aria-label="Arrange cards"
-                    title="Auto-arrange mindmap"
+                    aria-label="Ordenar tarjetas"
+                    title="Ordenar mapa automáticamente"
                     onClick={autoLayoutNodes}
                     className="w-9 h-9 rounded-xl flex items-center justify-center text-foreground hover:bg-primary/15"
                   >
@@ -4068,8 +4098,8 @@ export function InteractiveWorkspace({
                   </button>
                   <button
                     type="button"
-                    aria-label="Canvas options"
-                    title="Canvas options"
+                    aria-label="Opciones del mapa"
+                    title="Opciones del mapa"
                     onClick={() => {
                       setOptionsOpen((v) => !v);
                       setAddMenuOpen(false);
@@ -4084,8 +4114,8 @@ export function InteractiveWorkspace({
                   </button>
                   <button
                     type="button"
-                    aria-label="Find card"
-                    title="Search cards on canvas"
+                    aria-label="Buscar tarjeta"
+                    title="Buscar tarjetas en el mapa"
                     onClick={() => {
                       setCanvasSearchOpen((v) => !v);
                       setAddMenuOpen(false);
@@ -4107,7 +4137,7 @@ export function InteractiveWorkspace({
                         className="w-full px-3 py-2 rounded-xl flex items-center gap-2 hover:bg-primary/10 text-left"
                       >
                         <Icon name="note_add" className="w-4 h-4 text-primary" />
-                        <span>Text Card</span>
+                        <span>Tarjeta de texto</span>
                       </button>
                       <button
                         type="button"
@@ -4115,15 +4145,15 @@ export function InteractiveWorkspace({
                         className="w-full px-3 py-2 rounded-xl flex items-center gap-2 hover:bg-primary/10 text-left"
                       >
                         <Icon name="link" className="w-4 h-4 text-primary" />
-                        <span>Link Card</span>
+                        <span>Tarjeta de enlace</span>
                       </button>
                       <div className="my-1 border-t border-border/60" />
                       {(
                         [
                           ['pomodoro', 'timer', 'Pomodoro'],
-                          ['calendar', 'calendar_month', 'Calendar'],
-                          ['calculator', 'calculate', 'Calculator'],
-                          ['checklist', 'checklist', 'Focus Checklist'],
+                          ['calendar', 'calendar_month', 'Calendario'],
+                          ['calculator', 'calculate', 'Calculadora'],
+                          ['checklist', 'checklist', 'Lista de enfoque'],
                         ] as const
                       ).map(([wk, icon, label]) => (
                         <button
@@ -4146,8 +4176,8 @@ export function InteractiveWorkspace({
                         onClick={() => setShowGrid((g) => !g)}
                         className="w-full px-3 py-2 rounded-xl flex items-center justify-between hover:bg-primary/10"
                       >
-                        <span>Show dot grid</span>
-                        <span className="font-bold text-primary">{showGrid ? 'On' : 'Off'}</span>
+                        <span>Mostrar cuadrícula</span>
+                        <span className="font-bold text-primary">{showGrid ? 'Sí' : 'No'}</span>
                       </button>
                       {copiedNode && (
                         <button
@@ -4159,7 +4189,7 @@ export function InteractiveWorkspace({
                           className="w-full px-3 py-2 rounded-xl flex items-center gap-2 hover:bg-primary/10 text-left"
                         >
                           <Icon name="content_paste" className="w-4 h-4 text-primary" />
-                          <span>Paste "{copiedNode.title.slice(0, 14)}"</span>
+                          <span>Pegar "{copiedNode.title.slice(0, 14)}"</span>
                         </button>
                       )}
                       <button
@@ -4175,7 +4205,7 @@ export function InteractiveWorkspace({
                         }}
                         className="w-full px-3 py-2 rounded-xl hover:bg-primary/10 text-left"
                       >
-                        Expand all subtrees
+                        Expandir todas las ramas
                       </button>
                     </div>
                   )}
@@ -4187,7 +4217,7 @@ export function InteractiveWorkspace({
                         autoFocus
                         value={canvasSearchQuery}
                         onChange={(e) => setCanvasSearchQuery(e.target.value)}
-                        placeholder="Jump to card..."
+                        placeholder="Ir a tarjeta..."
                         className="w-full h-8 px-2.5 rounded-xl bg-background border border-border outline-none focus:border-primary"
                       />
                       <div className="max-h-40 overflow-y-auto space-y-1">
@@ -4223,7 +4253,7 @@ export function InteractiveWorkspace({
                   </span>
                   <button
                     type="button"
-                    aria-label="Zoom out"
+                    aria-label="Alejar"
                     onClick={() => setZoom((z) => Math.max(0.3, Math.round((z - 0.1) * 10) / 10))}
                     className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-black/5"
                   >
@@ -4236,12 +4266,12 @@ export function InteractiveWorkspace({
                     step={0.05}
                     value={zoom}
                     onChange={(e) => setZoom(Number(e.target.value))}
-                    aria-label="Zoom level"
+                    aria-label="Nivel de zoom"
                     className="w-16 accent-[#ee7c2b] cursor-pointer hidden sm:block"
                   />
                   <button
                     type="button"
-                    aria-label="Zoom in"
+                    aria-label="Acercar"
                     onClick={() => setZoom((z) => Math.min(1.5, Math.round((z + 0.1) * 10) / 10))}
                     className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-black/5"
                   >
@@ -4250,8 +4280,8 @@ export function InteractiveWorkspace({
                   <div className="h-3.5 w-px bg-border mx-0.5" />
                   <button
                     type="button"
-                    aria-label="Toggle grid"
-                    title="Toggle grid"
+                    aria-label="Alternar cuadrícula"
+                    title="Alternar cuadrícula"
                     onClick={() => setShowGrid((g) => !g)}
                     className={`w-6 h-6 rounded-full flex items-center justify-center ${
                       showGrid ? 'text-primary' : 'text-muted-foreground hover:bg-black/5'
@@ -4261,8 +4291,8 @@ export function InteractiveWorkspace({
                   </button>
                   <button
                     type="button"
-                    aria-label="Fit to screen"
-                    title="Fit to screen"
+                    aria-label="Ajustar a pantalla"
+                    title="Ajustar a pantalla"
                     onClick={() => {
                       const fit = getResponsiveFit(window.innerWidth);
                       setZoom(fit.zoom);
@@ -4282,8 +4312,8 @@ export function InteractiveWorkspace({
               <div className="pointer-events-auto relative flex items-center gap-1 p-1.5 rounded-full bg-[#fff3e6]/60 backdrop-blur-xl border border-white/60 shadow-[0_6px_24px_0_rgba(180,110,40,0.2)]">
                 <button
                   type="button"
-                  aria-label="Add to canvas"
-                  title="Add to canvas"
+                  aria-label="Agregar al mapa"
+                  title="Agregar al mapa"
                   onClick={() => {
                     setAddMenuOpen((v) => !v);
                     setWidgetMenuOpen(false);
@@ -4294,8 +4324,8 @@ export function InteractiveWorkspace({
                 </button>
                 <button
                   type="button"
-                  aria-label="Freehand draw"
-                  title="Freehand draw (D)"
+                  aria-label="Dibujo libre"
+                  title="Dibujo libre (D)"
                   onClick={() => setTool((t) => (t === 'draw' ? 'select' : 'draw'))}
                   className={`w-8 h-8 rounded-full flex items-center justify-center ${
                     tool === 'draw' ? 'bg-primary text-[#29170a]' : 'text-foreground hover:bg-primary/15'
@@ -4305,8 +4335,8 @@ export function InteractiveWorkspace({
                 </button>
                 <button
                   type="button"
-                  aria-label="Eraser"
-                  title="Eraser (E)"
+                  aria-label="Borrador"
+                  title="Borrador (E)"
                   onClick={() => setTool((t) => (t === 'erase' ? 'select' : 'erase'))}
                   className={`w-8 h-8 rounded-full flex items-center justify-center ${
                     tool === 'erase' ? 'bg-primary text-[#29170a]' : 'text-foreground hover:bg-primary/15'
@@ -4316,8 +4346,8 @@ export function InteractiveWorkspace({
                 </button>
                 <button
                   type="button"
-                  aria-label="Widget Library"
-                  title="Widget Library"
+                  aria-label="Biblioteca de widgets"
+                  title="Biblioteca de widgets"
                   onClick={() => {
                     setWidgetMenuOpen((v) => !v);
                     setAddMenuOpen(false);
@@ -4331,8 +4361,8 @@ export function InteractiveWorkspace({
 
                 <button
                   type="button"
-                  aria-label="Zoom out"
-                  title="Zoom out"
+                  aria-label="Alejar"
+                  title="Alejar"
                   onClick={() => setZoom((z) => Math.max(0.3, Math.round((z - 0.1) * 10) / 10))}
                   className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-primary/15"
                 >
@@ -4340,8 +4370,8 @@ export function InteractiveWorkspace({
                 </button>
                 <button
                   type="button"
-                  aria-label="Fit to screen"
-                  title="Fit to screen"
+                  aria-label="Ajustar a pantalla"
+                  title="Ajustar a pantalla"
                   onClick={() => {
                     const fit = getResponsiveFit(window.innerWidth);
                     setZoom(fit.zoom);
@@ -4354,8 +4384,8 @@ export function InteractiveWorkspace({
                 </button>
                 <button
                   type="button"
-                  aria-label="Zoom in"
-                  title="Zoom in"
+                  aria-label="Acercar"
+                  title="Acercar"
                   onClick={() => setZoom((z) => Math.min(1.5, Math.round((z + 0.1) * 10) / 10))}
                   className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-primary/15"
                 >
@@ -4371,7 +4401,7 @@ export function InteractiveWorkspace({
                       className="w-full px-3 py-2 rounded-xl flex items-center gap-2 hover:bg-primary/10 text-left"
                     >
                       <Icon name="note_add" className="w-4 h-4 text-primary" />
-                      <span>Text Card</span>
+                      <span>Tarjeta de texto</span>
                     </button>
                     <button
                       type="button"
@@ -4379,7 +4409,7 @@ export function InteractiveWorkspace({
                       className="w-full px-3 py-2 rounded-xl flex items-center gap-2 hover:bg-primary/10 text-left"
                     >
                       <Icon name="link" className="w-4 h-4 text-primary" />
-                      <span>Link Reference</span>
+                      <span>Enlace de referencia</span>
                     </button>
                     <button
                       type="button"
@@ -4387,7 +4417,7 @@ export function InteractiveWorkspace({
                       className="w-full px-3 py-2 rounded-xl flex items-center gap-2 hover:bg-primary/10 text-left"
                     >
                       <Icon name="checklist" className="w-4 h-4 text-primary" />
-                      <span>Checklist Widget</span>
+                      <span>Widget de lista</span>
                     </button>
                   </div>
                 )}
@@ -4396,14 +4426,14 @@ export function InteractiveWorkspace({
                 {widgetMenuOpen && (
                   <div className="absolute bottom-12 left-16 w-52 rounded-2xl bg-card border border-border shadow-xl p-1.5 text-[12px]">
                     <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Insert Widget
+                      Insertar widget
                     </div>
                     {(
                       [
-                        ['pomodoro', 'timer', 'Pomodoro Timer'],
-                        ['checklist', 'checklist', 'Focus Checklist'],
-                        ['calendar', 'calendar_month', 'Mini Calendar'],
-                        ['calculator', 'calculate', 'Calculator'],
+                        ['pomodoro', 'timer', 'Temporizador Pomodoro'],
+                        ['checklist', 'checklist', 'Lista de enfoque'],
+                        ['calendar', 'calendar_month', 'Mini calendario'],
+                        ['calculator', 'calculate', 'Calculadora'],
                       ] as const
                     ).map(([kind, icon, label]) => (
                       <button
