@@ -217,6 +217,7 @@ export type LienzoCommand =
   | { type: 'removeObjects'; objects: LienzoObject[] }
   | { type: 'moveObjects'; ids: string[]; dx: number; dy: number }
   | { type: 'patchObject'; id: string; before: Partial<LienzoObject>; after: Partial<LienzoObject> }
+  | { type: 'reorderObject'; id: string; fromIndex: number; toIndex: number }
   | { type: 'addConnector'; connector: LienzoConnector }
   | { type: 'removeConnector'; connector: LienzoConnector }
   | { type: 'addComment'; comment: LienzoComment }

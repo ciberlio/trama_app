@@ -82,7 +82,9 @@ export function evaluateMathExpression(
   expression: string,
   variables: Record<string, number> = {}
 ): number | null {
-  const trimmed = expression.trim();
+  const trimmed = expression
+    .trim()
+    .replace(/^(?:f\s*\(\s*x\s*\)|y)\s*=\s*/i, '');
   if (!trimmed || trimmed.length > 256) return null;
 
   try {

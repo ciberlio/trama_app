@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   createEmptyLienzoState,
   type EntramadoState,
@@ -148,7 +149,21 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const clearQuotaError = useCallback(() => setQuotaError(false), []);
 
   const registerBeforeFlush = useCallback((hook: () => void) => {
-    return adapterRef.current ? adapterRef.current.registerBeforeFlush(hook) : () => {};
+    return adapterRef.current
+      ? adapterRef.current.registerBeforeFlush(() => {
+          const prevRef = stateRef.current;
+          try {
+            flushSync(() => {
+              hook();
+            });
+          } catch {
+            hook();
+          }
+          if (stateRef.current !== prevRef) {
+            adapterRef.current?.saveDebounced(() => JSON.stringify(stateRef.current));
+          }
+        })
+      : () => {};
   }, []);
 
   const createWeave = useCallback(

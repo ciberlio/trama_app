@@ -124,6 +124,13 @@ export function invertLienzoCommand(command: LienzoCommand): LienzoCommand {
         before: command.after,
         after: command.before,
       };
+    case 'reorderObject':
+      return {
+        type: 'reorderObject',
+        id: command.id,
+        fromIndex: command.toIndex,
+        toIndex: command.fromIndex,
+      };
     case 'addConnector':
       return { type: 'removeConnector', connector: command.connector };
     case 'removeConnector':
@@ -198,6 +205,16 @@ export function applyLienzoCommand(
         return { ...o, ...command.after };
       });
       return patched ? { ...lienzo, objects: nextObjects } : lienzo;
+    }
+    case 'reorderObject': {
+      const currentIdx = lienzo.objects.findIndex((o) => o.id === command.id);
+      if (currentIdx === -1) return lienzo;
+      const targetIdx = Math.max(0, Math.min(lienzo.objects.length - 1, command.toIndex));
+      if (currentIdx === targetIdx) return lienzo;
+      const nextObjects = lienzo.objects.slice();
+      const [item] = nextObjects.splice(currentIdx, 1);
+      nextObjects.splice(targetIdx, 0, item);
+      return { ...lienzo, objects: nextObjects };
     }
     case 'addConnector': {
       if (lienzo.connectors.some((c) => c.id === command.connector.id)) return lienzo;

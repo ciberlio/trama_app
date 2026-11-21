@@ -12,6 +12,7 @@ describe('mathEval', () => {
   it('supports math functions, constants, and variable x', () => {
     expect(evaluateMathExpression('sqrt(16) + abs(-3)')).toBe(7);
     expect(evaluateMathExpression('x^2 + 2*x + 1', { x: 3 })).toBe(16);
+    expect(evaluateMathExpression('f(x) = sin(x) * 3', { x: Math.PI / 2 })).toBeCloseTo(3, 6);
     expect(evaluateMathExpression('sin(pi / 2)')).toBeCloseTo(1, 6);
   });
 

@@ -177,6 +177,23 @@ describe('workspaceOps — Undo por operaciones inversas (H1) con escrituras ext
     expect(state.weaves[0].lienzo?.objects.map((o) => o.id).sort()).toEqual(['o1', 'o2', 'o3']);
     expect(state.weaves[0].lienzo?.connectors).toEqual([conn]);
   });
+
+  it('reorders objects and undoes cleanly via reorderObject inverse', () => {
+    const base = createInitialWorkspaceState(1000);
+    const hiloId = base.weaves[0].id;
+    let state = applyLienzoCommandOp(
+      base,
+      hiloId,
+      { type: 'addObjects', objects: [makeSticky('a', 0, 0), makeSticky('b', 10, 0), makeSticky('c', 20, 0)] },
+      1100
+    );
+    const cmd: LienzoCommand = { type: 'reorderObject', id: 'a', fromIndex: 0, toIndex: 2 };
+    state = applyLienzoCommandOp(state, hiloId, cmd, 1200);
+    expect(state.weaves[0].lienzo?.objects.map((o) => o.id)).toEqual(['b', 'c', 'a']);
+
+    state = applyLienzoCommandOp(state, hiloId, invertLienzoCommand(cmd), 1300);
+    expect(state.weaves[0].lienzo?.objects.map((o) => o.id)).toEqual(['a', 'b', 'c']);
+  });
 });
 
 describe('workspaceOps — preferencias UI sin updatedAt e integridad referencial', () => {

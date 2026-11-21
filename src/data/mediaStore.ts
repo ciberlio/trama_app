@@ -22,7 +22,7 @@ export interface MediaMeta {
   createdAt: number;
 }
 
-export function isMediaUri(uri: string | null | undefined): uri is string {
+export function isMediaUri(uri: string | null | undefined): uri is `media://${string}` {
   return typeof uri === 'string' && uri.startsWith(MEDIA_URI_PREFIX) && uri.length > MEDIA_URI_PREFIX.length;
 }
 
