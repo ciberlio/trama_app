@@ -3,7 +3,6 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from '
 import { WorkspaceBanners } from './components/WorkspaceBanners';
 import { WorkspaceProvider } from './data/WorkspaceContext';
 import { HubPage } from './pages/HubPage';
-import { LabLienzoPage } from './pages/LabLienzoPage';
 import { LandingPage } from './pages/LandingPage';
 import { SpacePage } from './pages/SpacePage';
 
@@ -33,7 +32,6 @@ export function App() {
           <Route path="/hub" element={<HubPage />} />
           <Route path="/hilo/:id" element={<SpacePage />} />
           <Route path="/space/:id" element={<SpaceRedirect />} />
-          <Route path="/lab/lienzo" element={<LabLienzoPage />} />
           <Route path="*" element={<Navigate to="/hub" replace />} />
         </Routes>
       </BrowserRouter>

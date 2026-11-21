@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { Icon } from './Icon';
 import {
   DEFAULT_CARD_LABELS,
+  DEFAULT_DECK_PANELS,
   NODE_COLORS,
   type CardBorderStyle,
   type CardFillStyle,
@@ -11,6 +12,8 @@ import {
   type CardPropertyType,
   type CardShape,
   type CardTextSize,
+  type DeckPanelItem,
+  type DeckSubView,
   type DocTable,
   type NodePriority,
   type NodeStatus,
@@ -21,7 +24,7 @@ import {
   type WidgetKind,
 } from '../data/store';
 import { CanvasWidgetCard } from './CanvasWidgets';
-import { getPriorityLabel, getStatusLabel, getViewLabel } from '../i18n/es';
+import { getPriorityLabel, getStatusLabel, getViewLabel, t } from '../i18n/es';
 
 const APPEARANCE_PALETTE = [
   '#5f6b7a',
@@ -85,37 +88,38 @@ function getResponsiveFit(width: number): { zoom: number; pan: { x: number; y: n
   return { zoom: 0.37, pan: { x: 8, y: 110 } };
 }
 
+export interface WorkspaceViewport {
+  zoom: number;
+  pan: { x: number; y: number };
+}
+
 interface InteractiveWorkspaceProps {
   nodes: WeaveCardNode[];
   edges: WeaveEdge[];
   strokes: WeaveStroke[];
   initialView?: ViewLens;
   onChange: (nodes: WeaveCardNode[], edges: WeaveEdge[], strokes: WeaveStroke[], view: ViewLens) => void;
+  onViewChange?: (view: ViewLens) => void;
   compactTopPadding?: boolean;
   includeAllLenses?: boolean;
   toolbarPosition?: 'bottom' | 'left';
   topLeftSlot?: React.ReactNode;
   topRightSlot?: React.ReactNode;
+  lienzoButtonSlot?: React.ReactNode;
+  initialViewport?: WorkspaceViewport;
+  onViewportChange?: (viewport: WorkspaceViewport) => void;
+  moreViewsIds?: ViewLens[];
+  cardLabels?: CardLabelDef[];
+  onCardLabelsChange?: (updater: CardLabelDef[] | ((prev: CardLabelDef[]) => CardLabelDef[])) => void;
+  hiddenViews?: ViewLens[];
+  onHiddenViewsChange?: (updater: ViewLens[] | ((prev: ViewLens[]) => ViewLens[])) => void;
+  deckPanels?: DeckPanelItem[];
+  onDeckPanelsChange?: (updater: DeckPanelItem[] | ((prev: DeckPanelItem[]) => DeckPanelItem[])) => void;
   onSaveToPocket?: (node: WeaveCardNode) => void;
   otherWeaves?: { id: string; title: string }[];
   onStitchToWeave?: (targetWeaveId: string, node: WeaveCardNode) => void;
   embeddedView?: Exclude<ViewLens, 'deck'>;
 }
-
-type DeckSubView = Exclude<ViewLens, 'deck'>;
-
-interface DeckPanelItem {
-  id: string;
-  view: DeckSubView;
-  width: number;
-  height: number;
-}
-
-const DEFAULT_DECK_PANELS: DeckPanelItem[] = [
-  { id: 'deck-mindmap', view: 'mindmap', width: 380, height: 480 },
-  { id: 'deck-doc', view: 'doc', width: 380, height: 480 },
-  { id: 'deck-kanban', view: 'kanban', width: 380, height: 480 },
-];
 
 const ALL_LENSES: { id: ViewLens; label: string; icon: string }[] = [
   { id: 'mindmap', label: getViewLabel('mindmap'), icon: 'hub' },
@@ -147,11 +151,22 @@ export function InteractiveWorkspace({
   strokes,
   initialView = 'mindmap',
   onChange,
+  onViewChange,
   compactTopPadding = false,
   includeAllLenses = true,
   toolbarPosition = 'bottom',
   topLeftSlot,
   topRightSlot,
+  lienzoButtonSlot,
+  initialViewport,
+  onViewportChange,
+  moreViewsIds,
+  cardLabels: controlledLabels,
+  onCardLabelsChange,
+  hiddenViews: controlledHiddenViews,
+  onHiddenViewsChange,
+  deckPanels: controlledDeckPanels,
+  onDeckPanelsChange,
   onSaveToPocket,
   otherWeaves = [],
   onStitchToWeave,
@@ -160,10 +175,14 @@ export function InteractiveWorkspace({
   const [view, setView] = useState<ViewLens>(embeddedView ?? initialView);
   const initialFit = embeddedView
     ? { zoom: 0.48, pan: { x: 20, y: 20 } }
-    : getResponsiveFit(typeof window !== 'undefined' ? window.innerWidth : 1440);
+    : initialViewport ?? getResponsiveFit(typeof window !== 'undefined' ? window.innerWidth : 1440);
   const [zoom, setZoom] = useState(initialFit.zoom);
   const [pan, setPan] = useState(initialFit.pan);
   const [tool, setTool] = useState<'select' | 'draw' | 'erase'>('select');
+  const preserveViewportRef = useRef<boolean>(Boolean(initialViewport));
+  const viewportFirstMountRef = useRef<boolean>(true);
+  const onViewportChangeRef = useRef(onViewportChange);
+  onViewportChangeRef.current = onViewportChange;
 
   useEffect(() => {
     if (embeddedView) {
@@ -173,7 +192,18 @@ export function InteractiveWorkspace({
 
   useEffect(() => {
     if (embeddedView) return;
+    if (viewportFirstMountRef.current) {
+      viewportFirstMountRef.current = false;
+      return;
+    }
+    preserveViewportRef.current = true;
+    onViewportChangeRef.current?.({ zoom, pan });
+  }, [zoom, pan, embeddedView]);
+
+  useEffect(() => {
+    if (embeddedView) return;
     const onResize = () => {
+      if (preserveViewportRef.current) return;
       const next = getResponsiveFit(window.innerWidth);
       setZoom(next.zoom);
       setPan(next.pan);
@@ -208,50 +238,29 @@ export function InteractiveWorkspace({
   const [propMenuOpen, setPropMenuOpen] = useState(false);
   const [newPropName, setNewPropName] = useState('');
   const [propOptionDraft, setPropOptionDraft] = useState<Record<string, string>>({});
-  const [labels, setLabels] = useState<CardLabelDef[]>(() => {
-    try {
-      const raw = localStorage.getItem('mw_card_labels_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // ignore storage errors
+  const [localLabels, setLocalLabels] = useState<CardLabelDef[]>(DEFAULT_CARD_LABELS);
+  const labels = controlledLabels ?? localLabels;
+  const setLabels: React.Dispatch<React.SetStateAction<CardLabelDef[]>> = (updater) => {
+    if (onCardLabelsChange) {
+      onCardLabelsChange(updater);
+    } else {
+      setLocalLabels(updater);
     }
-    return DEFAULT_CARD_LABELS;
-  });
+  };
   const [labelMenuOpen, setLabelMenuOpen] = useState(false);
   const [labelSearch, setLabelSearch] = useState('');
   const [boardGroupBy, setBoardGroupBy] = useState<'status' | 'label'>('status');
   const [viewDockOpen, setViewDockOpen] = useState(false);
-  const [hiddenViews, setHiddenViews] = useState<ViewLens[]>(() => {
-    try {
-      const raw = localStorage.getItem('mw_hidden_views_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
-      }
-    } catch {
-      // ignore storage errors
+  const [moreViewsOpen, setMoreViewsOpen] = useState(false);
+  const [localHiddenViews, setLocalHiddenViews] = useState<ViewLens[]>([]);
+  const hiddenViews = controlledHiddenViews ?? localHiddenViews;
+  const setHiddenViews: React.Dispatch<React.SetStateAction<ViewLens[]>> = (updater) => {
+    if (onHiddenViewsChange) {
+      onHiddenViewsChange(updater);
+    } else {
+      setLocalHiddenViews(updater);
     }
-    return [];
-  });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('mw_hidden_views_v1', JSON.stringify(hiddenViews));
-    } catch {
-      // ignore storage errors
-    }
-  }, [hiddenViews]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('mw_card_labels_v1', JSON.stringify(labels));
-    } catch {
-      // ignore storage errors
-    }
-  }, [labels]);
+  };
 
   const [docFullWidth, setDocFullWidth] = useState(false);
   const [docPagesOpen, setDocPagesOpen] = useState(true);
@@ -319,19 +328,16 @@ export function InteractiveWorkspace({
   const [gallerySearchOpen, setGallerySearchOpen] = useState(false);
   const [gallerySearch, setGallerySearch] = useState('');
 
-  // Deck View state (Picture 51)
-  const [deckPanels, setDeckPanels] = useState<DeckPanelItem[]>(() => {
-    try {
-      const raw = localStorage.getItem('mw_deck_panels_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // ignore storage errors
+  // Deck View state (M3: unified with WorkspaceContext when controlled)
+  const [localDeckPanels, setLocalDeckPanels] = useState<DeckPanelItem[]>(DEFAULT_DECK_PANELS);
+  const deckPanels = controlledDeckPanels ?? localDeckPanels;
+  const setDeckPanels: React.Dispatch<React.SetStateAction<DeckPanelItem[]>> = (updater) => {
+    if (onDeckPanelsChange) {
+      onDeckPanelsChange(updater);
+    } else {
+      setLocalDeckPanels(updater);
     }
-    return DEFAULT_DECK_PANELS;
-  });
+  };
   const [deckEditMode, setDeckEditMode] = useState(true);
   const [deckAddOpen, setDeckAddOpen] = useState(false);
   const [deckDragId, setDeckDragId] = useState<string | null>(null);
@@ -342,14 +348,6 @@ export function InteractiveWorkspace({
     startW: number;
     startH: number;
   } | null>(null);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem('mw_deck_panels_v1', JSON.stringify(deckPanels));
-    } catch {
-      // ignore storage errors
-    }
-  }, [deckPanels]);
 
   useEffect(() => {
     if (!deckResizing) return;
@@ -880,7 +878,11 @@ export function InteractiveWorkspace({
 
   const setViewAndNotify = (next: ViewLens) => {
     setView(next);
-    onChange(nodes, edges, strokes, next);
+    if (onViewChange) {
+      onViewChange(next);
+    } else {
+      onChange(nodes, edges, strokes, next);
+    }
   };
 
   const updateNode = (id: string, patch: Partial<WeaveCardNode>) => {
@@ -1300,28 +1302,95 @@ export function InteractiveWorkspace({
         >
         {topLeftSlot && <div className="shrink-0">{topLeftSlot}</div>}
         <div className="relative flex flex-col items-center min-w-0 max-w-full">
-          <div className="min-w-0 max-w-full overflow-x-auto flex items-center gap-1 p-1 rounded-full bg-[rgba(255,243,230,0.88)] backdrop-blur-xl border border-white/60 shadow-[0_6px_24px_0_rgba(180,110,40,0.16)]">
-            {lenses
-              .filter((lens) => !hiddenViews.includes(lens.id))
-              .map((lens) => {
-                const active = view === lens.id;
-                return (
-                  <button
-                    key={lens.id}
-                    type="button"
-                    onClick={() => setViewAndNotify(lens.id)}
-                    className={`inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-[12px] font-semibold whitespace-nowrap transition-all ${
-                      active
-                        ? 'bg-primary text-[#29170a] shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-black/5'
-                    }`}
-                  >
-                    <Icon name={lens.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                    <span>{lens.label}</span>
-                  </button>
-                );
-              })}
-          </div>
+          {(() => {
+            const visibleLenses = lenses.filter((lens) => !hiddenViews.includes(lens.id));
+            const moreSet = new Set<ViewLens>(moreViewsIds ?? []);
+            const primaryLenses =
+              moreSet.size > 0
+                ? visibleLenses.filter((lens) => !moreSet.has(lens.id))
+                : visibleLenses;
+            const moreLenses =
+              moreSet.size > 0
+                ? visibleLenses.filter((lens) => moreSet.has(lens.id))
+                : [];
+            const activeMoreLens = moreLenses.find((lens) => lens.id === view) ?? null;
+
+            return (
+              <div className="flex items-center gap-1.5 min-w-0 max-w-full">
+                <div className="min-w-0 max-w-full overflow-x-auto flex items-center gap-1 p-1 rounded-full bg-[rgba(255,243,230,0.88)] backdrop-blur-xl border border-white/60 shadow-[0_6px_24px_0_rgba(180,110,40,0.16)]">
+                  {primaryLenses.map((lens) => {
+                    const active = view === lens.id;
+                    return (
+                      <button
+                        key={lens.id}
+                        type="button"
+                        onClick={() => {
+                          setMoreViewsOpen(false);
+                          setViewAndNotify(lens.id);
+                        }}
+                        className={`inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-[12px] font-semibold whitespace-nowrap transition-all ${
+                          active
+                            ? 'bg-primary text-[#29170a] shadow-sm'
+                            : 'text-muted-foreground hover:text-foreground hover:bg-black/5'
+                        }`}
+                      >
+                        <Icon name={lens.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                        <span>{lens.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {moreLenses.length > 0 && (
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMoreViewsOpen((v) => !v)}
+                      className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-[12px] font-semibold whitespace-nowrap border backdrop-blur-xl shadow-[0_6px_24px_0_rgba(180,110,40,0.14)] transition-all ${
+                        activeMoreLens
+                          ? 'bg-primary text-[#29170a] border-primary'
+                          : 'bg-[rgba(255,243,230,0.88)] text-muted-foreground hover:text-foreground border-white/60'
+                      }`}
+                    >
+                      {activeMoreLens && (
+                        <Icon name={activeMoreLens.icon} className="w-3.5 h-3.5" />
+                      )}
+                      <span>{activeMoreLens ? activeMoreLens.label : t('common.moreViews')}</span>
+                      <Icon name="expand_more" className="w-3.5 h-3.5" />
+                    </button>
+
+                    {moreViewsOpen && (
+                      <div className="absolute right-0 top-10 z-50 w-44 rounded-2xl bg-white/95 backdrop-blur-xl border border-border shadow-2xl p-1.5 space-y-0.5 text-[12px]">
+                        {moreLenses.map((lens) => {
+                          const active = view === lens.id;
+                          return (
+                            <button
+                              key={lens.id}
+                              type="button"
+                              onClick={() => {
+                                setMoreViewsOpen(false);
+                                setViewAndNotify(lens.id);
+                              }}
+                              className={`w-full px-3 py-2 rounded-xl flex items-center gap-2 text-left transition-colors ${
+                                active
+                                  ? 'bg-primary/15 text-primary font-semibold'
+                                  : 'text-foreground hover:bg-black/5'
+                              }`}
+                            >
+                              <Icon name={lens.icon} className="w-4 h-4 shrink-0" />
+                              <span>{lens.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {lienzoButtonSlot && <div className="shrink-0">{lienzoButtonSlot}</div>}
+              </div>
+            );
+          })()}
 
           {/* View Dock Handle + Dropdown (Picture 48) */}
           {includeAllLenses && (
@@ -1377,16 +1446,14 @@ export function InteractiveWorkspace({
                           title={isHidden ? 'Mostrar en la barra' : 'Ocultar de la barra'}
                           onClick={() => {
                             if (!isHidden && visibleCount <= 1) return;
-                            setHiddenViews((prev) => {
-                              const next = isHidden
-                                ? prev.filter((id) => id !== lens.id)
-                                : [...prev, lens.id];
-                              if (!isHidden && view === lens.id) {
-                                const firstVisible = lenses.find((l) => !next.includes(l.id));
-                                if (firstVisible) setViewAndNotify(firstVisible.id);
-                              }
-                              return next;
-                            });
+                            const next = isHidden
+                              ? hiddenViews.filter((id) => id !== lens.id)
+                              : [...hiddenViews, lens.id];
+                            setHiddenViews(next);
+                            if (!isHidden && view === lens.id) {
+                              const firstVisible = lenses.find((l) => !next.includes(l.id));
+                              if (firstVisible) setViewAndNotify(firstVisible.id);
+                            }
                           }}
                           className={`p-1 rounded-lg hover:bg-black/5 ${
                             isHidden ? 'text-muted-foreground/60' : 'text-muted-foreground'
@@ -7739,6 +7806,8 @@ export function InteractiveWorkspace({
                           onChange={(nextNodes, nextEdges, nextStrokes) =>
                             onChange(nextNodes, nextEdges, nextStrokes, view)
                           }
+                          cardLabels={labels}
+                          onCardLabelsChange={setLabels}
                           compactTopPadding
                           includeAllLenses={false}
                           toolbarPosition="bottom"

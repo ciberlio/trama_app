@@ -1,12 +1,30 @@
-import { useMemo, useRef, useState } from 'react';
+import React, { Suspense, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
 import { Icon } from '../components/Icon';
-import { InteractiveWorkspace } from '../components/InteractiveWorkspace';
+import { InteractiveWorkspace, type WorkspaceViewport } from '../components/InteractiveWorkspace';
+import type { LienzoWorkspaceHandle } from '../components/lienzo/LienzoWorkspace';
 import { useWorkspace } from '../data/WorkspaceContext';
-import type { WeaveCardNode } from '../data/store';
-import { t } from '../i18n/es';
+import type { HiloViewMode, ViewLens, WeaveCardNode } from '../data/store';
+import { getViewLabel, t } from '../i18n/es';
+import { createEmptyLienzoState } from '../types/lienzo';
 import { newId } from '../utils/ids';
+
+const LazyLienzoWorkspace = React.lazy(
+  () => import('../components/lienzo/LienzoWorkspace')
+);
+
+const MORE_VIEWS_IDS: ViewLens[] = ['deck', 'slide'];
+
+const PRIMARY_VIEW_ITEMS: { id: ViewLens; icon: string }[] = [
+  { id: 'mindmap', icon: 'hub' },
+  { id: 'doc', icon: 'description' },
+  { id: 'table', icon: 'table_chart' },
+  { id: 'kanban', icon: 'view_kanban' },
+  { id: 'gantt', icon: 'calendar_view_week' },
+  { id: 'calendar', icon: 'calendar_month' },
+  { id: 'gallery', icon: 'image' },
+];
 
 export function SpacePage() {
   const { id } = useParams<{ id: string }>();
@@ -16,6 +34,12 @@ export function SpacePage() {
     createWeave,
     updateWeave,
     updateWeaveNodesAndEdges,
+    applyLienzoCommand,
+    setHiloUiPrefs,
+    setCardLabels,
+    setHiddenViews,
+    setDeckPanels,
+    registerBeforeFlush,
     addPocketItem,
   } = useWorkspace();
 
@@ -31,6 +55,8 @@ export function SpacePage() {
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [exportSubOpen, setExportSubOpen] = useState(false);
   const importFileRef = useRef<HTMLInputElement | null>(null);
+  const lienzoRef = useRef<LienzoWorkspaceHandle | null>(null);
+  const mapViewportsRef = useRef<Record<string, WorkspaceViewport>>({});
 
   const activeWeaves = useMemo(
     () => state.weaves.filter((w) => !w.trashed),
@@ -77,10 +103,29 @@ export function SpacePage() {
     );
   }
 
+  const mode: HiloViewMode = weave.lastMode ?? 'vistas';
+
+  const switchMode = (nextMode: HiloViewMode, targetView?: ViewLens) => {
+    if (mode === 'lienzo' && nextMode !== 'lienzo') {
+      lienzoRef.current?.flushAll();
+    }
+    setHiloUiPrefs(weave.id, {
+      lastMode: nextMode,
+      ...(targetView ? { lastView: targetView } : {}),
+    });
+  };
+
+  const navigateToHilo = (targetId: string) => {
+    if (mode === 'lienzo') {
+      lienzoRef.current?.flushAll();
+    }
+    navigate(`/hilo/${targetId}`);
+  };
+
   const handleNewWeave = () => {
     const created = createWeave(t('space.untitledHilo'), weave.folderId);
     setWeaveMenuOpen(false);
-    navigate(`/hilo/${created.id}`);
+    navigateToHilo(created.id);
   };
 
   const handleSaveToPocket = (node: WeaveCardNode) => {
@@ -140,6 +185,89 @@ export function SpacePage() {
       weave.lastView
     );
   };
+
+  const topLeftControls = (
+    <div className="relative flex items-center gap-1 p-1 rounded-full bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
+      {!sidebarOpen && (
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          aria-label={t('space.openSidebar')}
+          title={t('space.openSidebar')}
+          className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
+        >
+          <Icon name="dock_to_left" className="w-4 h-4" />
+        </button>
+      )}
+      <Link
+        to="/hub"
+        aria-label={t('space.backToHub')}
+        title={t('space.backToHub')}
+        className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
+      >
+        <Icon name="home" className="w-4 h-4" />
+      </Link>
+      <div className="h-4 w-px bg-border" />
+      <div className="relative flex items-center">
+        <input
+          type="text"
+          value={weave.title}
+          onChange={(e) => updateWeave(weave.id, { title: e.target.value })}
+          aria-label={t('space.hiloTitle')}
+          className="w-28 sm:w-36 lg:w-40 px-2 py-1 rounded-full bg-primary/10 text-[12px] font-bold text-foreground outline-none focus:ring-2 focus:ring-primary/40 truncate"
+        />
+        <button
+          type="button"
+          onClick={() => setWeaveMenuOpen((v) => !v)}
+          aria-label={t('space.switchHilo')}
+          className="w-6 h-6 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground"
+        >
+          <Icon name="expand_more" className="w-3.5 h-3.5" />
+        </button>
+        {weaveMenuOpen && (
+          <div className="absolute left-0 top-10 z-50 w-56 max-h-60 overflow-y-auto rounded-2xl bg-white border border-border shadow-xl p-1.5 text-[12px]">
+            {activeWeaves.map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                onClick={() => {
+                  setWeaveMenuOpen(false);
+                  navigateToHilo(w.id);
+                }}
+                className={`w-full px-3 py-1.5 rounded-xl text-left truncate ${
+                  w.id === weave.id
+                    ? 'bg-primary/15 text-primary font-semibold'
+                    : 'hover:bg-black/5 text-foreground'
+                }`}
+              >
+                {w.title}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={handleNewWeave}
+        aria-label={t('space.newHilo')}
+        title={t('space.newHilo')}
+        className="w-7 h-7 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
+      >
+        <Icon name="add" className="w-4 h-4" />
+      </button>
+    </div>
+  );
+
+  const lienzoTriggerButton = (
+    <button
+      type="button"
+      onClick={() => switchMode('lienzo')}
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-[12px] font-bold whitespace-nowrap bg-[#2a9d8f] text-white shadow-[0_4px_14px_rgba(42,157,143,0.32)] hover:bg-[#23867a] transition-all"
+    >
+      <Icon name="space_dashboard" className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+      <span>{getViewLabel('lienzo')}</span>
+    </button>
+  );
 
   return (
     <div className="h-screen w-full flex overflow-hidden bg-background">
@@ -319,7 +447,7 @@ export function SpacePage() {
                     <button
                       key={w.id}
                       type="button"
-                      onClick={() => navigate(`/hilo/${w.id}`)}
+                      onClick={() => navigateToHilo(w.id)}
                       className={`w-full px-2 py-1.5 rounded-xl text-left text-[12px] truncate ${
                         w.id === weave.id
                           ? 'bg-primary/15 text-primary font-semibold'
@@ -352,7 +480,7 @@ export function SpacePage() {
                     <button
                       key={w.id}
                       type="button"
-                      onClick={() => navigate(`/hilo/${w.id}`)}
+                      onClick={() => navigateToHilo(w.id)}
                       className={`w-full px-2 py-1.5 rounded-xl text-left text-[12px] truncate ${
                         w.id === weave.id
                           ? 'bg-primary/15 text-primary font-semibold'
@@ -371,6 +499,79 @@ export function SpacePage() {
 
       {/* Main Workspace Area */}
       <div className="relative flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+        {mode === 'lienzo' ? (
+          <>
+            <div className="shrink-0 z-40 flex items-center justify-between gap-2 px-3 py-2 bg-[#f7efe2] border-b border-border/80">
+              <div className="shrink-0">{topLeftControls}</div>
+              <div className="flex items-center gap-1.5 min-w-0 max-w-full">
+                <div className="min-w-0 overflow-x-auto flex items-center gap-1 p-1 rounded-full bg-[rgba(255,243,230,0.88)] backdrop-blur-xl border border-white/60 shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
+                  {PRIMARY_VIEW_ITEMS.filter((v) => !state.hiddenViews.includes(v.id)).map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => switchMode('vistas', v.id)}
+                      className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-[12px] font-semibold whitespace-nowrap text-muted-foreground hover:text-foreground hover:bg-black/5 transition-all"
+                    >
+                      <Icon name={v.icon} className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      <span>{getViewLabel(v.id)}</span>
+                    </button>
+                  ))}
+                </div>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-[12px] font-bold whitespace-nowrap bg-[#2a9d8f] text-white shadow-[0_4px_14px_rgba(42,157,143,0.36)] ring-2 ring-[#2a9d8f]/30 shrink-0">
+                  <Icon name="space_dashboard" className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>{getViewLabel('lienzo')}</span>
+                </span>
+              </div>
+              <div className="shrink-0 hidden sm:flex items-center gap-1.5 p-1 rounded-full bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
+                <select
+                  value={weave.folderId ?? ''}
+                  onChange={(e) => updateWeave(weave.id, { folderId: e.target.value || null })}
+                  className="h-7 px-2.5 rounded-full bg-transparent text-[12px] font-medium outline-none max-w-[130px] truncate"
+                >
+                  <option value="">{t('space.unfiled')}</option>
+                  {state.folders.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => updateWeave(weave.id, { starred: !weave.starred })}
+                  aria-label={t('space.toggleStar')}
+                  className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                    weave.starred ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-black/5'
+                  }`}
+                >
+                  <Icon name={weave.starred ? 'star' : 'star_outline'} className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 min-h-0 relative">
+              <Suspense
+                fallback={
+                  <div className="h-full w-full canvas-grid-dots flex items-center justify-center text-sm font-medium text-muted-foreground">
+                    Cargando Lienzo...
+                  </div>
+                }
+              >
+                <LazyLienzoWorkspace
+                  key={weave.id}
+                  ref={lienzoRef}
+                  hiloId={weave.id}
+                  title={weave.title}
+                  lienzo={weave.lienzo ?? createEmptyLienzoState()}
+                  onCommand={(cmd) => applyLienzoCommand(weave.id, cmd)}
+                  onViewportCommit={(vp) => setHiloUiPrefs(weave.id, { lienzoViewport: vp })}
+                  onRegisterBeforeFlush={registerBeforeFlush}
+                  onNavigateBack={() => switchMode('vistas')}
+                  backLabel="Vistas"
+                />
+              </Suspense>
+            </div>
+          </>
+        ) : (
         <div className="flex-1 min-h-0">
           <InteractiveWorkspace
             key={weave.id}
@@ -378,6 +579,19 @@ export function SpacePage() {
             edges={weave.edges}
             strokes={weave.strokes}
             initialView={weave.lastView}
+            initialViewport={mapViewportsRef.current[weave.id]}
+            onViewportChange={(vp) => {
+              mapViewportsRef.current[weave.id] = vp;
+            }}
+            onViewChange={(nextView) => setHiloUiPrefs(weave.id, { lastView: nextView })}
+            moreViewsIds={MORE_VIEWS_IDS}
+            lienzoButtonSlot={lienzoTriggerButton}
+            cardLabels={state.cardLabels}
+            onCardLabelsChange={setCardLabels}
+            hiddenViews={state.hiddenViews}
+            onHiddenViewsChange={setHiddenViews}
+            deckPanels={state.deckPanels}
+            onDeckPanelsChange={setDeckPanels}
             compactTopPadding
             includeAllLenses
             toolbarPosition="left"
@@ -387,77 +601,7 @@ export function SpacePage() {
             onChange={(nodes, edges, strokes, lastView) =>
               updateWeaveNodesAndEdges(weave.id, nodes, edges, strokes, lastView)
             }
-            topLeftSlot={
-              <div className="relative flex items-center gap-1 p-1 rounded-full bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
-                {!sidebarOpen && (
-                  <button
-                    type="button"
-                    onClick={() => setSidebarOpen(true)}
-                    aria-label={t('space.openSidebar')}
-                    title={t('space.openSidebar')}
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
-                  >
-                    <Icon name="dock_to_left" className="w-4 h-4" />
-                  </button>
-                )}
-                <Link
-                  to="/hub"
-                  aria-label={t('space.backToHub')}
-                  title={t('space.backToHub')}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
-                >
-                  <Icon name="home" className="w-4 h-4" />
-                </Link>
-                <div className="h-4 w-px bg-border" />
-                <div className="relative flex items-center">
-                  <input
-                    type="text"
-                    value={weave.title}
-                    onChange={(e) => updateWeave(weave.id, { title: e.target.value })}
-                    aria-label={t('space.hiloTitle')}
-                    className="w-28 sm:w-36 lg:w-40 px-2 py-1 rounded-full bg-primary/10 text-[12px] font-bold text-foreground outline-none focus:ring-2 focus:ring-primary/40 truncate"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setWeaveMenuOpen((v) => !v)}
-                    aria-label={t('space.switchHilo')}
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground"
-                  >
-                    <Icon name="expand_more" className="w-3.5 h-3.5" />
-                  </button>
-                  {weaveMenuOpen && (
-                    <div className="absolute left-0 top-10 z-50 w-56 max-h-60 overflow-y-auto rounded-2xl bg-white border border-border shadow-xl p-1.5 text-[12px]">
-                      {activeWeaves.map((w) => (
-                        <button
-                          key={w.id}
-                          type="button"
-                          onClick={() => {
-                            setWeaveMenuOpen(false);
-                            navigate(`/hilo/${w.id}`);
-                          }}
-                          className={`w-full px-3 py-1.5 rounded-xl text-left truncate ${
-                            w.id === weave.id
-                              ? 'bg-primary/15 text-primary font-semibold'
-                              : 'hover:bg-black/5 text-foreground'
-                          }`}
-                        >
-                          {w.title}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleNewWeave}
-                  aria-label={t('space.newHilo')}
-                  title={t('space.newHilo')}
-                  className="w-7 h-7 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
-                >
-                  <Icon name="add" className="w-4 h-4" />
-                </button>
-              </div>
-            }
+            topLeftSlot={topLeftControls}
             topRightSlot={
               <div className="relative flex items-center gap-1.5 p-1 rounded-full bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
                 <select
@@ -828,6 +972,7 @@ export function SpacePage() {
             }
           />
         </div>
+        )}
       </div>
     </div>
   );
