@@ -21,6 +21,7 @@ import {
   type WidgetKind,
 } from '../data/store';
 import { CanvasWidgetCard } from './CanvasWidgets';
+import { getViewLabel } from '../i18n/es';
 
 const APPEARANCE_PALETTE = [
   '#5f6b7a',
@@ -43,17 +44,17 @@ const APPEARANCE_PALETTE = [
 ];
 
 const CARD_ICON_OPTIONS = [
-  { value: '', label: 'None' },
-  { value: '🚀', label: 'Rocket' },
-  { value: '⭐', label: 'Star' },
-  { value: '📌', label: 'Pin' },
-  { value: '🎯', label: 'Target' },
+  { value: '', label: 'Ninguno' },
+  { value: '🚀', label: 'Cohete' },
+  { value: '⭐', label: 'Estrella' },
+  { value: '📌', label: 'Chincheta' },
+  { value: '🎯', label: 'Objetivo' },
   { value: '💡', label: 'Idea' },
-  { value: '🔥', label: 'Fire' },
-  { value: '📁', label: 'Folder' },
-  { value: '✅', label: 'Check' },
-  { value: '🧠', label: 'Brain' },
-  { value: '🎨', label: 'Palette' },
+  { value: '🔥', label: 'Fuego' },
+  { value: '📁', label: 'Carpeta' },
+  { value: '✅', label: 'Hecho' },
+  { value: '🧠', label: 'Mente' },
+  { value: '🎨', label: 'Paleta' },
 ];
 
 const PROPERTY_TYPE_OPTIONS: {
@@ -62,20 +63,20 @@ const PROPERTY_TYPE_OPTIONS: {
   badge: string;
   group: 'type' | 'system';
 }[] = [
-  { type: 'text', label: 'Text', badge: 'Aa', group: 'type' },
-  { type: 'number', label: 'Number', badge: '#', group: 'type' },
-  { type: 'select', label: 'Options', badge: '≡', group: 'type' },
-  { type: 'multiselect', label: 'Multi-select', badge: '☷', group: 'type' },
-  { type: 'date', label: 'Date', badge: '📅', group: 'type' },
-  { type: 'checkbox', label: 'Checkbox', badge: '☑', group: 'type' },
-  { type: 'user', label: 'User', badge: '👤', group: 'type' },
+  { type: 'text', label: 'Texto', badge: 'Aa', group: 'type' },
+  { type: 'number', label: 'Número', badge: '#', group: 'type' },
+  { type: 'select', label: 'Opciones', badge: '≡', group: 'type' },
+  { type: 'multiselect', label: 'Selección múltiple', badge: '☷', group: 'type' },
+  { type: 'date', label: 'Fecha', badge: '📅', group: 'type' },
+  { type: 'checkbox', label: 'Casilla', badge: '☑', group: 'type' },
+  { type: 'user', label: 'Usuario', badge: '👤', group: 'type' },
   { type: 'url', label: 'URL', badge: '🔗', group: 'type' },
-  { type: 'relation', label: 'Relation', badge: '⇄', group: 'type' },
-  { type: 'created_time', label: 'Created time', badge: '🕒', group: 'system' },
-  { type: 'card_id', label: 'Card ID', badge: '#', group: 'system' },
-  { type: 'media_type', label: 'Media type', badge: '🖼', group: 'system' },
-  { type: 'sub_cards', label: 'Sub-cards', badge: '↳', group: 'system' },
-  { type: 'connections', label: 'Connections', badge: '☍', group: 'system' },
+  { type: 'relation', label: 'Relación', badge: '⇄', group: 'type' },
+  { type: 'created_time', label: 'Fecha de creación', badge: '🕒', group: 'system' },
+  { type: 'card_id', label: 'ID de tarjeta', badge: '#', group: 'system' },
+  { type: 'media_type', label: 'Tipo de archivo', badge: '🖼', group: 'system' },
+  { type: 'sub_cards', label: 'Subtarjetas', badge: '↳', group: 'system' },
+  { type: 'connections', label: 'Conexiones', badge: '☍', group: 'system' },
 ];
 
 function getResponsiveFit(width: number): { zoom: number; pan: { x: number; y: number } } {
@@ -117,15 +118,15 @@ const DEFAULT_DECK_PANELS: DeckPanelItem[] = [
 ];
 
 const ALL_LENSES: { id: ViewLens; label: string; icon: string }[] = [
-  { id: 'mindmap', label: 'Map', icon: 'hub' },
-  { id: 'doc', label: 'Doc', icon: 'description' },
-  { id: 'table', label: 'Table', icon: 'table_chart' },
-  { id: 'kanban', label: 'Board', icon: 'view_kanban' },
-  { id: 'gantt', label: 'Gantt', icon: 'calendar_view_week' },
-  { id: 'calendar', label: 'Calendar', icon: 'calendar_month' },
-  { id: 'gallery', label: 'Gallery', icon: 'image' },
-  { id: 'deck', label: 'Deck', icon: 'dashboard' },
-  { id: 'slide', label: 'Slides', icon: 'slideshow' },
+  { id: 'mindmap', label: getViewLabel('mindmap'), icon: 'hub' },
+  { id: 'doc', label: getViewLabel('doc'), icon: 'description' },
+  { id: 'table', label: getViewLabel('table'), icon: 'table_chart' },
+  { id: 'kanban', label: getViewLabel('kanban'), icon: 'view_kanban' },
+  { id: 'gantt', label: getViewLabel('gantt'), icon: 'calendar_view_week' },
+  { id: 'calendar', label: getViewLabel('calendar'), icon: 'calendar_month' },
+  { id: 'gallery', label: getViewLabel('gallery'), icon: 'image' },
+  { id: 'deck', label: getViewLabel('deck'), icon: 'dashboard' },
+  { id: 'slide', label: getViewLabel('slide'), icon: 'slideshow' },
 ];
 
 const DECK_VIEW_OPTIONS: { id: DeckSubView; label: string; icon: string }[] = ALL_LENSES.filter(
@@ -133,11 +134,11 @@ const DECK_VIEW_OPTIONS: { id: DeckSubView; label: string; icon: string }[] = AL
 );
 
 const HERO_LENSES: { id: ViewLens; label: string; icon: string }[] = [
-  { id: 'mindmap', label: 'Map', icon: 'hub' },
-  { id: 'doc', label: 'Doc', icon: 'description' },
-  { id: 'table', label: 'Table', icon: 'table_chart' },
-  { id: 'kanban', label: 'Board', icon: 'view_kanban' },
-  { id: 'slide', label: 'Slides', icon: 'slideshow' },
+  { id: 'mindmap', label: getViewLabel('mindmap'), icon: 'hub' },
+  { id: 'doc', label: getViewLabel('doc'), icon: 'description' },
+  { id: 'table', label: getViewLabel('table'), icon: 'table_chart' },
+  { id: 'kanban', label: getViewLabel('kanban'), icon: 'view_kanban' },
+  { id: 'slide', label: getViewLabel('slide'), icon: 'slideshow' },
 ];
 
 export function InteractiveWorkspace({
@@ -1309,8 +1310,8 @@ export function InteractiveWorkspace({
               <button
                 type="button"
                 onClick={() => setViewDockOpen((v) => !v)}
-                title="Manage View Dock"
-                aria-label="Manage View Dock"
+                title="Administrar barra de Vistas"
+                aria-label="Administrar barra de Vistas"
                 className={`mt-0.5 px-4 h-3.5 rounded-b-full border border-t-0 flex items-center justify-center transition-colors ${
                   viewDockOpen
                     ? 'bg-primary/15 border-primary text-primary'
@@ -1323,7 +1324,7 @@ export function InteractiveWorkspace({
               {viewDockOpen && (
                 <div className="absolute left-1/2 -translate-x-1/2 top-5 z-50 w-56 rounded-2xl bg-white/95 backdrop-blur-xl border border-border shadow-2xl p-2 space-y-1 text-[12px]">
                   <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    View Dock
+                    Barra de Vistas
                   </div>
                   {lenses.map((lens) => {
                     const isHidden = hiddenViews.includes(lens.id);
@@ -1354,7 +1355,7 @@ export function InteractiveWorkspace({
                         </button>
                         <button
                           type="button"
-                          title={isHidden ? 'Show in bar' : 'Hide from bar'}
+                          title={isHidden ? 'Mostrar en la barra' : 'Ocultar de la barra'}
                           onClick={() => {
                             if (!isHidden && visibleCount <= 1) return;
                             setHiddenViews((prev) => {

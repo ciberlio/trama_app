@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Icon } from './Icon';
 import type { WeaveCardNode } from '../data/store';
+import { newId } from '../utils/ids';
+import { evaluateMathExpression } from '../utils/mathEval';
+import { Icon } from './Icon';
 
 interface WidgetCardProps {
   node: WeaveCardNode;
@@ -24,29 +26,29 @@ export function CanvasWidgetCard({
   const [pinned, setPinned] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [logs, setLogs] = useState<string[]>([`[widget] ${node.title} ready`]);
+  const [logs, setLogs] = useState<string[]>([`[widget] ${node.title} listo`]);
 
   const appendLog = (msg: string) => {
-    setLogs((prev) => [...prev.slice(-8), `[${new Date().toLocaleTimeString()}] ${msg}`]);
+    setLogs((prev) => [...prev.slice(-8), `[${new Date().toLocaleTimeString('es')}] ${msg}`]);
   };
 
   const handleSave = () => {
     setSavedNotice(true);
-    appendLog('Saved widget state');
+    appendLog('Estado del widget guardado');
     setMenuOpen(false);
     setTimeout(() => setSavedNotice(false), 1600);
   };
 
   const handleReload = () => {
     setReloadNonce((n) => n + 1);
-    appendLog('Reloaded widget');
+    appendLog('Widget recargado');
     setMenuOpen(false);
   };
 
   const handleReset = () => {
     setReloadNonce((n) => n + 1);
     onResetWidget?.();
-    appendLog('Reset widget data');
+    appendLog('Datos del widget reiniciados');
     setMenuOpen(false);
   };
 
@@ -62,19 +64,24 @@ export function CanvasWidgetCard({
       style={fullscreen ? undefined : { width: node.width ?? 235 }}
       onClick={onSelect}
     >
-      {/* Header bar matching Mind Weaver widget card */}
+      {/* Cabecera de tarjeta widget */}
       <div className="flex items-center gap-1.5 px-3 py-2 border-b border-border/70 bg-[rgba(244,232,208,0.6)] rounded-t-[20px]">
-        <Icon name={node.widgetKind === 'pomodoro'
-            ? 'timer'
-            : node.widgetKind === 'calendar'
-              ? 'calendar_month'
-              : node.widgetKind === 'calculator'
-                ? 'calculate'
-                : 'checklist'} className="w-4 h-4 text-primary shrink-0" />
+        <Icon
+          name={
+            node.widgetKind === 'pomodoro'
+              ? 'timer'
+              : node.widgetKind === 'calendar'
+                ? 'calendar_month'
+                : node.widgetKind === 'calculator'
+                  ? 'calculate'
+                  : 'checklist'
+          }
+          className="w-4 h-4 text-primary shrink-0"
+        />
         <h3 className="node-card-title text-[12px] font-bold text-[#000000] truncate">{node.title}</h3>
         {pinned && (
           <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-primary/15 text-primary font-semibold">
-            Pinned
+            Fijado
           </span>
         )}
         <div
@@ -83,8 +90,8 @@ export function CanvasWidgetCard({
         >
           <button
             type="button"
-            aria-label="Preview widget"
-            title="Preview widget"
+            aria-label="Vista previa del widget"
+            title="Vista previa del widget"
             onClick={(e) => {
               e.stopPropagation();
               setShowCode(false);
@@ -100,8 +107,8 @@ export function CanvasWidgetCard({
 
           <button
             type="button"
-            aria-label="Inspect config"
-            title="Inspect config"
+            aria-label="Inspeccionar configuración"
+            title="Inspeccionar configuración"
             onClick={(e) => {
               e.stopPropagation();
               setShowCode(true);
@@ -117,10 +124,10 @@ export function CanvasWidgetCard({
 
           <button
             type="button"
-            aria-label="more_horiz"
+            aria-label="Opciones del widget"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            title="Widget options"
+            title="Opciones del widget"
             onClick={(e) => {
               e.stopPropagation();
               setMenuOpen((v) => !v);
@@ -132,8 +139,8 @@ export function CanvasWidgetCard({
 
           <button
             type="button"
-            aria-label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-            title={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            aria-label={fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            title={fullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
             onClick={(e) => {
               e.stopPropagation();
               setFullscreen((v) => !v);
@@ -147,7 +154,7 @@ export function CanvasWidgetCard({
             <div
               role="menu"
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 top-7 z-50 w-44 rounded-xl bg-card border border-border shadow-xl py-1 text-[12px] text-foreground"
+              className="absolute right-0 top-7 z-50 w-48 rounded-xl bg-card border border-border shadow-xl py-1 text-[12px] text-foreground"
             >
               <button
                 type="button"
@@ -155,7 +162,7 @@ export function CanvasWidgetCard({
                 className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-primary/10 text-left"
               >
                 <Icon name="save" className="w-3.5 h-3.5" />
-                <span>{savedNotice ? 'Saved' : 'Save changes'}</span>
+                <span>{savedNotice ? 'Guardado' : 'Guardar cambios'}</span>
               </button>
               <button
                 type="button"
@@ -163,7 +170,7 @@ export function CanvasWidgetCard({
                 className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-primary/10 text-left"
               >
                 <Icon name="refresh" className="w-3.5 h-3.5" />
-                <span>Reload widget</span>
+                <span>Recargar widget</span>
               </button>
               <button
                 type="button"
@@ -174,7 +181,7 @@ export function CanvasWidgetCard({
                 className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-primary/10 text-left"
               >
                 <Icon name="open_in_browser" className="w-3.5 h-3.5" />
-                <span>{pinned ? 'Unpin widget' : 'Pin to browser'}</span>
+                <span>{pinned ? 'Desfijar widget' : 'Fijar widget'}</span>
               </button>
               <button
                 type="button"
@@ -185,7 +192,7 @@ export function CanvasWidgetCard({
                 className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-primary/10 text-left"
               >
                 <Icon name="terminal" className="w-3.5 h-3.5" />
-                <span>{showConsole ? 'Hide console' : 'Show console'}</span>
+                <span>{showConsole ? 'Ocultar consola' : 'Mostrar consola'}</span>
               </button>
               <div className="my-1 border-t border-border/70" />
               <button
@@ -194,14 +201,14 @@ export function CanvasWidgetCard({
                 className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-red-500/10 text-red-700 text-left"
               >
                 <Icon name="restart_alt" className="w-3.5 h-3.5" />
-                <span>Reset data</span>
+                <span>Reiniciar datos</span>
               </button>
             </div>
           )}
         </div>
       </div>
 
-      {/* Body */}
+      {/* Cuerpo */}
       <div className="p-3 text-foreground flex-1 overflow-auto" key={reloadNonce}>
         {showCode ? (
           <pre className="text-[11px] leading-relaxed bg-[#f4e8d0]/70 rounded-xl p-2.5 overflow-x-auto text-foreground">
@@ -249,17 +256,17 @@ function PomodoroBody({ onEvent }: { onEvent: (msg: string) => void }) {
 
   useEffect(() => {
     if (!running) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       setSeconds((s) => {
         if (s <= 1) {
           setRunning(false);
-          onEvent(mode === 'focus' ? 'Focus session complete' : 'Break complete');
+          onEvent(mode === 'focus' ? 'Sesión de enfoque completada' : 'Descanso completado');
           return 0;
         }
         return s - 1;
       });
     }, 1000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [running, mode, onEvent]);
 
   const mins = String(Math.floor(seconds / 60)).padStart(2, '0');
@@ -279,7 +286,7 @@ function PomodoroBody({ onEvent }: { onEvent: (msg: string) => void }) {
             mode === 'focus' ? 'bg-primary text-white' : 'text-muted-foreground'
           }`}
         >
-          Focus 25m
+          Enfoque 25m
         </button>
         <button
           type="button"
@@ -292,7 +299,7 @@ function PomodoroBody({ onEvent }: { onEvent: (msg: string) => void }) {
             mode === 'break' ? 'bg-primary text-white' : 'text-muted-foreground'
           }`}
         >
-          Break 5m
+          Pausa 5m
         </button>
       </div>
 
@@ -305,22 +312,22 @@ function PomodoroBody({ onEvent }: { onEvent: (msg: string) => void }) {
           type="button"
           onClick={() => {
             setRunning((r) => !r);
-            onEvent(running ? 'Paused timer' : 'Started timer');
+            onEvent(running ? 'Temporizador pausado' : 'Temporizador iniciado');
           }}
           className="px-3.5 py-1 rounded-full bg-primary text-white text-[12px] font-semibold hover:opacity-90"
         >
-          {running ? 'Pause' : 'Start'}
+          {running ? 'Pausar' : 'Iniciar'}
         </button>
         <button
           type="button"
           onClick={() => {
             setRunning(false);
             setSeconds(mode === 'focus' ? 25 * 60 : 5 * 60);
-            onEvent('Reset timer');
+            onEvent('Temporizador reiniciado');
           }}
           className="px-2.5 py-1 rounded-full bg-muted text-foreground text-[12px] font-medium hover:bg-accent"
         >
-          Reset
+          Reiniciar
         </button>
       </div>
     </div>
@@ -332,7 +339,7 @@ function MiniCalendarBody({ onEvent }: { onEvent: (msg: string) => void }) {
   const [selectedDay, setSelectedDay] = useState(now.getDate());
   const year = now.getFullYear();
   const month = now.getMonth();
-  const monthName = now.toLocaleString('en-US', { month: 'long' });
+  const monthName = now.toLocaleString('es', { month: 'long' });
   const firstWeekday = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
@@ -343,13 +350,13 @@ function MiniCalendarBody({ onEvent }: { onEvent: (msg: string) => void }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-2 text-[12px] font-bold">
-        <span>
+        <span className="capitalize">
           {monthName} {year}
         </span>
-        <span className="text-[11px] font-medium text-primary">Day {selectedDay}</span>
+        <span className="text-[11px] font-medium text-primary">Día {selectedDay}</span>
       </div>
       <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-muted-foreground mb-1">
-        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+        {['D', 'L', 'M', 'X', 'J', 'V', 'S'].map((d, i) => (
           <span key={i}>{d}</span>
         ))}
       </div>
@@ -363,7 +370,7 @@ function MiniCalendarBody({ onEvent }: { onEvent: (msg: string) => void }) {
               type="button"
               onClick={() => {
                 setSelectedDay(day);
-                onEvent(`Selected ${monthName} ${day}`);
+                onEvent(`Seleccionado ${day} de ${monthName}`);
               }}
               className={`h-6 w-6 mx-auto rounded-full flex items-center justify-center font-medium transition-colors ${
                 day === selectedDay
@@ -391,15 +398,12 @@ function CalculatorBody({ onEvent }: { onEvent: (msg: string) => void }) {
       return;
     }
     if (val === '=') {
-      try {
-        if (/^[0-9+\-*/.() ]+$/.test(expr)) {
-          const fn = new Function(`return (${expr})`);
-          const res = fn();
-          const formatted = Number.isFinite(res) ? String(Math.round(res * 10000) / 10000) : 'Error';
-          setExpr(formatted);
-          onEvent(`${expr} = ${formatted}`);
-        }
-      } catch {
+      const res = evaluateMathExpression(expr);
+      if (res !== null) {
+        const formatted = String(Math.round(res * 10000) / 10000);
+        setExpr(formatted);
+        onEvent(`${expr} = ${formatted}`);
+      } else {
         setExpr('Error');
       }
       return;
@@ -453,11 +457,11 @@ function ChecklistBody({
   const [draft, setDraft] = useState('');
 
   const add = () => {
-    const t = draft.trim();
-    if (!t) return;
-    onChange([...items, { id: 'chk-' + Date.now(), text: t, done: false }]);
+    const text = draft.trim();
+    if (!text) return;
+    onChange([...items, { id: newId('chk'), text, done: false }]);
     setDraft('');
-    onEvent(`Added "${t}"`);
+    onEvent(`Agregado "${text}"`);
   };
 
   return (
@@ -490,7 +494,7 @@ function ChecklistBody({
           onKeyDown={(e) => {
             if (e.key === 'Enter') add();
           }}
-          placeholder="Add item..."
+          placeholder="Agregar ítem..."
           className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-background border border-border text-[11px] outline-none focus:border-primary"
         />
         <button
@@ -498,7 +502,7 @@ function ChecklistBody({
           onClick={add}
           className="h-7 px-2 rounded-lg bg-primary text-white text-[11px] font-semibold"
         >
-          Add
+          Agregar
         </button>
       </div>
     </div>

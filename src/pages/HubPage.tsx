@@ -5,7 +5,7 @@ import { BrandMark } from '../components/BrandMark';
 import { SiteFooter } from '../components/SiteFooter';
 import { useWorkspace } from '../data/WorkspaceContext';
 import { formatRelativeTime, getStorageStats, type WeaveSpace } from '../data/store';
-import { t } from '../i18n/es';
+import { getViewLabel, t } from '../i18n/es';
 import { newId } from '../utils/ids';
 
 type HubTab = 'dashboard' | 'all' | 'entramado' | 'pocket' | 'plantillas' | 'trash';
@@ -96,9 +96,9 @@ export function HubPage() {
 
   const greetingText = useMemo(() => {
     const h = now.getHours();
-    if (h < 12) return 'Good morning';
-    if (h < 18) return 'Good afternoon';
-    return 'Good evening';
+    if (h < 12) return 'Buenos días';
+    if (h < 19) return 'Buenas tardes';
+    return 'Buenas noches';
   }, [now]);
 
   const activeWeaves = useMemo(
@@ -182,7 +182,7 @@ export function HubPage() {
   // Calendar grid
   const calYear = now.getFullYear();
   const calMonth = now.getMonth();
-  const calMonthName = now.toLocaleString('en-US', { month: 'long' });
+  const calMonthName = now.toLocaleString('es', { month: 'long' });
   const firstDay = new Date(calYear, calMonth, 1).getDay();
   const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
   const calCells: (number | null)[] = [
@@ -286,18 +286,18 @@ export function HubPage() {
             <div className="md:col-span-6 xl:col-span-12 rounded-2xl hub-glass p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-1">
-                  {now.toLocaleDateString('en-US', {
+                  {now.toLocaleDateString('es', {
                     weekday: 'long',
                     month: 'long',
                     day: 'numeric',
                   })}
                 </p>
                 <h1 className="text-2xl md:text-3xl font-bold text-foreground">
-                  {greetingText}, Workspace Ready
+                  {greetingText}, tu espacio está listo
                 </h1>
                 <p className="text-[13px] text-muted-foreground mt-1">
-                  {stats.weaveCount} active weaves · {stats.totalCards} cards ·{' '}
-                  {state.tasks.filter((t) => !t.done).length} open tasks
+                  {stats.weaveCount} Hilos activos · {stats.totalCards} tarjetas ·{' '}
+                  {state.tasks.filter((t) => !t.done).length} tareas pendientes
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -307,7 +307,7 @@ export function HubPage() {
                   className="px-4 py-2 rounded-full bg-primary text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-90"
                 >
                   <Icon name="add_circle" className="w-[18px] h-[18px]" />
-                  <span>Create Weave</span>
+                  <span>Crear Hilo</span>
                 </button>
                 <button
                   type="button"
@@ -315,24 +315,24 @@ export function HubPage() {
                   className="px-4 py-2 rounded-full bg-card border border-border text-foreground text-[13px] font-semibold inline-flex items-center gap-1.5 hover:bg-muted"
                 >
                   <Icon name="create_new_folder" className="w-[18px] h-[18px]" />
-                  <span>New Folder</span>
+                  <span>Nueva carpeta</span>
                 </button>
               </div>
             </div>
 
-            {/* 2. Recent Weaves Widget (8 cols) */}
+            {/* 2. Hilos recientes (8 cols) */}
             <div className="md:col-span-6 xl:col-span-8 rounded-2xl hub-glass p-4 flex flex-col">
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
                   <Icon name="history" className="w-4 h-4 text-primary" />
-                  <span>Recent weaves</span>
+                  <span>Hilos recientes</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setTab('all')}
                   className="text-[12px] font-semibold text-primary hover:underline"
                 >
-                  View all ({activeWeaves.length})
+                  Ver todos ({activeWeaves.length})
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
@@ -347,7 +347,7 @@ export function HubPage() {
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-1">
                           <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                            {folder?.name ?? 'Workspace'}
+                            {folder?.name ?? 'Sin carpeta'}
                           </span>
                           <span className="text-[11px] text-muted-foreground">
                             {formatRelativeTime(w.updatedAt)}
@@ -360,9 +360,9 @@ export function HubPage() {
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/50">
                         <span>
-                          {w.nodes.length} cards · {w.edges.length} links
+                          {w.nodes.length} tarjetas · {w.edges.length} enlaces
                         </span>
-                        <span className="font-semibold text-primary capitalize">{w.lastView}</span>
+                        <span className="font-semibold text-primary">{getViewLabel(w.lastView)}</span>
                       </div>
                     </div>
                   );
@@ -370,26 +370,26 @@ export function HubPage() {
               </div>
             </div>
 
-            {/* 3. Clock + Analog Clock Widget (4 cols) */}
+            {/* 3. Reloj digital y analógico (4 cols) */}
             <div className="md:col-span-3 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
                   <Icon name="schedule" className="w-4 h-4 text-primary" />
-                  <span>Clock &amp; Analog clock</span>
+                  <span>Reloj</span>
                 </div>
-                <span className="text-[11px] font-medium text-muted-foreground">Local time</span>
+                <span className="text-[11px] font-medium text-muted-foreground">Hora local</span>
               </div>
               <div className="flex items-center justify-between gap-4 my-3">
                 <div>
                   <div className="text-3xl font-bold tabular-nums tracking-tight text-foreground">
-                    {now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {now.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}
                   </div>
                   <div className="text-[12px] text-muted-foreground mt-1">
-                    {now.toLocaleTimeString([], { second: '2-digit' })} sec ·{' '}
-                    {now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    {now.toLocaleTimeString('es', { second: '2-digit' })} s ·{' '}
+                    {now.toLocaleDateString('es', { month: 'short', day: 'numeric', year: 'numeric' })}
                   </div>
                 </div>
-                <svg viewBox="0 0 100 100" className="w-24 h-24 shrink-0" aria-label="Analog clock">
+                <svg viewBox="0 0 100 100" className="w-24 h-24 shrink-0" aria-label="Reloj analógico">
                   <circle cx="50" cy="50" r="46" fill="#FAF4EB" stroke="#EE7C2B" strokeWidth="3" />
                   {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => (
                     <line
@@ -438,12 +438,12 @@ export function HubPage() {
               </div>
             </div>
 
-            {/* 4. Quick Draft Widget (5 cols) */}
+            {/* 4. Borrador rápido (5 cols) */}
             <div className="md:col-span-6 xl:col-span-5 rounded-2xl hub-glass p-4 flex flex-col">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
                   <Icon name="edit_note" className="w-4 h-4 text-primary" />
-                  <span>Quick Draft</span>
+                  <span>Borrador rápido</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -451,14 +451,14 @@ export function HubPage() {
                     onClick={() => setQuickDraft('')}
                     className="text-[11px] text-muted-foreground hover:text-foreground"
                   >
-                    Clear
+                    Limpiar
                   </button>
                   <button
                     type="button"
                     onClick={convertDraftToWeave}
                     className="px-2.5 py-1 rounded-full bg-primary/15 text-primary text-[11px] font-semibold hover:bg-primary/25"
                   >
-                    Convert to Weave
+                    Convertir en Hilo
                   </button>
                 </div>
               </div>
@@ -466,24 +466,24 @@ export function HubPage() {
                 rows={5}
                 value={state.quickDraft}
                 onChange={(e) => setQuickDraft(e.target.value)}
-                placeholder="Jot down quick ideas, outline bullets, or notes..."
+                placeholder="Anota ideas rápidas, listas o apuntes..."
                 className="flex-1 w-full rounded-xl bg-card/80 border border-border p-3 text-[13px] text-foreground outline-none focus:border-primary resize-none leading-relaxed"
               />
               <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-                <span>Auto-saved locally</span>
-                <span>{state.quickDraft.length} chars</span>
+                <span>Guardado automático local</span>
+                <span>{state.quickDraft.length} caracteres</span>
               </div>
             </div>
 
-            {/* 5. Tasks Widget (4 cols) */}
+            {/* 5. Tareas (4 cols) */}
             <div className="md:col-span-3 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
                   <Icon name="checklist" className="w-4 h-4 text-primary" />
-                  <span>Tasks</span>
+                  <span>Tareas</span>
                 </div>
                 <span className="text-[11px] font-semibold text-primary">
-                  {state.tasks.filter((t) => t.done).length}/{state.tasks.length} done
+                  {state.tasks.filter((t) => t.done).length}/{state.tasks.length} listas
                 </span>
               </div>
               <div className="flex gap-1.5 mb-2.5">
@@ -497,7 +497,7 @@ export function HubPage() {
                       setTaskInput('');
                     }
                   }}
-                  placeholder="Add a task..."
+                  placeholder="Agregar una tarea..."
                   className="flex-1 min-w-0 h-8 px-2.5 rounded-xl bg-card/90 border border-border text-[12px] outline-none focus:border-primary"
                 />
                 <button
@@ -509,7 +509,7 @@ export function HubPage() {
                   }}
                   className="h-8 px-3 rounded-xl bg-primary text-white text-[12px] font-semibold"
                 >
-                  Add
+                  Agregar
                 </button>
               </div>
               <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
@@ -537,7 +537,7 @@ export function HubPage() {
                       type="button"
                       onClick={() => deleteTask(t.id)}
                       className="text-muted-foreground hover:text-red-700"
-                      aria-label="Delete task"
+                      aria-label="Eliminar tarea"
                     >
                       <Icon name="close" className="w-3.5 h-3.5" />
                     </button>
@@ -546,16 +546,16 @@ export function HubPage() {
               </div>
             </div>
 
-            {/* 6. Storage Widget (3 cols) */}
+            {/* 6. Almacenamiento (3 cols) */}
             <div className="md:col-span-3 xl:col-span-3 rounded-2xl hub-glass p-4 flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-3">
                   <Icon name="database" className="w-4 h-4 text-primary" />
-                  <span>Storage</span>
+                  <span>Almacenamiento</span>
                 </div>
                 <div className="text-2xl font-bold text-foreground">{stats.kb} KB</div>
                 <p className="text-[12px] text-muted-foreground mb-3">
-                  of {stats.quotaKb} KB local browser quota
+                  de {stats.quotaKb} KB de cuota local estimada
                 </p>
                 <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden mb-3">
                   <div
@@ -565,15 +565,15 @@ export function HubPage() {
                 </div>
                 <div className="space-y-1 text-[12px] text-muted-foreground">
                   <div className="flex justify-between">
-                    <span>Weaves</span>
+                    <span>Hilos</span>
                     <span className="font-semibold text-foreground">{stats.weaveCount}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Folders</span>
+                    <span>Carpetas</span>
                     <span className="font-semibold text-foreground">{stats.folderCount}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span>Cards &amp; Links</span>
+                    <span>Tarjetas y enlaces</span>
                     <span className="font-semibold text-foreground">
                       {stats.totalCards} / {stats.totalEdges}
                     </span>
@@ -585,23 +585,23 @@ export function HubPage() {
                 onClick={resetAllData}
                 className="mt-3 w-full py-1.5 rounded-xl bg-muted hover:bg-accent text-[11px] font-semibold text-muted-foreground hover:text-foreground transition-colors"
               >
-                Reset demo workspace
+                Restaurar datos de ejemplo
               </button>
             </div>
 
-            {/* 7. Calendar Widget (4 cols) */}
+            {/* 7. Calendario (4 cols) */}
             <div className="md:col-span-6 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
                   <Icon name="calendar_month" className="w-4 h-4 text-primary" />
-                  <span>Calendar</span>
+                  <span>Calendario</span>
                 </div>
-                <span className="text-[12px] font-bold text-foreground">
+                <span className="text-[12px] font-bold text-foreground capitalize">
                   {calMonthName} {calYear}
                 </span>
               </div>
               <div className="grid grid-cols-7 gap-1 text-center text-[10px] text-muted-foreground mb-1">
-                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+                {['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'].map((d) => (
                   <span key={d}>{d}</span>
                 ))}
               </div>
@@ -641,19 +641,19 @@ export function HubPage() {
                     ))}
                   </div>
                 ) : (
-                  <span className="text-muted-foreground">No cards due on {selectedDateIso}</span>
+                  <span className="text-muted-foreground">Sin tarjetas para el {selectedDateIso}</span>
                 )}
               </div>
             </div>
 
-            {/* 8. Habit Tracker Widget (4 cols) */}
+            {/* 8. Seguimiento de hábitos (4 cols) */}
             <div className="md:col-span-6 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
                   <Icon name="check_circle" className="w-4 h-4 text-primary" />
-                  <span>Habit tracker</span>
+                  <span>Hábitos</span>
                 </div>
-                <span className="text-[11px] text-muted-foreground">Mon–Sun</span>
+                <span className="text-[11px] text-muted-foreground">Lun–Dom</span>
               </div>
               <div className="space-y-2 flex-1">
                 {state.habits.map((h) => {
@@ -668,14 +668,14 @@ export function HubPage() {
                             type="button"
                             onClick={() => deleteHabit(h.id)}
                             className="text-muted-foreground hover:text-red-700"
-                            aria-label="Remove habit"
+                            aria-label="Eliminar hábito"
                           >
                             <Icon name="close" className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
                       <div className="grid grid-cols-7 gap-1">
-                        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((lbl, idx) => (
+                        {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((lbl, idx) => (
                           <button
                             key={idx}
                             type="button"
@@ -705,7 +705,7 @@ export function HubPage() {
                       setHabitInput('');
                     }
                   }}
-                  placeholder="New habit..."
+                  placeholder="Nuevo hábito..."
                   className="flex-1 min-w-0 h-8 px-2.5 rounded-xl bg-card/90 border border-border text-[12px] outline-none focus:border-primary"
                 />
                 <button
@@ -717,24 +717,24 @@ export function HubPage() {
                   }}
                   className="h-8 px-3 rounded-xl bg-primary text-white text-[12px] font-semibold"
                 >
-                  Add
+                  Agregar
                 </button>
               </div>
             </div>
 
-            {/* 9. Pocket Slider Widget (4 cols) */}
+            {/* 9. Carrusel del Bolsillo (4 cols) */}
             <div className="md:col-span-6 xl:col-span-4 rounded-2xl hub-glass p-4 flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
                   <Icon name="bookmarks" className="w-4 h-4 text-primary" />
-                  <span>Pocket slider</span>
+                  <span>Bolsillo rápido</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setAddingPocket((v) => !v)}
                   className="text-[11px] font-semibold text-primary hover:underline"
                 >
-                  {addingPocket ? 'Cancel' : '+ Add clip'}
+                  {addingPocket ? 'Cancelar' : '+ Agregar recorte'}
                 </button>
               </div>
 
@@ -744,14 +744,14 @@ export function HubPage() {
                     type="text"
                     value={pocketTitle}
                     onChange={(e) => setPocketTitle(e.target.value)}
-                    placeholder="Clip title..."
+                    placeholder="Título del recorte..."
                     className="w-full h-8 px-2.5 rounded-xl bg-card border border-border text-[12px] outline-none focus:border-primary"
                   />
                   <textarea
                     rows={3}
                     value={pocketNote}
                     onChange={(e) => setPocketNote(e.target.value)}
-                    placeholder="Saved excerpt or note..."
+                    placeholder="Extracto o nota guardada..."
                     className="w-full p-2.5 rounded-xl bg-card border border-border text-[12px] outline-none focus:border-primary resize-none"
                   />
                   <button
@@ -760,8 +760,8 @@ export function HubPage() {
                       if (!pocketTitle.trim()) return;
                       addPocketItem({
                         title: pocketTitle.trim(),
-                        category: 'Saved Clip',
-                        note: pocketNote.trim() || 'Quick saved reference',
+                        category: 'Recorte',
+                        note: pocketNote.trim() || 'Referencia rápida guardada',
                       });
                       setPocketTitle('');
                       setPocketNote('');
@@ -770,7 +770,7 @@ export function HubPage() {
                     }}
                     className="w-full h-8 rounded-xl bg-primary text-white text-[12px] font-semibold"
                   >
-                    Save to Pocket
+                    Guardar en Bolsillo
                   </button>
                 </div>
               ) : activePocket ? (
@@ -785,7 +785,7 @@ export function HubPage() {
                           type="button"
                           onClick={() => deletePocketItem(activePocket.id)}
                           className="text-muted-foreground hover:text-red-700"
-                          aria-label="Delete clip"
+                          aria-label="Eliminar recorte"
                         >
                           <Icon name="delete" className="w-3.5 h-3.5" />
                         </button>
@@ -803,7 +803,7 @@ export function HubPage() {
                         setPocketIdx((i) => (i - 1 + state.pocket.length) % state.pocket.length)
                       }
                       className="w-7 h-7 rounded-full bg-muted hover:bg-accent flex items-center justify-center"
-                      aria-label="Previous clip"
+                      aria-label="Recorte anterior"
                     >
                       <Icon name="chevron_left" className="w-4 h-4" />
                     </button>
@@ -816,7 +816,7 @@ export function HubPage() {
                           className={`w-2 h-2 rounded-full transition-colors ${
                             idx === safePocketIdx ? 'bg-primary' : 'bg-muted-foreground/30'
                           }`}
-                          aria-label={`Clip ${idx + 1}`}
+                          aria-label={`Recorte ${idx + 1}`}
                         />
                       ))}
                     </div>
@@ -824,7 +824,7 @@ export function HubPage() {
                       type="button"
                       onClick={() => setPocketIdx((i) => (i + 1) % state.pocket.length)}
                       className="w-7 h-7 rounded-full bg-muted hover:bg-accent flex items-center justify-center"
-                      aria-label="Next clip"
+                      aria-label="Recorte siguiente"
                     >
                       <Icon name="chevron_right" className="w-4 h-4" />
                     </button>
@@ -859,7 +859,7 @@ export function HubPage() {
 
           const groupMap = new Map<string, typeof visibleItems>();
           visibleItems.forEach((item) => {
-            const grp = item.weaveTitle || item.category || 'Saved Assets';
+            const grp = item.weaveTitle || item.category || 'Recursos guardados';
             const arr = groupMap.get(grp) ?? [];
             arr.push(item);
             groupMap.set(grp, arr);
@@ -872,7 +872,7 @@ export function HubPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <Icon name="bookmarks" className="w-5 h-5 text-primary" />
-                  <h1 className="text-xl font-bold text-foreground">My Pocket</h1>
+                  <h1 className="text-xl font-bold text-foreground">Bolsillo</h1>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -885,19 +885,19 @@ export function HubPage() {
                       type="search"
                       value={pocketSearch}
                       onChange={(e) => setPocketSearch(e.target.value)}
-                      placeholder="Search your Pocket"
+                      placeholder="Buscar en tu Bolsillo"
                       className="w-full h-9 pl-9 pr-3 rounded-full bg-card/90 border border-border text-[12px] outline-none focus:border-primary"
                     />
                   </div>
 
-                  {/* View Switcher: Folders | Grid | List | Graph */}
+                  {/* Selector de vista: Carpetas | Cuadrícula | Lista | Grafo */}
                   <div className="flex items-center p-1 rounded-full bg-card/90 border border-border shadow-sm">
                     {(
                       [
-                        ['folders', 'folder', 'Folders'],
-                        ['grid', 'grid_view', 'Grid'],
-                        ['list', 'list', 'List'],
-                        ['graph', 'hub', 'Graph'],
+                        ['folders', 'folder', 'Carpetas'],
+                        ['grid', 'grid_view', 'Cuadrícula'],
+                        ['list', 'list', 'Lista'],
+                        ['graph', 'hub', 'Grafo'],
                       ] as const
                     ).map(([vId, vIcon, vLabel]) => (
                       <button
@@ -916,7 +916,7 @@ export function HubPage() {
                     ))}
                   </div>
 
-                  {/* Upload button */}
+                  {/* Subir archivo */}
                   <input
                     ref={pocketUploadRef}
                     type="file"
@@ -933,8 +933,8 @@ export function HubPage() {
                         const result = typeof reader.result === 'string' ? reader.result : '';
                         addPocketItem({
                           title: file.name,
-                          category: isPdf ? 'PDF' : isImg ? 'Image' : 'File',
-                          note: `${(file.size / 1024).toFixed(1)} KB uploaded`,
+                          category: isPdf ? 'PDF' : isImg ? 'Imagen' : 'Archivo',
+                          note: `${(file.size / 1024).toFixed(1)} KB subidos`,
                           url: result || undefined,
                           kind,
                           createdAt: Date.now(),
@@ -945,8 +945,8 @@ export function HubPage() {
                       } else {
                         addPocketItem({
                           title: file.name,
-                          category: isPdf ? 'PDF' : isImg ? 'Image' : 'File',
-                          note: `${(file.size / 1024).toFixed(1)} KB uploaded`,
+                          category: isPdf ? 'PDF' : isImg ? 'Imagen' : 'Archivo',
+                          note: `${(file.size / 1024).toFixed(1)} KB subidos`,
                           url: URL.createObjectURL(file),
                           kind,
                           createdAt: Date.now(),
@@ -961,20 +961,20 @@ export function HubPage() {
                     className="h-9 px-4 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1.5 shadow-sm hover:opacity-90"
                   >
                     <Icon name="download" className="w-4 h-4 rotate-180" />
-                    <span>Upload</span>
+                    <span>Subir</span>
                   </button>
                 </div>
               </div>
 
-              {/* Filter pills + Expand/Collapse */}
+              {/* Filtros + Expandir/Contraer */}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
-                      ['all', `All (${normalized.length})`],
+                      ['all', `Todos (${normalized.length})`],
                       ['pdf', `PDF ${pdfCount}`],
-                      ['image', `Images ${imgCount}`],
-                      ['note', `Notes ${noteCount}`],
+                      ['image', `Imágenes ${imgCount}`],
+                      ['note', `Notas ${noteCount}`],
                     ] as const
                   ).map(([fId, fLabel]) => (
                     <button
@@ -999,25 +999,25 @@ export function HubPage() {
                       onClick={() => setCollapsedPocketGroups(new Set())}
                       className="px-3 py-1 rounded-full bg-card border border-border text-[11px] font-semibold hover:bg-muted"
                     >
-                      Expand all
+                      Expandir todo
                     </button>
                     <button
                       type="button"
                       onClick={() => setCollapsedPocketGroups(new Set(groups.map(([g]) => g)))}
                       className="px-3 py-1 rounded-full bg-card border border-border text-[11px] font-semibold hover:bg-muted"
                     >
-                      Collapse all
+                      Contraer todo
                     </button>
                   </div>
                 )}
               </div>
 
-              {/* Pocket Content */}
+              {/* Contenido del Bolsillo */}
               {visibleItems.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-border p-10 text-center space-y-2">
-                  <p className="font-semibold text-foreground">No items in My Pocket</p>
+                  <p className="font-semibold text-foreground">No hay elementos en el Bolsillo</p>
                   <p className="text-[12px] text-muted-foreground">
-                    Save cards from any weave or click Upload to add PDFs, images, or notes.
+                    Guarda tarjetas desde cualquier Hilo o haz clic en Subir para agregar PDFs, imágenes o notas.
                   </p>
                 </div>
               ) : pocketView === 'folders' ? (
@@ -1097,7 +1097,7 @@ export function HubPage() {
                               to={`/hilo/${linkedWeaveId}`}
                               className="text-[12px] font-semibold text-primary hover:underline"
                             >
-                              Open weave →
+                              Abrir Hilo →
                             </Link>
                           )}
                         </div>
@@ -1117,7 +1117,7 @@ export function HubPage() {
                                 ) : item.resolvedKind === 'pdf' ? (
                                   <div className="w-full h-24 rounded-xl bg-primary/10 border border-primary/20 flex flex-col items-center justify-center gap-1 text-primary">
                                     <Icon name="picture_as_pdf" className="w-7 h-7" />
-                                    <span className="text-[10px] font-bold uppercase">PDF Document</span>
+                                    <span className="text-[10px] font-bold uppercase">Documento PDF</span>
                                   </div>
                                 ) : null}
                                 <div className="space-y-1">
@@ -1129,7 +1129,7 @@ export function HubPage() {
                                       type="button"
                                       onClick={() => deletePocketItem(item.id)}
                                       className="p-1 rounded-full text-muted-foreground hover:text-red-600 hover:bg-red-500/10"
-                                      title="Delete item"
+                                      title="Eliminar elemento"
                                     >
                                       <Icon name="delete" className="w-3.5 h-3.5" />
                                     </button>
@@ -1182,7 +1182,7 @@ export function HubPage() {
                               to={`/hilo/${linkedWeaveId}`}
                               className="text-[12px] font-semibold text-primary hover:underline"
                             >
-                              Open weave →
+                              Abrir Hilo →
                             </Link>
                           )}
                         </div>
@@ -1203,18 +1203,22 @@ export function HubPage() {
                                 </div>
                                 <div className="flex items-center gap-4 shrink-0 text-[11px] text-muted-foreground">
                                   <span className="font-bold uppercase px-2 py-0.5 rounded-full bg-muted text-foreground">
-                                    {item.resolvedKind.toUpperCase()}
+                                    {item.resolvedKind === 'pdf'
+                                      ? 'PDF'
+                                      : item.resolvedKind === 'image'
+                                        ? 'IMAGEN'
+                                        : 'NOTA'}
                                   </span>
                                   <span>
                                     {item.createdAt
-                                      ? new Date(item.createdAt).toLocaleDateString()
-                                      : 'Saved'}
+                                      ? new Date(item.createdAt).toLocaleDateString('es')
+                                      : 'Guardado'}
                                   </span>
                                   <button
                                     type="button"
                                     onClick={() => deletePocketItem(item.id)}
                                     className="p-1 rounded-full hover:text-red-600 hover:bg-red-500/10"
-                                    title="Delete item"
+                                    title="Eliminar elemento"
                                   >
                                     <Icon name="delete" className="w-3.5 h-3.5" />
                                   </button>
@@ -1234,7 +1238,7 @@ export function HubPage() {
                     {/* Center hub */}
                     <circle cx="410" cy="190" r="40" fill="#ee7c2b" fillOpacity="0.18" stroke="#ee7c2b" strokeWidth="2.5" />
                     <text x="410" y="194" textAnchor="middle" fill="#29170a" fontSize="13" fontWeight="700">
-                      My Pocket
+                      Bolsillo
                     </text>
 
                     {groups.map(([grpName, items], gIdx) => {
@@ -1398,9 +1402,9 @@ export function HubPage() {
                 onChange={(e) => setSortBy(e.target.value as 'updated' | 'title' | 'cards')}
                 className="h-8 px-3 rounded-full bg-card border border-border text-[12px] font-medium"
               >
-                <option value="updated">Sort: Recently updated</option>
-                <option value="title">Sort: Title A–Z</option>
-                <option value="cards">Sort: Most cards</option>
+                <option value="updated">Orden: Recientes</option>
+                <option value="title">Orden: Título A–Z</option>
+                <option value="cards">Orden: Más tarjetas</option>
               </select>
 
               <div className="flex items-center p-0.5 rounded-full bg-muted/80">
@@ -1410,7 +1414,7 @@ export function HubPage() {
                   className={`w-7 h-7 rounded-full flex items-center justify-center ${
                     listMode === 'grid' ? 'bg-card shadow-sm text-primary' : 'text-muted-foreground'
                   }`}
-                  aria-label="Grid view"
+                  aria-label="Vista en cuadrícula"
                 >
                   <Icon name="grid_view" className="w-4 h-4" />
                 </button>
@@ -1420,7 +1424,7 @@ export function HubPage() {
                   className={`w-7 h-7 rounded-full flex items-center justify-center ${
                     listMode === 'list' ? 'bg-card shadow-sm text-primary' : 'text-muted-foreground'
                   }`}
-                  aria-label="List view"
+                  aria-label="Vista en lista"
                 >
                   <Icon name="view_list" className="w-4 h-4" />
                 </button>
@@ -1478,7 +1482,7 @@ export function HubPage() {
                         if (selectedFolderId === fld.id) setSelectedFolderId('all');
                         deleteFolder(fld.id);
                       }}
-                      title="Delete folder"
+                      title="Eliminar carpeta"
                       className="ml-0.5 w-5 h-5 rounded-full text-muted-foreground hover:text-red-700 opacity-60 hover:opacity-100 flex items-center justify-center"
                     >
                       <Icon name="close" className="w-3.5 h-3.5" />
@@ -1492,18 +1496,18 @@ export function HubPage() {
                 className="px-2.5 py-1 rounded-full text-[12px] font-semibold text-primary hover:bg-primary/10 inline-flex items-center gap-1"
               >
                 <Icon name="add" className="w-3.5 h-3.5" />
-                <span>Folder</span>
+                <span>Carpeta</span>
               </button>
             </div>
           )}
 
-          {/* Weaves Grid / List */}
+          {/* Cuadrícula / Lista de Hilos */}
           {filteredWeaves.length === 0 ? (
             <div className="rounded-2xl bg-card/70 border border-dashed border-border p-10 text-center space-y-2">
               <Icon name="inventory_2" className="w-8 h-8 text-muted-foreground" />
-              <p className="text-[14px] font-semibold text-foreground">No weaves match this view</p>
+              <p className="text-[14px] font-semibold text-foreground">No hay Hilos para mostrar</p>
               <p className="text-[12px] text-muted-foreground">
-                Create a new weave or clear your search filter.
+                Crea un Hilo nuevo o limpia el filtro de búsqueda.
               </p>
             </div>
           ) : (
@@ -1526,14 +1530,14 @@ export function HubPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2 mb-1.5">
                         <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                          {folder?.name ?? 'Unfiled'}
+                          {folder?.name ?? 'Sin carpeta'}
                         </span>
                         <div className="flex items-center gap-1">
                           {!w.trashed && (
                             <button
                               type="button"
                               onClick={() => updateWeave(w.id, { starred: !w.starred })}
-                              aria-label="Toggle star"
+                              aria-label="Destacar Hilo"
                               className={`w-7 h-7 rounded-full flex items-center justify-center hover:bg-muted ${
                                 w.starred ? 'text-primary' : 'text-muted-foreground'
                               }`}
@@ -1544,7 +1548,7 @@ export function HubPage() {
                           <div className="relative">
                             <button
                               type="button"
-                              aria-label="Weave options"
+                              aria-label="Opciones del Hilo"
                               onClick={() =>
                                 setOpenMenuId((cur) => (cur === w.id ? null : w.id))
                               }
@@ -1553,7 +1557,7 @@ export function HubPage() {
                               <Icon name="more_horiz" className="w-[18px] h-[18px]" />
                             </button>
                             {openMenuId === w.id && (
-                              <div className="absolute right-0 top-8 z-30 w-44 rounded-xl bg-card border border-border shadow-xl py-1 text-[12px]">
+                              <div className="absolute right-0 top-8 z-30 w-48 rounded-xl bg-card border border-border shadow-xl py-1 text-[12px]">
                                 {!w.trashed ? (
                                   <>
                                     <button
@@ -1565,7 +1569,7 @@ export function HubPage() {
                                       className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
                                     >
                                       <Icon name="open_in_new" className="w-3.5 h-3.5" />
-                                      <span>Open Space</span>
+                                      <span>Abrir Hilo</span>
                                     </button>
                                     <button
                                       type="button"
@@ -1577,7 +1581,7 @@ export function HubPage() {
                                       className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
                                     >
                                       <Icon name="edit" className="w-3.5 h-3.5" />
-                                      <span>Rename</span>
+                                      <span>Renombrar</span>
                                     </button>
                                     <button
                                       type="button"
@@ -1588,7 +1592,7 @@ export function HubPage() {
                                       className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
                                     >
                                       <Icon name="content_copy" className="w-3.5 h-3.5" />
-                                      <span>Duplicate</span>
+                                      <span>Duplicar</span>
                                     </button>
                                     <div className="my-1 border-t border-border/60" />
                                     <button
@@ -1600,7 +1604,7 @@ export function HubPage() {
                                       className="w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-500/10 flex items-center gap-2"
                                     >
                                       <Icon name="delete" className="w-3.5 h-3.5" />
-                                      <span>Move to Trash</span>
+                                      <span>Mover a papelera</span>
                                     </button>
                                   </>
                                 ) : (
@@ -1614,7 +1618,7 @@ export function HubPage() {
                                       className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
                                     >
                                       <Icon name="restore_from_trash" className="w-3.5 h-3.5" />
-                                      <span>Restore</span>
+                                      <span>Restaurar</span>
                                     </button>
                                     <button
                                       type="button"
@@ -1625,7 +1629,7 @@ export function HubPage() {
                                       className="w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-500/10 flex items-center gap-2"
                                     >
                                       <Icon name="delete_forever" className="w-3.5 h-3.5" />
-                                      <span>Delete permanently</span>
+                                      <span>Eliminar definitivamente</span>
                                     </button>
                                   </>
                                 )}
@@ -1655,7 +1659,7 @@ export function HubPage() {
                             type="submit"
                             className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-semibold"
                           >
-                            Save
+                            Guardar
                           </button>
                         </form>
                       ) : (
@@ -1673,14 +1677,14 @@ export function HubPage() {
 
                     <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/50 text-[11px] text-muted-foreground shrink-0">
                       <span>
-                        {w.nodes.length} cards · {formatRelativeTime(w.updatedAt)}
+                        {w.nodes.length} tarjetas · {formatRelativeTime(w.updatedAt)}
                       </span>
                       {!w.trashed && (
                         <Link
                           to={`/hilo/${w.id}`}
                           className="px-3 py-1 rounded-full bg-primary/15 text-primary font-semibold hover:bg-primary/25 transition-colors"
                         >
-                          Open
+                          Abrir
                         </Link>
                       )}
                     </div>
@@ -1695,7 +1699,7 @@ export function HubPage() {
 
       <SiteFooter />
 
-      {/* Create Weave Modal */}
+      {/* Modal Crear Hilo */}
       {newWeaveOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -1703,7 +1707,7 @@ export function HubPage() {
             className="w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold">Create New Weave</h3>
+              <h3 className="text-lg font-bold">Crear nuevo Hilo</h3>
               <button
                 type="button"
                 onClick={() => setNewWeaveOpen(false)}
@@ -1713,24 +1717,24 @@ export function HubPage() {
               </button>
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] font-semibold text-muted-foreground">Title</label>
+              <label className="text-[12px] font-semibold text-muted-foreground">Título</label>
               <input
                 type="text"
                 autoFocus
                 value={newWeaveTitle}
                 onChange={(e) => setNewWeaveTitle(e.target.value)}
-                placeholder="e.g. Sprint Planning, Book Notes..."
+                placeholder="Ej. Planificación de sprint, Notas de libro..."
                 className="w-full h-10 px-3 rounded-xl bg-background border border-border text-[14px] outline-none focus:border-primary"
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-[12px] font-semibold text-muted-foreground">Folder</label>
+              <label className="text-[12px] font-semibold text-muted-foreground">Carpeta</label>
               <select
                 value={newWeaveFolder}
                 onChange={(e) => setNewWeaveFolder(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl bg-background border border-border text-[14px] outline-none focus:border-primary"
               >
-                <option value="">Unfiled</option>
+                <option value="">Sin carpeta</option>
                 {state.folders.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
@@ -1744,20 +1748,20 @@ export function HubPage() {
                 onClick={() => setNewWeaveOpen(false)}
                 className="px-4 py-2 rounded-full bg-muted text-foreground text-[13px] font-semibold"
               >
-                Cancel
+                Cancelar
               </button>
               <button
                 type="submit"
                 className="px-5 py-2 rounded-full bg-primary text-white text-[13px] font-semibold"
               >
-                Create &amp; Open
+                Crear y abrir
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Create Folder Modal */}
+      {/* Modal Nueva Carpeta */}
       {newFolderOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <form
@@ -1765,7 +1769,7 @@ export function HubPage() {
             className="w-full max-w-sm rounded-2xl bg-card border border-border shadow-2xl p-5 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold">New Folder</h3>
+              <h3 className="text-lg font-bold">Nueva carpeta</h3>
               <button
                 type="button"
                 onClick={() => setNewFolderOpen(false)}
@@ -1779,7 +1783,7 @@ export function HubPage() {
               autoFocus
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
-              placeholder="Folder name..."
+              placeholder="Nombre de la carpeta..."
               className="w-full h-10 px-3 rounded-xl bg-background border border-border text-[14px] outline-none focus:border-primary"
             />
             <div className="flex justify-end gap-2">
@@ -1788,13 +1792,13 @@ export function HubPage() {
                 onClick={() => setNewFolderOpen(false)}
                 className="px-4 py-2 rounded-full bg-muted text-foreground text-[13px] font-semibold"
               >
-                Cancel
+                Cancelar
               </button>
               <button
                 type="submit"
                 className="px-5 py-2 rounded-full bg-primary text-white text-[13px] font-semibold"
               >
-                Create Folder
+                Crear carpeta
               </button>
             </div>
           </form>
