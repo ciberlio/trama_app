@@ -93,6 +93,13 @@ export interface LienzoWorkspaceHandle {
   getViewportCenter: () => { x: number; y: number };
   flushAll: () => void;
   clearHistory: () => void;
+  dispatchCommand: (command: LienzoCommand, recordHistory?: boolean) => void;
+  selectObject: (id: string | null) => void;
+  showToast: (
+    msg: string,
+    action?: { label: string; onAction: () => void },
+    durationMs?: number
+  ) => void;
 }
 
 export interface LienzoWorkspaceProps {
@@ -118,6 +125,8 @@ export interface LienzoWorkspaceProps {
   onNavigateToHilo?: (hiloId: string) => void;
   onRestoreHilo?: (hiloId: string) => void;
   onPromoteToCard?: (obj: LienzoObject) => PromoteToCardResult | null;
+  // Etapa 3b universal Bolsillo
+  onSaveToPocket?: (obj: LienzoObject) => void;
 }
 
 type ToolMode = 'select' | 'pan' | 'draw' | 'erase' | 'connect';
@@ -214,6 +223,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       onNavigateToHilo,
       onRestoreHilo,
       onPromoteToCard,
+      onSaveToPocket,
     },
     ref
   ) {
@@ -367,16 +377,6 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       setRedoStack([]);
     }, []);
 
-    useImperativeHandle(
-      ref,
-      () => ({
-        getViewportCenter,
-        flushAll,
-        clearHistory,
-      }),
-      [getViewportCenter, flushAll, clearHistory]
-    );
-
     const showToast = useCallback(
       (msg: string, action?: { label: string; onAction: () => void }, durationMs = 2400) => {
         setToast({
@@ -388,6 +388,17 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         toastTimerRef.current = setTimeout(() => setToast(null), durationMs);
       },
       []
+    );
+
+    const handleSaveObjectToPocket = useCallback(
+      (obj: LienzoObject) => {
+        if (!onSaveToPocket) return;
+        flushAll();
+        const latest = lienzoRef.current.objects.find((o) => o.id === obj.id) ?? obj;
+        onSaveToPocket(latest);
+        showToast(t('pocket.savedToast'));
+      },
+      [onSaveToPocket, flushAll, showToast]
     );
 
     const handlePromoteObject = useCallback(
@@ -468,6 +479,19 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         }
       },
       [onCommand]
+    );
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        getViewportCenter,
+        flushAll,
+        clearHistory,
+        dispatchCommand,
+        selectObject: (id: string | null) => setSelectedId(id),
+        showToast,
+      }),
+      [getViewportCenter, flushAll, clearHistory, dispatchCommand, showToast]
     );
 
     const handleUndo = useCallback(() => {
@@ -2380,6 +2404,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 hiloNodes={hilo?.nodes}
                 allWeaves={allWeaves}
                 onPromoteToCard={onPromoteToCard ? handlePromoteObject : undefined}
+                onSaveToPocket={onSaveToPocket ? handleSaveObjectToPocket : undefined}
                 onUpdate={handleUpdateObject}
                 onDelete={handleDeleteObject}
                 onDuplicate={handleDuplicateObject}

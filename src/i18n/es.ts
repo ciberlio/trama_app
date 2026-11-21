@@ -581,6 +581,17 @@ export const ES = {
   'lienzo.toast.revert': 'Revertir',
   'lienzo.toast.reverted': 'Promoción revertida',
   'lienzo.toast.noCardsToLink': 'Este Hilo aún no tiene tarjetas para vincular',
+
+  // Bolsillo Universal (Etapa 3b / N16)
+  'pocket.saveBlock': 'Guardar en Bolsillo',
+  'pocket.savedToast': 'Guardado en el Bolsillo',
+  'pocket.savedLienzoBlock': 'Bloque de Lienzo ({type})',
+  'pocket.onlyLienzoTooltip': 'Solo insertable en el Lienzo',
+  'pocket.dropToLienzo': 'Haz clic para insertar en el centro del Lienzo',
+  'pocket.insertedCardToLienzo': 'Tarjeta insertada en el Lienzo',
+  'pocket.revertedDrop': 'Inserción revertida',
+  'pocket.badge.card': 'Tarjeta',
+  'pocket.badge.lienzo': 'Lienzo',
 } as const;
 
 export type TranslationKey = keyof typeof ES;

@@ -8,9 +8,9 @@ import type {
   PromoteToCardResult,
 } from '../components/lienzo/LienzoWorkspace';
 import { useWorkspace } from '../data/WorkspaceContext';
-import type { HiloViewMode, ViewLens, WeaveCardNode } from '../data/store';
+import type { HiloViewMode, PocketItem, ViewLens, WeaveCardNode } from '../data/store';
 import { invertLienzoCommand } from '../data/workspaceOps';
-import { getViewLabel, t } from '../i18n/es';
+import { getLienzoTypeLabel, getViewLabel, t } from '../i18n/es';
 import {
   createEmptyLienzoState,
   type LienzoCommand,
@@ -18,6 +18,15 @@ import {
 } from '../types/lienzo';
 import { buildCardFromLienzoObject } from '../utils/chartBinding';
 import { newId } from '../utils/ids';
+import {
+  canInsertPocketItemInVistas,
+  createPocketItemFromCard,
+  createPocketItemFromLienzoObject,
+  isPocketCard,
+  isPocketLienzoBlock,
+  materializePocketItemForLienzo,
+  materializePocketItemForVistas,
+} from '../utils/pocketOps';
 
 const LazyLienzoWorkspace = React.lazy(
   () => import('../components/lienzo/LienzoWorkspace')
@@ -191,16 +200,11 @@ export function SpacePage() {
   };
 
   const handleSaveToPocket = (node: WeaveCardNode) => {
-    addPocketItem({
-      title: node.title,
-      note: node.notes || t('space.savedFromCanvas'),
-      category: node.tags[0] || t('space.defaultCategory'),
-      url: node.url,
-      itemType: 'card',
-      card: { ...node },
-      weaveId: weave.id,
-      weaveTitle: weave.title,
-    });
+    addPocketItem(createPocketItemFromCard(node, weave.id, weave.title));
+  };
+
+  const handleSaveLienzoObjectToPocket = (obj: LienzoObject) => {
+    addPocketItem(createPocketItemFromLienzoObject(obj, weave.id, weave.title));
   };
 
   const handleStitchToWeave = (targetWeaveId: string, node: WeaveCardNode) => {
@@ -222,30 +226,46 @@ export function SpacePage() {
     );
   };
 
-  const insertPocketItemToCanvas = (title: string, note: string) => {
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const newNode: WeaveCardNode = {
-      id: newId('pkt'),
-      title,
-      notes: note,
-      x: 240 + (weave.nodes.length % 4) * 50,
-      y: 150 + (weave.nodes.length % 3) * 60,
-      width: 240,
-      color: '#f4e8d0',
-      status: 'Backlog',
-      priority: 'Medium',
-      startDate: todayIso,
-      dueDate: todayIso,
-      tags: ['bolsillo'],
-      kind: 'card',
-    };
-    updateWeaveNodesAndEdges(
-      weave.id,
-      [...weave.nodes, newNode],
-      weave.edges,
-      weave.strokes,
-      weave.lastView
-    );
+  const handleInsertPocketItem = (item: PocketItem) => {
+    if (mode === 'lienzo') {
+      const center = lienzoRef.current?.getViewportCenter() ?? { x: 400, y: 240 };
+      const result = materializePocketItemForLienzo(item, center, weave.id, weave.nodes);
+      if (result.kind === 'free-object') {
+        const addCmd: LienzoCommand = { type: 'addObjects', objects: [result.object] };
+        if (lienzoRef.current) {
+          lienzoRef.current.dispatchCommand(addCmd, true);
+          lienzoRef.current.selectObject(result.object.id);
+        } else {
+          applyLienzoCommand(weave.id, addCmd);
+        }
+        return;
+      }
+
+      const targetHiloId = weave.id;
+      const addLiveCmd: LienzoCommand = { type: 'addObjects', objects: [result.object] };
+      addCards(targetHiloId, [result.card]);
+      applyLienzoCommand(targetHiloId, addLiveCmd);
+      lienzoRef.current?.clearHistory();
+      lienzoRef.current?.selectObject(result.object.id);
+      lienzoRef.current?.showToast(
+        t('pocket.insertedCardToLienzo'),
+        {
+          label: t('lienzo.toast.revert'),
+          onAction: () => {
+            removeCards(targetHiloId, [result.card.id]);
+            applyLienzoCommand(targetHiloId, { type: 'removeObjects', objects: [result.object] });
+            lienzoRef.current?.clearHistory();
+            lienzoRef.current?.showToast(t('pocket.revertedDrop'));
+          },
+        },
+        8000
+      );
+      return;
+    }
+
+    const newCard = materializePocketItemForVistas(item, weave.nodes);
+    if (!newCard) return;
+    addCards(weave.id, [newCard]);
   };
 
   const topLeftControls = (
@@ -433,18 +453,62 @@ export function SpacePage() {
                 {state.pocket.length === 0 ? (
                   <p className="text-[11px] italic text-muted-foreground">{t('space.emptyPocket')}</p>
                 ) : (
-                  <div className="space-y-1 max-h-28 overflow-y-auto">
-                    {state.pocket.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => insertPocketItemToCanvas(item.title, item.note)}
-                        title={t('space.dropToCanvas')}
-                        className="w-full px-2 py-1 rounded-lg bg-background/80 hover:bg-primary/10 text-left text-[11px] truncate text-foreground"
-                      >
-                        + {item.title}
-                      </button>
-                    ))}
+                  <div className="space-y-1 max-h-36 overflow-y-auto">
+                    {state.pocket.map((item) => {
+                      const isLienzo = isPocketLienzoBlock(item);
+                      const isCard = isPocketCard(item);
+                      const canInsert = mode === 'lienzo' || canInsertPocketItemInVistas(item);
+                      const tooltip = !canInsert
+                        ? t('pocket.onlyLienzoTooltip')
+                        : mode === 'lienzo'
+                          ? t('pocket.dropToLienzo')
+                          : t('space.dropToCanvas');
+                      const typeHint =
+                        isLienzo && item.lienzoObject
+                          ? getLienzoTypeLabel(item.lienzoObject.type)
+                          : isCard
+                            ? t('pocket.badge.card')
+                            : null;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          disabled={!canInsert}
+                          onClick={() => handleInsertPocketItem(item)}
+                          title={tooltip}
+                          className={`w-full px-2 py-1 rounded-lg text-left text-[11px] flex items-center justify-between gap-1.5 transition-colors ${
+                            canInsert
+                              ? 'bg-background/80 hover:bg-primary/10 text-foreground'
+                              : 'bg-background/40 text-muted-foreground opacity-55 cursor-not-allowed'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className="w-1.5 h-1.5 rounded-full shrink-0"
+                              style={{
+                                backgroundColor: isLienzo
+                                  ? '#2a9d8f'
+                                  : isCard
+                                    ? '#ee7c2b'
+                                    : '#8f7868',
+                              }}
+                            />
+                            <span className="truncate">+ {item.title}</span>
+                          </span>
+                          {typeHint && (
+                            <span
+                              className={`text-[9px] font-bold uppercase px-1.5 py-0.2 rounded-full shrink-0 ${
+                                isLienzo
+                                  ? 'bg-[#2a9d8f]/15 text-[#1d786d]'
+                                  : 'bg-primary/12 text-primary'
+                              }`}
+                            >
+                              {typeHint}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -638,6 +702,7 @@ export function SpacePage() {
                   onNavigateToHilo={navigateToHilo}
                   onRestoreHilo={(targetId) => trashWeave(targetId, false)}
                   onPromoteToCard={handlePromoteToCard}
+                  onSaveToPocket={handleSaveLienzoObjectToPocket}
                 />
               </Suspense>
             </div>

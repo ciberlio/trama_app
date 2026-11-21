@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   ArrowUpToLine,
   Bold,
+  Bookmark,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -44,6 +45,13 @@ const NON_PROMOTABLE_TYPES = new Set<LienzoObjectType>([
   'drawing',
 ]);
 
+const NON_POCKET_TYPES = new Set<LienzoObjectType>([
+  'hilo-view',
+  'hilo-card',
+  'hilo-ref',
+  'drawing',
+]);
+
 interface PropertiesPanelProps {
   obj: LienzoObject;
   sameTypeCount: number;
@@ -51,6 +59,7 @@ interface PropertiesPanelProps {
   hiloNodes?: WeaveCardNode[];
   allWeaves?: WeaveSpace[];
   onPromoteToCard?: (obj: LienzoObject) => void;
+  onSaveToPocket?: (obj: LienzoObject) => void;
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -78,6 +87,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   hiloNodes,
   allWeaves,
   onPromoteToCard,
+  onSaveToPocket,
   onUpdate,
   onDelete,
   onDuplicate,
@@ -96,6 +106,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   const isLocked = Boolean(obj.locked);
   const disabled = readOnly || isLocked;
   const canPromote = !disabled && Boolean(onPromoteToCard) && !NON_PROMOTABLE_TYPES.has(obj.type);
+  const canSaveToPocket = Boolean(onSaveToPocket) && !NON_POCKET_TYPES.has(obj.type);
   const operationalCards = (hiloNodes ?? []).filter((n) => n.kind !== 'widget');
   const typeLabel = getLienzoTypeLabel(obj.type);
 
@@ -222,26 +233,41 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         )}
       </div>
 
-      {/* Promover a Tarjeta del Hilo (M7) */}
-      {canPromote && (
+      {/* Promover a Tarjeta del Hilo (M7) y Guardar en Bolsillo (Etapa 3b) */}
+      {(canPromote || canSaveToPocket) && (
         <div className="prop-section">
-          <button
-            type="button"
-            className="tool-btn primary-fill"
-            style={{
-              width: '100%',
-              background: 'var(--accent-teal)',
-              borderColor: 'var(--accent-teal)',
-              color: '#ffffff',
-            }}
-            onClick={() => onPromoteToCard?.(obj)}
-          >
-            <ArrowUpRight size={13} />
-            <span>{t('lienzo.props.promoteToCard')}</span>
-          </button>
-          <span style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.35 }}>
-            {t('lienzo.props.promoteHint')}
-          </span>
+          {canSaveToPocket && (
+            <button
+              type="button"
+              className="tool-btn"
+              style={{ width: '100%' }}
+              onClick={() => onSaveToPocket?.(obj)}
+            >
+              <Bookmark size={13} />
+              <span>{t('pocket.saveBlock')}</span>
+            </button>
+          )}
+          {canPromote && (
+            <>
+              <button
+                type="button"
+                className="tool-btn primary-fill"
+                style={{
+                  width: '100%',
+                  background: 'var(--accent-teal)',
+                  borderColor: 'var(--accent-teal)',
+                  color: '#ffffff',
+                }}
+                onClick={() => onPromoteToCard?.(obj)}
+              >
+                <ArrowUpRight size={13} />
+                <span>{t('lienzo.props.promoteToCard')}</span>
+              </button>
+              <span style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.35 }}>
+                {t('lienzo.props.promoteHint')}
+              </span>
+            </>
+          )}
         </div>
       )}
 

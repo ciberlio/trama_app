@@ -5,12 +5,40 @@ import { BrandMark } from '../components/BrandMark';
 import { SiteFooter } from '../components/SiteFooter';
 import { useWorkspace } from '../data/WorkspaceContext';
 import { formatRelativeTime, getStorageStats, type WeaveSpace } from '../data/store';
-import { getViewLabel, t } from '../i18n/es';
+import { useMediaUrl } from '../hooks/useMediaUrl';
+import {
+  getLienzoTypeLabel,
+  getPriorityLabel,
+  getStatusLabel,
+  getViewLabel,
+  t,
+} from '../i18n/es';
 import { newId } from '../utils/ids';
+import { isPocketCard, isPocketLienzoBlock } from '../utils/pocketOps';
 
 type HubTab = 'dashboard' | 'all' | 'entramado' | 'pocket' | 'plantillas' | 'trash';
 type PocketViewMode = 'folders' | 'grid' | 'list' | 'graph';
-type PocketTypeFilter = 'all' | 'pdf' | 'image' | 'note';
+type PocketTypeFilter = 'all' | 'card' | 'lienzo' | 'pdf' | 'image' | 'note';
+
+function PocketImagePreview({
+  src,
+  alt,
+  className,
+}: {
+  src: string;
+  alt: string;
+  className: string;
+}) {
+  const { url } = useMediaUrl(src);
+  if (!url) {
+    return (
+      <div className={`${className} bg-muted/60 flex items-center justify-center text-[10px] text-muted-foreground`}>
+        {alt}
+      </div>
+    );
+  }
+  return <img src={url} alt={alt} className={className} />;
+}
 
 function parseHubTabParam(view: string | null): HubTab {
   if (view === 'pocket') return 'pocket';
@@ -777,8 +805,22 @@ export function HubPage() {
                 <div className="rounded-2xl bg-card/85 border border-border p-3.5 flex-1 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary">
-                        {activePocket.category}
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                          isPocketLienzoBlock(activePocket)
+                            ? 'bg-[#2a9d8f]/15 text-[#1d786d]'
+                            : 'bg-primary/15 text-primary'
+                        }`}
+                      >
+                        {isPocketLienzoBlock(activePocket)
+                          ? `${t('pocket.badge.lienzo')} · ${
+                              activePocket.lienzoObject
+                                ? getLienzoTypeLabel(activePocket.lienzoObject.type)
+                                : activePocket.category
+                            }`
+                          : isPocketCard(activePocket)
+                            ? `${t('pocket.badge.card')} · ${activePocket.category}`
+                            : activePocket.category}
                       </span>
                       {state.pocket.length > 1 && (
                         <button
@@ -838,22 +880,51 @@ export function HubPage() {
         {tab === 'pocket' && (() => {
           const q = pocketSearch.trim().toLowerCase();
           const normalized = state.pocket.map((item) => {
+            const isLienzo = isPocketLienzoBlock(item);
+            const isCard = isPocketCard(item);
             const inferredKind =
               item.kind ??
               (item.url?.toLowerCase().endsWith('.pdf') || item.category.toLowerCase() === 'pdf'
                 ? 'pdf'
                 : item.url && /\.(png|jpe?g|gif|webp|svg)$/i.test(item.url)
-                ? 'image'
-                : 'note');
-            return { ...item, resolvedKind: inferredKind };
+                  ? 'image'
+                  : 'note');
+            const lienzoTypeLabel = item.lienzoObject
+              ? getLienzoTypeLabel(item.lienzoObject.type)
+              : null;
+            return {
+              ...item,
+              isLienzo,
+              isCard,
+              lienzoTypeLabel,
+              resolvedKind: inferredKind,
+            };
           });
+          const cardCount = normalized.filter((i) => i.isCard).length;
+          const lienzoCount = normalized.filter((i) => i.isLienzo).length;
           const pdfCount = normalized.filter((i) => i.resolvedKind === 'pdf').length;
           const imgCount = normalized.filter((i) => i.resolvedKind === 'image').length;
-          const noteCount = normalized.filter((i) => i.resolvedKind === 'note').length;
+          const noteCount = normalized.filter(
+            (i) => !i.isCard && !i.isLienzo && i.resolvedKind === 'note'
+          ).length;
 
           const visibleItems = normalized.filter((i) => {
-            if (pocketFilter !== 'all' && i.resolvedKind !== pocketFilter) return false;
-            if (q && !`${i.title} ${i.note} ${i.category}`.toLowerCase().includes(q)) return false;
+            if (pocketFilter === 'card' && !i.isCard) return false;
+            if (pocketFilter === 'lienzo' && !i.isLienzo) return false;
+            if (
+              (pocketFilter === 'pdf' || pocketFilter === 'image' || pocketFilter === 'note') &&
+              i.resolvedKind !== pocketFilter
+            ) {
+              return false;
+            }
+            if (
+              q &&
+              !`${i.title} ${i.note} ${i.category} ${i.lienzoTypeLabel ?? ''}`
+                .toLowerCase()
+                .includes(q)
+            ) {
+              return false;
+            }
             return true;
           });
 
@@ -972,6 +1043,8 @@ export function HubPage() {
                   {(
                     [
                       ['all', `Todos (${normalized.length})`],
+                      ['card', `Tarjetas ${cardCount}`],
+                      ['lienzo', `Lienzo ${lienzoCount}`],
                       ['pdf', `PDF ${pdfCount}`],
                       ['image', `Imágenes ${imgCount}`],
                       ['note', `Notas ${noteCount}`],
@@ -983,7 +1056,9 @@ export function HubPage() {
                       onClick={() => setPocketFilter(fId)}
                       className={`px-3 py-1 rounded-full text-[12px] font-semibold border transition-colors ${
                         pocketFilter === fId
-                          ? 'bg-primary/15 border-primary text-primary'
+                          ? fId === 'lienzo'
+                            ? 'bg-[#2a9d8f]/15 border-[#2a9d8f] text-[#1d786d]'
+                            : 'bg-primary/15 border-primary text-primary'
                           : 'bg-card/80 border-border text-muted-foreground hover:text-foreground'
                       }`}
                     >
@@ -1017,52 +1092,82 @@ export function HubPage() {
                 <div className="rounded-2xl border border-dashed border-border p-10 text-center space-y-2">
                   <p className="font-semibold text-foreground">No hay elementos en el Bolsillo</p>
                   <p className="text-[12px] text-muted-foreground">
-                    Guarda tarjetas desde cualquier Hilo o haz clic en Subir para agregar PDFs, imágenes o notas.
+                    Guarda tarjetas desde Vistas, bloques desde el Lienzo o haz clic en Subir para agregar PDFs, imágenes o notas.
                   </p>
                 </div>
               ) : pocketView === 'folders' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {groups.map(([grpName, items]) => (
-                    <button
-                      key={grpName}
-                      type="button"
-                      onClick={() => setPocketView('grid')}
-                      className="rounded-2xl bg-card/90 border border-border p-3.5 text-left hover:border-primary/60 hover:shadow-md transition-all space-y-3"
-                    >
-                      <div className="grid grid-cols-2 gap-1.5 p-2 rounded-xl bg-background/70 border border-border/60 h-28">
-                        {[0, 1, 2, 3].map((slot) => {
-                          const slotItem = items[slot];
-                          return (
-                            <div
-                              key={slot}
-                              className="rounded-lg bg-muted/70 overflow-hidden flex items-center justify-center text-[10px] font-semibold text-muted-foreground px-1 truncate"
-                            >
-                              {slotItem ? (
-                                slotItem.resolvedKind === 'image' && slotItem.url ? (
-                                  <img
-                                    src={slotItem.url}
-                                    alt={slotItem.title}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <span className="truncate">{slotItem.title}</span>
-                                )
-                              ) : null}
+                  {groups.map(([grpName, items]) => {
+                    const grpCards = items.filter((i) => i.isCard).length;
+                    const grpLienzo = items.filter((i) => i.isLienzo).length;
+                    return (
+                      <button
+                        key={grpName}
+                        type="button"
+                        onClick={() => setPocketView('grid')}
+                        className="rounded-2xl bg-card/90 border border-border p-3.5 text-left hover:border-primary/60 hover:shadow-md transition-all space-y-3"
+                      >
+                        <div className="grid grid-cols-2 gap-1.5 p-2 rounded-xl bg-background/70 border border-border/60 h-28">
+                          {[0, 1, 2, 3].map((slot) => {
+                            const slotItem = items[slot];
+                            return (
+                              <div
+                                key={slot}
+                                className={`rounded-lg overflow-hidden flex items-center justify-center text-[10px] font-semibold px-1.5 truncate ${
+                                  !slotItem
+                                    ? 'bg-muted/40 text-muted-foreground'
+                                    : slotItem.isLienzo
+                                      ? 'bg-[#2a9d8f]/14 text-[#1d786d] border border-[#2a9d8f]/25'
+                                      : slotItem.isCard
+                                        ? 'bg-primary/12 text-primary border border-primary/20'
+                                        : 'bg-muted/70 text-muted-foreground'
+                                }`}
+                              >
+                                {slotItem ? (
+                                  slotItem.resolvedKind === 'image' && slotItem.url ? (
+                                    <PocketImagePreview
+                                      src={slotItem.url}
+                                      alt={slotItem.title}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <span className="truncate">{slotItem.title}</span>
+                                  )
+                                ) : null}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-2 font-bold text-[13px] text-foreground truncate">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{
+                                  backgroundColor:
+                                    grpLienzo > 0 && grpCards === 0 ? '#2a9d8f' : '#ee7c2b',
+                                }}
+                              />
+                              <span className="truncate">{grpName}</span>
+                            </span>
+                            <span className="text-[12px] text-muted-foreground font-semibold shrink-0">
+                              {items.length}
+                            </span>
+                          </div>
+                          {(grpCards > 0 || grpLienzo > 0) && (
+                            <div className="flex items-center gap-2 text-[10px] font-semibold text-muted-foreground">
+                              {grpCards > 0 && (
+                                <span className="text-primary">{grpCards} tarjetas</span>
+                              )}
+                              {grpLienzo > 0 && (
+                                <span className="text-[#1d786d]">{grpLienzo} lienzo</span>
+                              )}
                             </div>
-                          );
-                        })}
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-2 font-bold text-[13px] text-foreground truncate">
-                          <span className="w-2.5 h-2.5 rounded-full bg-foreground/70 shrink-0" />
-                          <span className="truncate">{grpName}</span>
-                        </span>
-                        <span className="text-[12px] text-muted-foreground font-semibold shrink-0">
-                          {items.length}
-                        </span>
-                      </div>
-                    </button>
-                  ))}
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               ) : pocketView === 'grid' ? (
                 <div className="space-y-5">
@@ -1106,10 +1211,12 @@ export function HubPage() {
                             {items.map((item) => (
                               <div
                                 key={item.id}
-                                className="rounded-2xl bg-card/90 border border-border p-3.5 flex flex-col justify-between gap-2.5 hover:shadow-md transition-shadow"
+                                className={`rounded-2xl bg-card/90 border p-3.5 flex flex-col justify-between gap-2.5 hover:shadow-md transition-shadow ${
+                                  item.isLienzo ? 'border-[#2a9d8f]/45' : 'border-border'
+                                }`}
                               >
                                 {item.resolvedKind === 'image' && item.url ? (
-                                  <img
+                                  <PocketImagePreview
                                     src={item.url}
                                     alt={item.title}
                                     className="w-full h-32 object-cover rounded-xl border border-border/60"
@@ -1119,16 +1226,33 @@ export function HubPage() {
                                     <Icon name="picture_as_pdf" className="w-7 h-7" />
                                     <span className="text-[10px] font-bold uppercase">Documento PDF</span>
                                   </div>
+                                ) : item.isLienzo ? (
+                                  <div className="w-full h-20 rounded-xl bg-[#2a9d8f]/10 border border-[#2a9d8f]/25 flex flex-col items-center justify-center gap-1 text-[#1d786d] px-2">
+                                    <Icon name="space_dashboard" className="w-5 h-5" />
+                                    <span className="text-[10px] font-bold uppercase truncate max-w-full">
+                                      {item.lienzoTypeLabel ?? t('pocket.badge.lienzo')}
+                                    </span>
+                                  </div>
                                 ) : null}
-                                <div className="space-y-1">
+                                <div className="space-y-1.5">
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-                                      {item.category}
+                                    <span
+                                      className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full truncate ${
+                                        item.isLienzo
+                                          ? 'bg-[#2a9d8f]/15 text-[#1d786d]'
+                                          : 'bg-primary/12 text-primary'
+                                      }`}
+                                    >
+                                      {item.isLienzo
+                                        ? `${t('pocket.badge.lienzo')} · ${item.lienzoTypeLabel ?? item.category}`
+                                        : item.isCard
+                                          ? `${t('pocket.badge.card')} · ${item.category}`
+                                          : item.category}
                                     </span>
                                     <button
                                       type="button"
                                       onClick={() => deletePocketItem(item.id)}
-                                      className="p-1 rounded-full text-muted-foreground hover:text-red-600 hover:bg-red-500/10"
+                                      className="p-1 rounded-full text-muted-foreground hover:text-red-600 hover:bg-red-500/10 shrink-0"
                                       title="Eliminar elemento"
                                     >
                                       <Icon name="delete" className="w-3.5 h-3.5" />
@@ -1140,6 +1264,22 @@ export function HubPage() {
                                   <p className="text-[12px] text-muted-foreground line-clamp-2">
                                     {item.note}
                                   </p>
+                                  {item.card && (
+                                    <div className="flex flex-wrap items-center gap-1 pt-1">
+                                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-muted text-foreground">
+                                        {getStatusLabel(item.card.status)}
+                                      </span>
+                                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-primary/10 text-primary">
+                                        {getPriorityLabel(item.card.priority)}
+                                      </span>
+                                      {item.card.checklist && item.card.checklist.length > 0 && (
+                                        <span className="text-[10px] text-muted-foreground">
+                                          {item.card.checklist.filter((c) => c.done).length}/
+                                          {item.card.checklist.length} tareas
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             ))}
@@ -1193,21 +1333,45 @@ export function HubPage() {
                                 key={item.id}
                                 className="px-4 py-2.5 flex items-center justify-between gap-4 hover:bg-primary/5"
                               >
-                                <div className="min-w-0 flex-1">
-                                  <div className="font-semibold text-[13px] text-foreground truncate">
-                                    {item.title}
-                                  </div>
-                                  <div className="text-[11px] text-muted-foreground truncate">
-                                    {item.note}
+                                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                  <span
+                                    className="w-2 h-2 rounded-full shrink-0"
+                                    style={{
+                                      backgroundColor: item.isLienzo
+                                        ? '#2a9d8f'
+                                        : item.isCard
+                                          ? '#ee7c2b'
+                                          : '#8f7868',
+                                    }}
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-semibold text-[13px] text-foreground truncate">
+                                      {item.title}
+                                    </div>
+                                    <div className="text-[11px] text-muted-foreground truncate">
+                                      {item.note}
+                                    </div>
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-4 shrink-0 text-[11px] text-muted-foreground">
-                                  <span className="font-bold uppercase px-2 py-0.5 rounded-full bg-muted text-foreground">
-                                    {item.resolvedKind === 'pdf'
-                                      ? 'PDF'
-                                      : item.resolvedKind === 'image'
-                                        ? 'IMAGEN'
-                                        : 'NOTA'}
+                                  <span
+                                    className={`font-bold uppercase px-2 py-0.5 rounded-full ${
+                                      item.isLienzo
+                                        ? 'bg-[#2a9d8f]/15 text-[#1d786d]'
+                                        : item.isCard
+                                          ? 'bg-primary/15 text-primary'
+                                          : 'bg-muted text-foreground'
+                                    }`}
+                                  >
+                                    {item.isLienzo
+                                      ? `LIENZO · ${item.lienzoTypeLabel ?? 'BLOQUE'}`
+                                      : item.isCard
+                                        ? 'TARJETA'
+                                        : item.resolvedKind === 'pdf'
+                                          ? 'PDF'
+                                          : item.resolvedKind === 'image'
+                                            ? 'IMAGEN'
+                                            : 'NOTA'}
                                   </span>
                                   <span>
                                     {item.createdAt
@@ -1232,8 +1396,8 @@ export function HubPage() {
                   })}
                 </div>
               ) : (
-                /* Graph View */
-                <div className="rounded-2xl bg-card/85 border border-border p-4 overflow-x-auto">
+                /* Vista Grafo con diferenciación visual Tarjetas vs. Bloques de Lienzo */
+                <div className="rounded-2xl bg-card/85 border border-border p-4 overflow-x-auto space-y-3">
                   <svg viewBox="0 0 820 380" className="w-full h-[360px] min-w-[640px]">
                     {/* Center hub */}
                     <circle cx="410" cy="190" r="40" fill="#ee7c2b" fillOpacity="0.18" stroke="#ee7c2b" strokeWidth="2.5" />
@@ -1252,11 +1416,38 @@ export function HubPage() {
                             const spread = (iIdx - (Math.min(items.length, 5) - 1) / 2) * 0.42;
                             const ix = gx + Math.cos(gAngle + spread) * 115;
                             const iy = gy + Math.sin(gAngle + spread) * 75;
+                            const nodeFill = item.isLienzo
+                              ? '#e8f6f4'
+                              : item.isCard
+                                ? '#fff5ea'
+                                : '#fffaf3';
+                            const nodeStroke = item.isLienzo
+                              ? '#2a9d8f'
+                              : item.isCard
+                                ? '#ee7c2b'
+                                : '#e2ceb0';
                             return (
                               <g key={item.id}>
-                                <line x1={gx} y1={gy} x2={ix} y2={iy} stroke="#8f7868" strokeOpacity="0.4" strokeWidth="1.5" />
-                                <rect x={ix - 54} y={iy - 15} width="108" height="30" rx="12" fill="#fffaf3" stroke="#e2ceb0" strokeWidth="1.5" />
-                                <text x={ix} y={iy + 4} textAnchor="middle" fill="#463f39" fontSize="10" fontWeight="600">
+                                <line
+                                  x1={gx}
+                                  y1={gy}
+                                  x2={ix}
+                                  y2={iy}
+                                  stroke={item.isLienzo ? '#2a9d8f' : '#8f7868'}
+                                  strokeOpacity="0.45"
+                                  strokeWidth="1.5"
+                                />
+                                <rect
+                                  x={ix - 56}
+                                  y={iy - 15}
+                                  width="112"
+                                  height="30"
+                                  rx={item.isLienzo ? '6' : '12'}
+                                  fill={nodeFill}
+                                  stroke={nodeStroke}
+                                  strokeWidth="1.6"
+                                />
+                                <text x={ix} y={iy + 4} textAnchor="middle" fill="#2f2419" fontSize="10" fontWeight="600">
                                   {item.title.length > 14 ? `${item.title.slice(0, 14)}…` : item.title}
                                 </text>
                               </g>
@@ -1270,6 +1461,20 @@ export function HubPage() {
                       );
                     })}
                   </svg>
+                  <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] font-semibold text-muted-foreground pt-1 border-t border-border/50">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded-full bg-[#fff5ea] border border-[#ee7c2b]" />
+                      <span>Tarjetas de Vistas</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded bg-[#e8f6f4] border border-[#2a9d8f]" />
+                      <span>Bloques de Lienzo</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-3 h-3 rounded-full bg-[#fffaf3] border border-[#e2ceb0]" />
+                      <span>Notas y archivos</span>
+                    </span>
+                  </div>
                 </div>
               )}
             </section>
