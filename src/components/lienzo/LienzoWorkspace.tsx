@@ -34,6 +34,7 @@ import {
   Kanban,
   Layers,
   LayoutGrid,
+  Link2,
   Maximize2,
   MessageSquare,
   Minus,
@@ -57,6 +58,13 @@ import {
   X,
 } from 'lucide-react';
 import { invertLienzoCommand } from '../../data/workspaceOps';
+import type {
+  CardLabelDef,
+  ViewLens,
+  WeaveCardNode,
+  WeaveFolder,
+  WeaveSpace,
+} from '../../data/store';
 import { t } from '../../i18n/es';
 import type {
   FocusSpace,
@@ -71,8 +79,15 @@ import { newId, remapIds } from '../../utils/ids';
 import { remapDarkColorOr, remapLienzoObjectColors } from '../../utils/paletteRemap';
 import { CanvasObjectView } from './CanvasObjectView';
 import { type FlushFn, FlushRegistryProvider } from './flushRegistry';
+import { LiveHiloViewWidget } from './LiveHiloViewWidget';
 import { DEFAULT_PROCESS_EDGES, DEFAULT_PROCESS_NODES } from './ProcessChartWidget';
 import { PropertiesPanel } from './PropertiesPanel';
+
+export interface PromoteToCardResult {
+  cardId: string;
+  promotedObject: LienzoObject;
+  revert: () => void;
+}
 
 export interface LienzoWorkspaceHandle {
   getViewportCenter: () => { x: number; y: number };
@@ -93,6 +108,16 @@ export interface LienzoWorkspaceProps {
   backLabel?: string;
   topCenterSlot?: React.ReactNode;
   renderLiveBlock?: (obj: LienzoObject) => React.ReactNode;
+  // Etapa 3a live sync props
+  hilo?: WeaveSpace;
+  allWeaves?: WeaveSpace[];
+  folders?: WeaveFolder[];
+  cardLabels?: CardLabelDef[];
+  onUpdateCard?: (hiloId: string, cardId: string, patch: Partial<WeaveCardNode>) => void;
+  onOpenFullView?: (view: ViewLens) => void;
+  onNavigateToHilo?: (hiloId: string) => void;
+  onRestoreHilo?: (hiloId: string) => void;
+  onPromoteToCard?: (obj: LienzoObject) => PromoteToCardResult | null;
 }
 
 type ToolMode = 'select' | 'pan' | 'draw' | 'erase' | 'connect';
@@ -180,6 +205,15 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       backLabel = 'TRAMA',
       topCenterSlot,
       renderLiveBlock,
+      hilo,
+      allWeaves,
+      folders,
+      cardLabels,
+      onUpdateCard,
+      onOpenFullView,
+      onNavigateToHilo,
+      onRestoreHilo,
+      onPromoteToCard,
     },
     ref
   ) {
@@ -220,6 +254,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     const [focusMode, setFocusMode] = useState(false);
     const [sidebarTab, setSidebarTab] = useState<'basic' | 'advanced'>('advanced');
     const [openSections, setOpenSections] = useState<Record<string, boolean>>({
+      liveBlocks: true,
       insert: true,
       frames: false,
       diagrams: false,
@@ -236,7 +271,11 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     const [spacesOpen, setSpacesOpen] = useState(false);
     const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
     const [commentInput, setCommentInput] = useState('');
-    const [toast, setToast] = useState<string | null>(null);
+    const [toast, setToast] = useState<{
+      message: string;
+      actionLabel?: string;
+      onAction?: () => void;
+    } | null>(null);
     const [templatesStubOpen, setTemplatesStubOpen] = useState(false);
     const [isPanning, setIsPanning] = useState(false);
 
@@ -338,11 +377,75 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       [getViewportCenter, flushAll, clearHistory]
     );
 
-    const showToast = useCallback((msg: string) => {
-      setToast(msg);
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = setTimeout(() => setToast(null), 2200);
-    }, []);
+    const showToast = useCallback(
+      (msg: string, action?: { label: string; onAction: () => void }, durationMs = 2400) => {
+        setToast({
+          message: msg,
+          actionLabel: action?.label,
+          onAction: action?.onAction,
+        });
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setToast(null), durationMs);
+      },
+      []
+    );
+
+    const handlePromoteObject = useCallback(
+      (obj: LienzoObject) => {
+        if (readOnly || !onPromoteToCard) return;
+        flushAll();
+        const latest = lienzoRef.current.objects.find((o) => o.id === obj.id) ?? obj;
+        const result = onPromoteToCard(latest);
+        if (!result) return;
+        // Barrera de historial M7: limpia pila Undo del Lienzo para evitar divergencia entre capas
+        clearHistory();
+        setSelectedId(result.promotedObject.id);
+        showToast(
+          t('lienzo.toast.promoted'),
+          {
+            label: t('lienzo.toast.revert'),
+            onAction: () => {
+              result.revert();
+              clearHistory();
+              setSelectedId(latest.id);
+              showToast(t('lienzo.toast.reverted'));
+            },
+          },
+          8000
+        );
+      },
+      [readOnly, onPromoteToCard, flushAll, clearHistory, showToast]
+    );
+
+    const resolvedLiveBlockRenderer = useMemo(() => {
+      if (renderLiveBlock) return renderLiveBlock;
+      if (!hilo || !onUpdateCard) return undefined;
+      return (obj: LienzoObject) => (
+        <LiveHiloViewWidget
+          obj={obj}
+          hilo={hilo}
+          allWeaves={allWeaves ?? [hilo]}
+          folders={folders ?? []}
+          cardLabels={cardLabels ?? []}
+          readOnly={readOnly || Boolean(obj.locked)}
+          onUpdateCard={onUpdateCard}
+          onOpenFullView={(v) => onOpenFullView?.(v)}
+          onNavigateToHilo={(targetId) => onNavigateToHilo?.(targetId)}
+          onRestoreHilo={(targetId) => onRestoreHilo?.(targetId)}
+        />
+      );
+    }, [
+      renderLiveBlock,
+      hilo,
+      allWeaves,
+      folders,
+      cardLabels,
+      readOnly,
+      onUpdateCard,
+      onOpenFullView,
+      onNavigateToHilo,
+      onRestoreHilo,
+    ]);
 
     const commitViewport = useCallback(
       (nextVp: LienzoViewport) => {
@@ -1246,7 +1349,35 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     : 'default',
             }}
           >
-            {toast && <div className="toast-banner">{toast}</div>}
+            {toast && (
+              <div
+                className="toast-banner"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <span>{toast.message}</span>
+                {toast.actionLabel && toast.onAction && (
+                  <>
+                    <span style={{ opacity: 0.45 }}>·</span>
+                    <button
+                      type="button"
+                      onClick={toast.onAction}
+                      style={{
+                        background: 'var(--action-primary-bg)',
+                        color: 'var(--action-primary-text)',
+                        border: 'none',
+                        borderRadius: 999,
+                        padding: '2px 10px',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {toast.actionLabel}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
 
             {presentIdx !== null && (() => {
               const frames = lienzo.objects.filter((o) => o.type === 'frame');
@@ -1439,7 +1570,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     onPointerDown={handleObjectPointerDown}
                     onResizeStart={handleObjectResizeStart}
                     onUpdate={handleUpdateObject}
-                    renderLiveBlock={renderLiveBlock}
+                    renderLiveBlock={resolvedLiveBlockRenderer}
+                    hiloNodes={hilo?.nodes}
+                    cardLabels={cardLabels}
                   />
                 ))}
             </div>
@@ -1557,6 +1690,107 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     <span>{t('lienzo.tool.redo')}</span>
                   </button>
                 </div>
+
+                {/* Live Hilo Blocks Section (Etapa 3a) */}
+                {hilo && (
+                  <div className="sidebar-accordion">
+                    <button type="button" className="accordion-trigger" onClick={() => toggleSection('liveBlocks')}>
+                      <span>{t('lienzo.section.liveBlocks')}</span>
+                      {openSections.liveBlocks ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    </button>
+                    {openSections.liveBlocks && (
+                      <div className="tool-grid-2">
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill"
+                          onClick={() =>
+                            addObject('hilo-view', {
+                              title: t('lienzo.add.liveTable'),
+                              viewKind: 'table',
+                              sourceHiloId: hilo.id,
+                              width: 480,
+                              height: 270,
+                            })
+                          }
+                        >
+                          <Table size={13} />
+                          <span>{t('lienzo.add.liveTable')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill"
+                          onClick={() =>
+                            addObject('hilo-view', {
+                              title: t('lienzo.add.liveKanban'),
+                              viewKind: 'kanban',
+                              groupBy: 'status',
+                              sourceHiloId: hilo.id,
+                              width: 540,
+                              height: 300,
+                            })
+                          }
+                        >
+                          <Kanban size={13} />
+                          <span>{t('lienzo.add.liveKanban')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill"
+                          onClick={() =>
+                            addObject('hilo-view', {
+                              title: t('lienzo.add.liveGantt'),
+                              viewKind: 'gantt',
+                              sourceHiloId: hilo.id,
+                              width: 500,
+                              height: 260,
+                            })
+                          }
+                        >
+                          <GanttChart size={13} />
+                          <span>{t('lienzo.add.liveGantt')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill"
+                          onClick={() => {
+                            const firstCard = hilo.nodes.find((n) => n.kind !== 'widget');
+                            if (!firstCard) {
+                              showToast(t('lienzo.toast.noCardsToLink'));
+                              return;
+                            }
+                            addObject('hilo-card', {
+                              title: firstCard.title,
+                              targetCardId: firstCard.id,
+                              sourceHiloId: hilo.id,
+                              width: 280,
+                              height: 190,
+                            });
+                          }}
+                        >
+                          <StickyNote size={13} />
+                          <span>{t('lienzo.add.liveCard')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill full"
+                          onClick={() => {
+                            const other =
+                              (allWeaves ?? []).find((w) => w.id !== hilo.id && !w.trashed) ?? hilo;
+                            addObject('hilo-ref', {
+                              title: other.title,
+                              targetHiloId: other.id,
+                              width: 270,
+                              height: 155,
+                            });
+                          }}
+                        >
+                          <Link2 size={13} />
+                          <span>{t('lienzo.add.liveRef')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Insert Section */}
                 <div className="sidebar-accordion">
@@ -2143,6 +2377,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 obj={selectedObj}
                 sameTypeCount={lienzo.objects.filter((o) => o.type === selectedObj.type).length}
                 readOnly={readOnly}
+                hiloNodes={hilo?.nodes}
+                allWeaves={allWeaves}
+                onPromoteToCard={onPromoteToCard ? handlePromoteObject : undefined}
                 onUpdate={handleUpdateObject}
                 onDelete={handleDeleteObject}
                 onDuplicate={handleDuplicateObject}

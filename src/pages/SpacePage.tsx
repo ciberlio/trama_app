@@ -3,11 +3,20 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
 import { Icon } from '../components/Icon';
 import { InteractiveWorkspace, type WorkspaceViewport } from '../components/InteractiveWorkspace';
-import type { LienzoWorkspaceHandle } from '../components/lienzo/LienzoWorkspace';
+import type {
+  LienzoWorkspaceHandle,
+  PromoteToCardResult,
+} from '../components/lienzo/LienzoWorkspace';
 import { useWorkspace } from '../data/WorkspaceContext';
 import type { HiloViewMode, ViewLens, WeaveCardNode } from '../data/store';
+import { invertLienzoCommand } from '../data/workspaceOps';
 import { getViewLabel, t } from '../i18n/es';
-import { createEmptyLienzoState } from '../types/lienzo';
+import {
+  createEmptyLienzoState,
+  type LienzoCommand,
+  type LienzoObject,
+} from '../types/lienzo';
+import { buildCardFromLienzoObject } from '../utils/chartBinding';
 import { newId } from '../utils/ids';
 
 const LazyLienzoWorkspace = React.lazy(
@@ -33,7 +42,11 @@ export function SpacePage() {
     state,
     createWeave,
     updateWeave,
+    trashWeave,
     updateWeaveNodesAndEdges,
+    updateCard,
+    addCards,
+    removeCards,
     applyLienzoCommand,
     setHiloUiPrefs,
     setCardLabels,
@@ -126,6 +139,55 @@ export function SpacePage() {
     const created = createWeave(t('space.untitledHilo'), weave.folderId);
     setWeaveMenuOpen(false);
     navigateToHilo(created.id);
+  };
+
+  const handlePromoteToCard = (origObj: LienzoObject): PromoteToCardResult | null => {
+    const newCard = buildCardFromLienzoObject(origObj, weave.nodes);
+    const promotedObject: LienzoObject = {
+      id: newId('obj'),
+      type: 'hilo-card',
+      x: origObj.x,
+      y: origObj.y,
+      width: Math.max(240, origObj.width),
+      height: Math.max(160, origObj.height),
+      title: newCard.title,
+      targetCardId: newCard.id,
+      sourceHiloId: weave.id,
+    };
+
+    const currentLienzo = weave.lienzo ?? createEmptyLienzoState();
+    const attached = currentLienzo.connectors.filter(
+      (c) => c.fromId === origObj.id || c.toId === origObj.id
+    );
+    const remappedConnectors = attached.map((c) => ({
+      ...c,
+      id: newId('conn'),
+      fromId: c.fromId === origObj.id ? promotedObject.id : c.fromId,
+      toId: c.toId === origObj.id ? promotedObject.id : c.toId,
+    }));
+
+    const replaceCmd: LienzoCommand = {
+      type: 'batch',
+      commands: [
+        ...attached.map((connector) => ({ type: 'removeConnector' as const, connector })),
+        { type: 'removeObjects', objects: [origObj] },
+        { type: 'addObjects', objects: [promotedObject] },
+        ...remappedConnectors.map((connector) => ({ type: 'addConnector' as const, connector })),
+      ],
+    };
+
+    addCards(weave.id, [newCard]);
+    applyLienzoCommand(weave.id, replaceCmd);
+
+    const targetHiloId = weave.id;
+    return {
+      cardId: newCard.id,
+      promotedObject,
+      revert: () => {
+        removeCards(targetHiloId, [newCard.id]);
+        applyLienzoCommand(targetHiloId, invertLienzoCommand(replaceCmd));
+      },
+    };
   };
 
   const handleSaveToPocket = (node: WeaveCardNode) => {
@@ -567,6 +629,15 @@ export function SpacePage() {
                   onRegisterBeforeFlush={registerBeforeFlush}
                   onNavigateBack={() => switchMode('vistas')}
                   backLabel="Vistas"
+                  hilo={weave}
+                  allWeaves={state.weaves}
+                  folders={state.folders}
+                  cardLabels={state.cardLabels}
+                  onUpdateCard={updateCard}
+                  onOpenFullView={(v) => switchMode('vistas', v)}
+                  onNavigateToHilo={navigateToHilo}
+                  onRestoreHilo={(targetId) => trashWeave(targetId, false)}
+                  onPromoteToCard={handlePromoteToCard}
                 />
               </Suspense>
             </div>

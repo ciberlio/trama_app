@@ -1,12 +1,16 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import type { CardLabelDef, WeaveCardNode } from '../../data/store';
 import { t } from '../../i18n/es';
-import type { LienzoObject } from '../../types/lienzo';
+import type { ChartBindingMode, LienzoObject } from '../../types/lienzo';
+import { computeBoundChartData } from '../../utils/chartBinding';
 import { DESERT_DUNE_CHART_COLORS } from '../../utils/paletteRemap';
 
 interface ChartWidgetProps {
   obj: LienzoObject;
   readOnly: boolean;
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
+  hiloNodes?: WeaveCardNode[];
+  cardLabels?: CardLabelDef[];
 }
 
 const DEFAULT_DATA = [
@@ -16,10 +20,25 @@ const DEFAULT_DATA = [
   { label: 'T4', value: 64, value2: 28 },
 ];
 
-export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdate }) => {
+export const ChartWidget: React.FC<ChartWidgetProps> = ({
+  obj,
+  readOnly,
+  onUpdate,
+  hiloNodes,
+  cardLabels,
+}) => {
   const [editing, setEditing] = useState(false);
   const kind = obj.chartKind || 'bar';
-  const data = obj.chartData && obj.chartData.length > 0 ? obj.chartData : DEFAULT_DATA;
+  const bindingMode: ChartBindingMode = obj.chartBinding?.mode ?? 'manual';
+  const boundData = useMemo(
+    () =>
+      hiloNodes
+        ? computeBoundChartData(hiloNodes, obj.chartBinding, cardLabels)
+        : null,
+    [hiloNodes, obj.chartBinding, cardLabels]
+  );
+  const isLiveBound = boundData !== null;
+  const data = boundData ?? (obj.chartData && obj.chartData.length > 0 ? obj.chartData : DEFAULT_DATA);
   const maxVal = Math.max(
     1,
     ...data.map((d) =>
@@ -297,31 +316,68 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
       onPointerDown={(e) => e.stopPropagation()}
     >
       {!readOnly && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-          <select
-            className="dash-select"
-            style={{ padding: '2px 6px', fontSize: 10.5 }}
-            value={kind}
-            onChange={(e) => onUpdate(obj.id, { chartKind: e.target.value as LienzoObject['chartKind'] })}
-          >
-            <option value="bar">{t('lienzo.chart.bar')}</option>
-            <option value="stacked">{t('lienzo.chart.stacked')}</option>
-            <option value="line">{t('lienzo.chart.line')}</option>
-            <option value="area">{t('lienzo.chart.area')}</option>
-            <option value="pie">{t('lienzo.chart.pie')}</option>
-            <option value="donut">{t('lienzo.chart.donut')}</option>
-            <option value="scatter">{t('lienzo.chart.scatter')}</option>
-            <option value="radar">{t('lienzo.chart.radar')}</option>
-            <option value="funnel">{t('lienzo.chart.funnel')}</option>
-            <option value="gauge">{t('lienzo.chart.gauge')}</option>
-          </select>
-          <button type="button" className="icon-btn-sm" onClick={() => setEditing((v) => !v)}>
-            {editing ? t('lienzo.chart.viewChart') : t('lienzo.chart.editData')}
-          </button>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <select
+              className="dash-select"
+              style={{ padding: '2px 5px', fontSize: 10.5 }}
+              value={kind}
+              onChange={(e) => onUpdate(obj.id, { chartKind: e.target.value as LienzoObject['chartKind'] })}
+            >
+              <option value="bar">{t('lienzo.chart.bar')}</option>
+              <option value="stacked">{t('lienzo.chart.stacked')}</option>
+              <option value="line">{t('lienzo.chart.line')}</option>
+              <option value="area">{t('lienzo.chart.area')}</option>
+              <option value="pie">{t('lienzo.chart.pie')}</option>
+              <option value="donut">{t('lienzo.chart.donut')}</option>
+              <option value="scatter">{t('lienzo.chart.scatter')}</option>
+              <option value="radar">{t('lienzo.chart.radar')}</option>
+              <option value="funnel">{t('lienzo.chart.funnel')}</option>
+              <option value="gauge">{t('lienzo.chart.gauge')}</option>
+            </select>
+            {hiloNodes && (
+              <select
+                className="dash-select"
+                style={{ padding: '2px 5px', fontSize: 10.5 }}
+                aria-label={t('lienzo.chart.dataSource')}
+                value={bindingMode}
+                onChange={(e) => {
+                  const nextMode = e.target.value as ChartBindingMode;
+                  if (nextMode !== 'manual') setEditing(false);
+                  onUpdate(obj.id, {
+                    chartBinding: { ...(obj.chartBinding ?? {}), mode: nextMode },
+                  });
+                }}
+              >
+                <option value="manual">{t('lienzo.chart.source.manual')}</option>
+                <option value="by-status">{t('lienzo.chart.source.byStatus')}</option>
+                <option value="by-priority">{t('lienzo.chart.source.byPriority')}</option>
+                <option value="by-label">{t('lienzo.chart.source.byLabel')}</option>
+              </select>
+            )}
+          </div>
+          {isLiveBound ? (
+            <span
+              style={{
+                padding: '2px 7px',
+                borderRadius: 999,
+                background: 'rgba(42, 157, 143, 0.14)',
+                color: '#1f7a6f',
+                fontSize: 10,
+                fontWeight: 700,
+              }}
+            >
+              {t('lienzo.chart.liveBadge')}
+            </span>
+          ) : (
+            <button type="button" className="icon-btn-sm" onClick={() => setEditing((v) => !v)}>
+              {editing ? t('lienzo.chart.viewChart') : t('lienzo.chart.editData')}
+            </button>
+          )}
         </div>
       )}
 
-      {editing ? (
+      {editing && !isLiveBound ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, overflow: 'auto' }}>
           <div style={{ display: 'flex', gap: 4 }}>
             <button type="button" className="icon-btn-sm" onClick={addPoint}>

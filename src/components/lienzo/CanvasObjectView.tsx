@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isMediaUri, saveMediaBlob } from '../../data/mediaStore';
+import type { CardLabelDef, WeaveCardNode } from '../../data/store';
 import { useMediaUrl } from '../../hooks/useMediaUrl';
 import { getLienzoTypeLabel, t } from '../../i18n/es';
 import type { LienzoObject } from '../../types/lienzo';
@@ -20,6 +21,8 @@ interface CanvasObjectViewProps {
   onResizeStart?: (e: React.PointerEvent, id: string) => void;
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
   renderLiveBlock?: (obj: LienzoObject) => React.ReactNode;
+  hiloNodes?: WeaveCardNode[];
+  cardLabels?: CardLabelDef[];
 }
 
 /**
@@ -623,6 +626,8 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
   onResizeStart,
   onUpdate,
   renderLiveBlock,
+  hiloNodes,
+  cardLabels,
 }) => {
   const isContainer = obj.type === 'frame' || obj.type === 'swimlanes' || obj.type === 'matrix';
   const effectiveReadOnly = readOnly || Boolean(obj.locked);
@@ -1136,7 +1141,13 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
         )}
 
         {obj.type === 'chart' && (
-          <ChartWidget obj={obj} readOnly={effectiveReadOnly} onUpdate={onUpdate} />
+          <ChartWidget
+            obj={obj}
+            readOnly={effectiveReadOnly}
+            onUpdate={onUpdate}
+            hiloNodes={hiloNodes}
+            cardLabels={cardLabels}
+          />
         )}
       </div>
       {!effectiveReadOnly && onResizeStart && (

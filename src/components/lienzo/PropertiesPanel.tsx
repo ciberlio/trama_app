@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowDownToLine,
   ArrowUp,
+  ArrowUpRight,
   ArrowUpToLine,
   Bold,
   ChevronDown,
@@ -22,14 +23,34 @@ import {
   X,
 } from 'lucide-react';
 import { isMediaUri } from '../../data/mediaStore';
+import type { WeaveCardNode, WeaveSpace } from '../../data/store';
 import { getLienzoTypeLabel, t } from '../../i18n/es';
-import type { LienzoObject } from '../../types/lienzo';
+import type {
+  ChartBindingMode,
+  HiloKanbanGroupBy,
+  HiloViewKind,
+  LienzoObject,
+  LienzoObjectType,
+} from '../../types/lienzo';
 import { DESERT_DUNE_SWATCHES, remapDarkColorOr } from '../../utils/paletteRemap';
+
+const NON_PROMOTABLE_TYPES = new Set<LienzoObjectType>([
+  'hilo-view',
+  'hilo-card',
+  'hilo-ref',
+  'frame',
+  'swimlanes',
+  'matrix',
+  'drawing',
+]);
 
 interface PropertiesPanelProps {
   obj: LienzoObject;
   sameTypeCount: number;
   readOnly: boolean;
+  hiloNodes?: WeaveCardNode[];
+  allWeaves?: WeaveSpace[];
+  onPromoteToCard?: (obj: LienzoObject) => void;
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
   onDelete: (id: string) => void;
   onDuplicate: (id: string) => void;
@@ -54,6 +75,9 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   obj,
   sameTypeCount,
   readOnly,
+  hiloNodes,
+  allWeaves,
+  onPromoteToCard,
   onUpdate,
   onDelete,
   onDuplicate,
@@ -71,6 +95,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   const hasTypography = obj.type === 'sticky' || obj.type === 'text' || obj.type === 'shape';
   const isLocked = Boolean(obj.locked);
   const disabled = readOnly || isLocked;
+  const canPromote = !disabled && Boolean(onPromoteToCard) && !NON_PROMOTABLE_TYPES.has(obj.type);
+  const operationalCards = (hiloNodes ?? []).filter((n) => n.kind !== 'widget');
   const typeLabel = getLienzoTypeLabel(obj.type);
 
   const baseName = (obj.title || obj.type).toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -195,6 +221,110 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           </>
         )}
       </div>
+
+      {/* Promover a Tarjeta del Hilo (M7) */}
+      {canPromote && (
+        <div className="prop-section">
+          <button
+            type="button"
+            className="tool-btn primary-fill"
+            style={{
+              width: '100%',
+              background: 'var(--accent-teal)',
+              borderColor: 'var(--accent-teal)',
+              color: '#ffffff',
+            }}
+            onClick={() => onPromoteToCard?.(obj)}
+          >
+            <ArrowUpRight size={13} />
+            <span>{t('lienzo.props.promoteToCard')}</span>
+          </button>
+          <span style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.35 }}>
+            {t('lienzo.props.promoteHint')}
+          </span>
+        </div>
+      )}
+
+      {/* Live block options */}
+      {obj.type === 'hilo-view' && !disabled && (
+        <div className="prop-section">
+          <div className="sub-label">{t('lienzo.props.liveViewKind')}</div>
+          <select
+            className="dash-select"
+            style={{ width: '100%' }}
+            value={obj.viewKind || 'table'}
+            onChange={(e) => onUpdate(obj.id, { viewKind: e.target.value as HiloViewKind })}
+          >
+            <option value="table">{t('lienzo.plan.hubView.table')}</option>
+            <option value="kanban">{t('lienzo.plan.hubView.board')}</option>
+            <option value="gantt">Gantt</option>
+          </select>
+          {(obj.viewKind || 'table') === 'kanban' && (
+            <>
+              <div className="sub-label">{t('lienzo.props.liveKanbanGroup')}</div>
+              <select
+                className="dash-select"
+                style={{ width: '100%' }}
+                value={obj.groupBy || 'status'}
+                onChange={(e) => onUpdate(obj.id, { groupBy: e.target.value as HiloKanbanGroupBy })}
+              >
+                <option value="status">{t('lienzo.live.groupByStatus')}</option>
+                <option value="label">{t('lienzo.live.groupByLabel')}</option>
+              </select>
+            </>
+          )}
+        </div>
+      )}
+
+      {obj.type === 'hilo-card' && !disabled && (
+        <div className="prop-section">
+          <div className="sub-label">{t('lienzo.props.liveTargetCard')}</div>
+          <select
+            className="dash-select"
+            style={{ width: '100%' }}
+            value={obj.targetCardId || ''}
+            onChange={(e) => {
+              const card = operationalCards.find((c) => c.id === e.target.value);
+              onUpdate(obj.id, {
+                targetCardId: e.target.value || undefined,
+                title: card ? card.title : obj.title,
+              });
+            }}
+          >
+            <option value="">{t('lienzo.props.selectCard')}</option>
+            {operationalCards.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {obj.type === 'hilo-ref' && !disabled && allWeaves && (
+        <div className="prop-section">
+          <div className="sub-label">{t('lienzo.props.liveTargetHilo')}</div>
+          <select
+            className="dash-select"
+            style={{ width: '100%' }}
+            value={obj.targetHiloId || ''}
+            onChange={(e) => {
+              const w = allWeaves.find((item) => item.id === e.target.value);
+              onUpdate(obj.id, {
+                targetHiloId: e.target.value || undefined,
+                title: w ? w.title : obj.title,
+              });
+            }}
+          >
+            <option value="">{t('lienzo.props.selectHilo')}</option>
+            {allWeaves.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.title} {w.trashed ? '(Papelera)' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Layer order */}
       {!disabled && (
@@ -479,17 +609,42 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
             <option value="funnel">{t('lienzo.chart.funnel')}</option>
             <option value="gauge">{t('lienzo.chart.gauge')}</option>
           </select>
-          <button
-            type="button"
-            className="tool-btn"
-            onClick={() => {
-              const cur = obj.chartData || [{ label: 'T1', value: 45, value2: 20 }];
-              onUpdate(obj.id, { chartData: [...cur, { label: `P${cur.length + 1}`, value: 60, value2: 25 }] });
-            }}
-          >
-            <Plus size={12} />
-            <span>{t('lienzo.props.addDataPoint')}</span>
-          </button>
+          {hiloNodes && (
+            <>
+              <div className="sub-label">{t('lienzo.chart.dataSource')}</div>
+              <select
+                className="dash-select"
+                style={{ width: '100%' }}
+                value={obj.chartBinding?.mode ?? 'manual'}
+                onChange={(e) =>
+                  onUpdate(obj.id, {
+                    chartBinding: {
+                      ...(obj.chartBinding ?? {}),
+                      mode: e.target.value as ChartBindingMode,
+                    },
+                  })
+                }
+              >
+                <option value="manual">{t('lienzo.chart.source.manual')}</option>
+                <option value="by-status">{t('lienzo.chart.source.byStatus')}</option>
+                <option value="by-priority">{t('lienzo.chart.source.byPriority')}</option>
+                <option value="by-label">{t('lienzo.chart.source.byLabel')}</option>
+              </select>
+            </>
+          )}
+          {(obj.chartBinding?.mode ?? 'manual') === 'manual' && (
+            <button
+              type="button"
+              className="tool-btn"
+              onClick={() => {
+                const cur = obj.chartData || [{ label: 'T1', value: 45, value2: 20 }];
+                onUpdate(obj.id, { chartData: [...cur, { label: `P${cur.length + 1}`, value: 60, value2: 25 }] });
+              }}
+            >
+              <Plus size={12} />
+              <span>{t('lienzo.props.addDataPoint')}</span>
+            </button>
+          )}
         </div>
       )}
 
