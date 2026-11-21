@@ -4505,7 +4505,7 @@ export function InteractiveWorkspace({
                     }`}
                   >
                     <Icon name="description" className="w-4 h-4" />
-                    <span>Doc</span>
+                    <span>Documento</span>
                   </button>
                   <button
                     type="button"
@@ -4517,7 +4517,7 @@ export function InteractiveWorkspace({
                     }`}
                   >
                     <Icon name="open_in_full" className="w-3.5 h-3.5" />
-                    <span>{docFullWidth ? 'Centered' : 'Full width'}</span>
+                    <span>{docFullWidth ? 'Centrado' : 'Ancho completo'}</span>
                   </button>
 
                   {/* Doc Filter Popover */}
@@ -4532,13 +4532,13 @@ export function InteractiveWorkspace({
                       }`}
                     >
                       <Icon name="tune" className="w-3.5 h-3.5" />
-                      <span>Filter</span>
+                      <span>Filtro</span>
                     </button>
                     {docFilterOpen && (
                       <div className="absolute left-0 top-9 z-50 w-72 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]">
                         <div className="flex items-center justify-between">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                            Filter Doc Cards
+                            Filtrar secciones
                           </span>
                           {docFilterValue && (
                             <button
@@ -4546,7 +4546,7 @@ export function InteractiveWorkspace({
                               onClick={() => setDocFilterValue('')}
                               className="text-[11px] text-primary hover:underline font-semibold"
                             >
-                              Clear
+                              Limpiar
                             </button>
                           )}
                         </div>
@@ -4559,13 +4559,13 @@ export function InteractiveWorkspace({
                             }}
                             className="h-8 px-2 rounded-xl bg-background border border-border text-[12px] font-medium"
                           >
-                            <option value="label">Label</option>
-                            <option value="status">Status</option>
-                            <option value="priority">Priority</option>
+                            <option value="label">Etiqueta</option>
+                            <option value="status">Estado</option>
+                            <option value="priority">Prioridad</option>
                             <option value="tag">Tag</option>
                             {docCustomPropNames.map((pn) => (
                               <option key={pn} value={`prop:${pn}`}>
-                                Prop: {pn}
+                                Prop.: {pn}
                               </option>
                             ))}
                           </select>
@@ -4574,8 +4574,8 @@ export function InteractiveWorkspace({
                             onChange={(e) => setDocFilterOp(e.target.value as 'is' | 'is_not')}
                             className="h-8 px-2 rounded-xl bg-background border border-border text-[12px] font-medium"
                           >
-                            <option value="is">is</option>
-                            <option value="is_not">is not</option>
+                            <option value="is">es</option>
+                            <option value="is_not">no es</option>
                           </select>
                         </div>
                         {docFilterField === 'label' ? (
@@ -4584,7 +4584,7 @@ export function InteractiveWorkspace({
                             onChange={(e) => setDocFilterValue(e.target.value)}
                             className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                           >
-                            <option value="">All labels...</option>
+                            <option value="">Todas las etiquetas...</option>
                             {docLabelChoices.map((l) => (
                               <option key={l} value={l}>
                                 {l}
@@ -4597,10 +4597,10 @@ export function InteractiveWorkspace({
                             onChange={(e) => setDocFilterValue(e.target.value)}
                             className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                           >
-                            <option value="">All statuses...</option>
-                            <option value="Backlog">Backlog</option>
-                            <option value="In Progress">In Progress</option>
-                            <option value="Done">Done</option>
+                            <option value="">Todos los estados...</option>
+                            <option value="Backlog">{getStatusLabel('Backlog')}</option>
+                            <option value="In Progress">{getStatusLabel('In Progress')}</option>
+                            <option value="Done">{getStatusLabel('Done')}</option>
                           </select>
                         ) : docFilterField === 'priority' ? (
                           <select
@@ -4608,10 +4608,10 @@ export function InteractiveWorkspace({
                             onChange={(e) => setDocFilterValue(e.target.value)}
                             className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                           >
-                            <option value="">All priorities...</option>
-                            <option value="Low">Low</option>
-                            <option value="Medium">Medium</option>
-                            <option value="High">High</option>
+                            <option value="">Todas las prioridades...</option>
+                            <option value="Low">{getPriorityLabel('Low')}</option>
+                            <option value="Medium">{getPriorityLabel('Medium')}</option>
+                            <option value="High">{getPriorityLabel('High')}</option>
                           </select>
                         ) : (
                           <input
@@ -4620,8 +4620,8 @@ export function InteractiveWorkspace({
                             onChange={(e) => setDocFilterValue(e.target.value)}
                             placeholder={
                               docFilterField.startsWith('prop:')
-                                ? 'Value (e.g. true, 100, text)...'
-                                : 'Type tag name...'
+                                ? 'Valor (ej. sí, 100, texto)...'
+                                : 'Escribe un tag...'
                             }
                             className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px] outline-none focus:border-primary"
                           />
@@ -4637,8 +4637,22 @@ export function InteractiveWorkspace({
                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[11px] font-semibold hover:bg-primary/25"
                     >
                       <span>
-                        {docFilterField.startsWith('prop:') ? docFilterField.slice(5) : docFilterField}{' '}
-                        {docFilterOp === 'is' ? 'is' : 'is not'} "{docFilterValue}"
+                        {docFilterField.startsWith('prop:')
+                          ? docFilterField.slice(5)
+                          : docFilterField === 'label'
+                            ? 'Etiqueta'
+                            : docFilterField === 'status'
+                              ? 'Estado'
+                              : docFilterField === 'priority'
+                                ? 'Prioridad'
+                                : 'Tag'}{' '}
+                        {docFilterOp === 'is' ? 'es' : 'no es'} "
+                        {docFilterField === 'status'
+                          ? getStatusLabel(docFilterValue as NodeStatus)
+                          : docFilterField === 'priority'
+                            ? getPriorityLabel(docFilterValue as NodePriority)
+                            : docFilterValue}
+                        "
                       </span>
                       <Icon name="close" className="w-3 h-3" />
                     </button>
@@ -4651,7 +4665,7 @@ export function InteractiveWorkspace({
                   className="px-3.5 py-1.5 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1 hover:opacity-90"
                 >
                   <Icon name="add" className="w-3.5 h-3.5" />
-                  <span>Add Section</span>
+                  <span>Agregar sección</span>
                 </button>
               </div>
 
@@ -4661,13 +4675,13 @@ export function InteractiveWorkspace({
                   <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-border/60 bg-white/80 backdrop-blur-md p-3 overflow-y-auto">
                     <div className="flex items-center justify-between px-1.5 pb-2 mb-2 border-b border-border/50">
                       <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                        Pages
+                        Páginas
                       </span>
                       <button
                         type="button"
                         onClick={() => setDocPagesOpen(false)}
                         className="p-1 rounded hover:bg-black/5 text-muted-foreground"
-                        title="Hide outline"
+                        title="Ocultar esquema"
                       >
                         <Icon name="dock_to_left" className="w-3.5 h-3.5" />
                       </button>
@@ -4791,7 +4805,7 @@ export function InteractiveWorkspace({
                             >
                               <button
                                 type="button"
-                                title="Bold"
+                                title="Negrita"
                                 onClick={() => applyDocMarkdownFormat(node, 'bold')}
                                 className="w-7 h-7 rounded-full hover:bg-black/5 font-bold"
                               >
@@ -4799,7 +4813,7 @@ export function InteractiveWorkspace({
                               </button>
                               <button
                                 type="button"
-                                title="Italic"
+                                title="Cursiva"
                                 onClick={() => applyDocMarkdownFormat(node, 'italic')}
                                 className="w-7 h-7 rounded-full hover:bg-black/5 italic font-serif"
                               >
@@ -4807,7 +4821,7 @@ export function InteractiveWorkspace({
                               </button>
                               <button
                                 type="button"
-                                title="Inline code"
+                                title="Código en línea"
                                 onClick={() => applyDocMarkdownFormat(node, 'code')}
                                 className="w-7 h-7 rounded-full hover:bg-black/5 font-mono text-[11px]"
                               >
@@ -4833,7 +4847,7 @@ export function InteractiveWorkspace({
                               <div className="w-px h-4 bg-border mx-0.5" />
                               <button
                                 type="button"
-                                title="Bullet list"
+                                title="Lista con viñetas"
                                 onClick={() => applyDocMarkdownFormat(node, 'bullet')}
                                 className="w-7 h-7 rounded-full hover:bg-black/5 flex items-center justify-center"
                               >
@@ -4841,7 +4855,7 @@ export function InteractiveWorkspace({
                               </button>
                               <button
                                 type="button"
-                                title="Checklist"
+                                title="Lista de verificación"
                                 onClick={() => applyDocMarkdownFormat(node, 'check')}
                                 className="w-7 h-7 rounded-full hover:bg-black/5 flex items-center justify-center"
                               >
@@ -4849,7 +4863,7 @@ export function InteractiveWorkspace({
                               </button>
                               <button
                                 type="button"
-                                title="Link"
+                                title="Enlace"
                                 onClick={() => applyDocMarkdownFormat(node, 'link')}
                                 className="w-7 h-7 rounded-full hover:bg-black/5 flex items-center justify-center"
                               >
@@ -4857,7 +4871,7 @@ export function InteractiveWorkspace({
                               </button>
                               <button
                                 type="button"
-                                title="Insert table"
+                                title="Insertar tabla"
                                 onClick={() => applyDocMarkdownFormat(node, 'table')}
                                 className="w-7 h-7 rounded-full hover:bg-black/5 flex items-center justify-center"
                               >
@@ -4869,7 +4883,7 @@ export function InteractiveWorkspace({
                           {/* Heading with Drag Handle + Icon/Dot */}
                           <div className="flex items-center gap-2">
                             <span
-                              title="Drag section to reorder"
+                              title="Arrastrar sección para reordenar"
                               className="opacity-30 group-hover:opacity-100 cursor-grab active:cursor-grabbing text-muted-foreground select-none text-[12px] shrink-0"
                             >
                               ⋮⋮
@@ -4926,7 +4940,7 @@ export function InteractiveWorkspace({
                                 rows={Math.max(2, node.notes.split('\n').length)}
                                 value={node.notes}
                                 onChange={(e) => updateNode(node.id, { notes: e.target.value })}
-                                placeholder="Write Markdown notes (**bold**, *italic*, `code`, - list, - [ ] task)..."
+                                placeholder="Escribe notas en Markdown (**negrita**, *cursiva*, `código`, - lista, - [ ] tarea)..."
                                 className="w-full p-2.5 rounded-xl bg-background/70 border border-border text-[13px] text-foreground outline-none focus:border-primary resize-y font-sans"
                               />
                             ) : (
@@ -4972,7 +4986,7 @@ export function InteractiveWorkspace({
                                                   nextHeaders[ci] = e.target.value;
                                                   updateTbl({ ...tbl, headers: nextHeaders });
                                                 }}
-                                                placeholder={`Column ${ci + 1}`}
+                                                placeholder={`Columna ${ci + 1}`}
                                                 className="w-full px-1.5 py-0.5 bg-transparent font-bold text-foreground outline-none focus:bg-white rounded"
                                               />
                                             </th>
@@ -4980,13 +4994,13 @@ export function InteractiveWorkspace({
                                           <th className="w-8 p-1 text-center">
                                             <button
                                               type="button"
-                                              title="Add column"
+                                              title="Agregar columna"
                                               onClick={() =>
                                                 updateTbl({
                                                   ...tbl,
                                                   headers: [
                                                     ...tbl.headers,
-                                                    `Column ${tbl.headers.length + 1}`,
+                                                    `Columna ${tbl.headers.length + 1}`,
                                                   ],
                                                   rows: tbl.rows.map((r) => [...r, '']),
                                                 })
@@ -5028,7 +5042,7 @@ export function InteractiveWorkspace({
                                               {tbl.rows.length > 1 && (
                                                 <button
                                                   type="button"
-                                                  title="Remove row"
+                                                  title="Eliminar fila"
                                                   onClick={() =>
                                                     updateTbl({
                                                       ...tbl,
@@ -5061,7 +5075,7 @@ export function InteractiveWorkspace({
                                         }
                                         className="px-2 py-0.5 rounded-full bg-primary/12 text-primary font-semibold hover:bg-primary/20"
                                       >
-                                        + Add row
+                                        + Agregar fila
                                       </button>
                                       <button
                                         type="button"
@@ -5070,14 +5084,14 @@ export function InteractiveWorkspace({
                                             ...tbl,
                                             headers: [
                                               ...tbl.headers,
-                                              `Column ${tbl.headers.length + 1}`,
+                                              `Columna ${tbl.headers.length + 1}`,
                                             ],
                                             rows: tbl.rows.map((r) => [...r, '']),
                                           })
                                         }
                                         className="px-2 py-0.5 rounded-full bg-background border border-border text-foreground font-semibold hover:bg-muted"
                                       >
-                                        + Add column
+                                        + Agregar columna
                                       </button>
                                     </div>
                                     <button
@@ -5085,7 +5099,7 @@ export function InteractiveWorkspace({
                                       onClick={removeTbl}
                                       className="text-red-600 hover:underline font-medium"
                                     >
-                                      Delete table
+                                      Eliminar tabla
                                     </button>
                                   </div>
                                 </div>
@@ -5107,14 +5121,14 @@ export function InteractiveWorkspace({
             new Set(nodes.flatMap((n) => (n.properties ?? []).map((p) => p.name)))
           );
           const allColDefs = [
-            { id: 'title', label: 'Name' },
-            { id: 'description', label: 'Description' },
-            { id: 'label', label: 'Label' },
-            { id: 'status', label: 'Status' },
-            { id: 'priority', label: 'Priority' },
-            { id: 'dueDate', label: 'Due Date' },
+            { id: 'title', label: 'Nombre' },
+            { id: 'description', label: 'Descripción' },
+            { id: 'label', label: 'Etiqueta' },
+            { id: 'status', label: 'Estado' },
+            { id: 'priority', label: 'Prioridad' },
+            { id: 'dueDate', label: 'Vencimiento' },
             { id: 'tags', label: 'Tags' },
-            { id: 'connections', label: 'Connections' },
+            { id: 'connections', label: 'Conexiones' },
             ...customPropNames.map((pn) => ({ id: `prop:${pn}`, label: pn })),
           ];
           const orderedCols = [
@@ -5130,7 +5144,7 @@ export function InteractiveWorkspace({
             const val = tableFilterValue.trim().toLowerCase();
             let match = false;
             if (tableFilterField === 'label') {
-              match = (n.label || 'Card').toLowerCase() === val;
+              match = (n.label || 'Tarjeta').toLowerCase() === val;
             } else if (tableFilterField === 'status') {
               match = n.status.toLowerCase() === val;
             } else if (tableFilterField === 'priority') {
@@ -5142,7 +5156,7 @@ export function InteractiveWorkspace({
           });
 
           const labelChoices = Array.from(
-            new Set(['Card', ...labels.map((l) => l.name), ...nodes.map((n) => n.label || 'Card')])
+            new Set(['Tarjeta', ...labels.map((l) => l.name), ...nodes.map((n) => n.label || 'Tarjeta')])
           );
 
           return (
@@ -5153,7 +5167,7 @@ export function InteractiveWorkspace({
                   <div className="flex items-center gap-2.5">
                     <Icon name="table_chart" className="w-4 h-4 text-primary" />
                     <h2 className="text-[15px] font-bold text-foreground">
-                      Table
+                      Tabla
                     </h2>
                     <span className="text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground font-semibold">
                       {filteredTableNodes.length} / {nodes.length}
@@ -5165,7 +5179,20 @@ export function InteractiveWorkspace({
                         className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[11px] font-semibold hover:bg-primary/25"
                       >
                         <span>
-                          {tableFilterField} {tableFilterOp === 'is' ? 'is' : 'is not'} "{tableFilterValue}"
+                          {tableFilterField === 'label'
+                            ? 'Etiqueta'
+                            : tableFilterField === 'status'
+                              ? 'Estado'
+                              : tableFilterField === 'priority'
+                                ? 'Prioridad'
+                                : 'Tag'}{' '}
+                          {tableFilterOp === 'is' ? 'es' : 'no es'} "
+                          {tableFilterField === 'status'
+                            ? getStatusLabel(tableFilterValue as NodeStatus)
+                            : tableFilterField === 'priority'
+                              ? getPriorityLabel(tableFilterValue as NodePriority)
+                              : tableFilterValue}
+                          "
                         </span>
                         <Icon name="close" className="w-3 h-3" />
                       </button>
@@ -5188,13 +5215,13 @@ export function InteractiveWorkspace({
                         }`}
                       >
                         <Icon name="tune" className="w-3.5 h-3.5" />
-                        <span>Filter</span>
+                        <span>Filtro</span>
                       </button>
                       {tableFilterOpen && (
                         <div className="absolute right-0 top-10 z-50 w-72 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]">
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                              Filter cards
+                              Filtrar tarjetas
                             </span>
                             {tableFilterValue && (
                               <button
@@ -5202,7 +5229,7 @@ export function InteractiveWorkspace({
                                 onClick={() => setTableFilterValue('')}
                                 className="text-[11px] text-primary hover:underline font-semibold"
                               >
-                                Clear
+                                Limpiar
                               </button>
                             )}
                           </div>
@@ -5217,9 +5244,9 @@ export function InteractiveWorkspace({
                               }}
                               className="h-8 px-2 rounded-xl bg-background border border-border text-[12px] font-medium"
                             >
-                              <option value="label">Label</option>
-                              <option value="status">Status</option>
-                              <option value="priority">Priority</option>
+                              <option value="label">Etiqueta</option>
+                              <option value="status">Estado</option>
+                              <option value="priority">Prioridad</option>
                               <option value="tag">Tag</option>
                             </select>
                             <select
@@ -5227,8 +5254,8 @@ export function InteractiveWorkspace({
                               onChange={(e) => setTableFilterOp(e.target.value as 'is' | 'is_not')}
                               className="h-8 px-2 rounded-xl bg-background border border-border text-[12px] font-medium"
                             >
-                              <option value="is">is</option>
-                              <option value="is_not">is not</option>
+                              <option value="is">es</option>
+                              <option value="is_not">no es</option>
                             </select>
                           </div>
                           {tableFilterField === 'label' ? (
@@ -5237,7 +5264,7 @@ export function InteractiveWorkspace({
                               onChange={(e) => setTableFilterValue(e.target.value)}
                               className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                             >
-                              <option value="">All labels...</option>
+                              <option value="">Todas las etiquetas...</option>
                               {labelChoices.map((l) => (
                                 <option key={l} value={l}>
                                   {l}
@@ -5250,10 +5277,10 @@ export function InteractiveWorkspace({
                               onChange={(e) => setTableFilterValue(e.target.value)}
                               className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                             >
-                              <option value="">All statuses...</option>
-                              <option value="Backlog">Backlog</option>
-                              <option value="In Progress">In Progress</option>
-                              <option value="Done">Done</option>
+                              <option value="">Todos los estados...</option>
+                              <option value="Backlog">{getStatusLabel('Backlog')}</option>
+                              <option value="In Progress">{getStatusLabel('In Progress')}</option>
+                              <option value="Done">{getStatusLabel('Done')}</option>
                             </select>
                           ) : tableFilterField === 'priority' ? (
                             <select
@@ -5261,17 +5288,17 @@ export function InteractiveWorkspace({
                               onChange={(e) => setTableFilterValue(e.target.value)}
                               className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px]"
                             >
-                              <option value="">All priorities...</option>
-                              <option value="Low">Low</option>
-                              <option value="Medium">Medium</option>
-                              <option value="High">High</option>
+                              <option value="">Todas las prioridades...</option>
+                              <option value="Low">{getPriorityLabel('Low')}</option>
+                              <option value="Medium">{getPriorityLabel('Medium')}</option>
+                              <option value="High">{getPriorityLabel('High')}</option>
                             </select>
                           ) : (
                             <input
                               type="text"
                               value={tableFilterValue}
                               onChange={(e) => setTableFilterValue(e.target.value)}
-                              placeholder="Type tag name..."
+                              placeholder="Escribe un tag..."
                               className="w-full h-8 px-2.5 rounded-xl bg-background border border-border text-[12px] outline-none focus:border-primary"
                             />
                           )}
@@ -5294,12 +5321,12 @@ export function InteractiveWorkspace({
                         }`}
                       >
                         <Icon name="visibility" className="w-3.5 h-3.5" />
-                        <span>Columns</span>
+                        <span>Columnas</span>
                       </button>
                       {tableColsMenuOpen && (
                         <div className="absolute right-0 top-10 z-50 w-52 max-h-72 overflow-y-auto rounded-2xl bg-white border border-border shadow-2xl p-2 space-y-1 text-[12px]">
                           <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                            Show Columns
+                            Mostrar columnas
                           </div>
                           {orderedCols.map((col) => {
                             const visible = !tableHiddenCols.has(col.id);
@@ -5338,11 +5365,11 @@ export function InteractiveWorkspace({
                       }
                       className="h-8 text-[12px] px-3 rounded-full bg-background border border-border font-medium"
                     >
-                      <option value="manual">Sort: Manual (drag)</option>
-                      <option value="dueDate">Sort: Due Date</option>
-                      <option value="title">Sort: Title</option>
-                      <option value="status">Sort: Status</option>
-                      <option value="priority">Sort: Priority</option>
+                      <option value="manual">Orden: Manual (arrastrar)</option>
+                      <option value="dueDate">Orden: Vencimiento</option>
+                      <option value="title">Orden: Título</option>
+                      <option value="status">Orden: Estado</option>
+                      <option value="priority">Orden: Prioridad</option>
                     </select>
 
                     <button
@@ -5351,7 +5378,7 @@ export function InteractiveWorkspace({
                       className="h-8 px-3.5 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1 hover:opacity-90"
                     >
                       <Icon name="add" className="w-3.5 h-3.5" />
-                      <span>Add Row</span>
+                      <span>Agregar fila</span>
                     </button>
                   </div>
                 </div>
@@ -5361,7 +5388,7 @@ export function InteractiveWorkspace({
                   <table className="w-full text-left text-[13px] border-collapse">
                     <thead className="bg-muted/45 text-[11px] uppercase tracking-wider text-muted-foreground border-b border-border/80">
                       <tr>
-                        <th className="w-9 py-2.5 px-2 text-center border-r border-border/50" title="Drag rows to reorder">
+                        <th className="w-9 py-2.5 px-2 text-center border-r border-border/50" title="Arrastra filas para reordenar">
                           ⋮⋮
                         </th>
                         {visibleCols.map((col) => (
@@ -5386,7 +5413,7 @@ export function InteractiveWorkspace({
                             className={`py-2.5 px-3.5 font-bold border-r border-border/50 last:border-r-0 cursor-grab active:cursor-grabbing select-none hover:bg-black/[0.04] transition-colors ${
                               dragColId === col.id ? 'opacity-50 bg-primary/10' : ''
                             }`}
-                            title="Drag column to reorder"
+                            title="Arrastra columna para reordenar"
                           >
                             <span className="inline-flex items-center gap-1.5">
                               <span className="opacity-40 text-[10px]">⋮⋮</span>
@@ -5427,7 +5454,7 @@ export function InteractiveWorkspace({
                           >
                             <td
                               className="py-2.5 px-2 text-center text-muted-foreground/60 hover:text-foreground cursor-grab active:cursor-grabbing border-r border-border/40 select-none"
-                              title="Drag row to reorder"
+                              title="Arrastra fila para reordenar"
                             >
                               ⋮⋮
                             </td>
@@ -5460,7 +5487,7 @@ export function InteractiveWorkspace({
                                       type="text"
                                       value={n.notes}
                                       onChange={(e) => updateNode(n.id, { notes: e.target.value })}
-                                      placeholder="Add description..."
+                                      placeholder="Agregar descripción..."
                                       className="w-full bg-transparent text-[12px] text-muted-foreground outline-none focus:text-foreground focus:bg-background/70 px-1.5 py-0.5 rounded-lg"
                                     />
                                   </td>
@@ -5470,7 +5497,7 @@ export function InteractiveWorkspace({
                                 return (
                                   <td key={col.id} className="py-2.5 px-3 border-r border-border/40">
                                     <select
-                                      value={n.label || 'Card'}
+                                      value={n.label || 'Tarjeta'}
                                       onChange={(e) => {
                                         const found = getLabelDef(e.target.value);
                                         assignLabelToNode(n, found);
@@ -5506,9 +5533,9 @@ export function InteractiveWorkspace({
                                           : 'bg-slate-500/10 text-slate-700'
                                       }`}
                                     >
-                                      <option value="Backlog">Backlog</option>
-                                      <option value="In Progress">In Progress</option>
-                                      <option value="Done">Done</option>
+                                      <option value="Backlog">{getStatusLabel('Backlog')}</option>
+                                      <option value="In Progress">{getStatusLabel('In Progress')}</option>
+                                      <option value="Done">{getStatusLabel('Done')}</option>
                                     </select>
                                   </td>
                                 );
@@ -5523,9 +5550,9 @@ export function InteractiveWorkspace({
                                       }
                                       className="px-2.5 py-0.5 rounded-full bg-background border border-border text-[11px] font-semibold outline-none"
                                     >
-                                      <option value="Low">Low</option>
-                                      <option value="Medium">Medium</option>
-                                      <option value="High">High</option>
+                                      <option value="Low">{getPriorityLabel('Low')}</option>
+                                      <option value="Medium">{getPriorityLabel('Medium')}</option>
+                                      <option value="High">{getPriorityLabel('High')}</option>
                                     </select>
                                   </td>
                                 );
@@ -5575,7 +5602,7 @@ export function InteractiveWorkspace({
                                 <td key={col.id} className="py-2.5 px-3 border-r border-border/40 text-[12px] text-foreground">
                                   {prop ? (
                                     prop.type === 'checkbox' ? (
-                                      <span>{prop.value ? '✓ Yes' : '○ No'}</span>
+                                      <span>{prop.value ? '✓ Sí' : '○ No'}</span>
                                     ) : Array.isArray(prop.value) ? (
                                       <span>{prop.value.join(', ') || '—'}</span>
                                     ) : (
@@ -5603,15 +5630,15 @@ export function InteractiveWorkspace({
             matchesNodeFilter(n, boardFilterField, boardFilterOp, boardFilterValue)
           );
           const statusCols: { id: NodeStatus; label: string; color: string; bg: string }[] = [
-            { id: 'Backlog', label: 'Backlog', color: '#f97316', bg: 'rgba(249, 115, 22, 0.08)' },
-            { id: 'In Progress', label: 'In Progress', color: '#10b981', bg: 'rgba(16, 185, 129, 0.08)' },
-            { id: 'Done', label: 'Done', color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.08)' },
+            { id: 'Backlog', label: getStatusLabel('Backlog'), color: '#f97316', bg: 'rgba(249, 115, 22, 0.08)' },
+            { id: 'In Progress', label: getStatusLabel('In Progress'), color: '#10b981', bg: 'rgba(16, 185, 129, 0.08)' },
+            { id: 'Done', label: getStatusLabel('Done'), color: '#06b6d4', bg: 'rgba(6, 182, 212, 0.08)' },
           ];
           const labelNames = Array.from(
             new Set([
-              'Card',
+              'Tarjeta',
               ...labels.map((l) => l.name),
-              ...nodes.map((n) => n.label || 'Card'),
+              ...nodes.map((n) => n.label || 'Tarjeta'),
             ])
           );
 
@@ -5622,10 +5649,10 @@ export function InteractiveWorkspace({
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-1.5 text-[13px] font-bold text-foreground">
                     <Icon name="view_kanban" className="w-4 h-4 text-primary" />
-                    <span>Board</span>
+                    <span>Tablero</span>
                   </div>
                   {renderViewFilter({
-                    title: 'Filter Board Cards',
+                    title: 'Filtrar tarjetas del tablero',
                     open: boardFilterOpen,
                     setOpen: (v) => {
                       setBoardFilterOpen(v);
@@ -5646,7 +5673,7 @@ export function InteractiveWorkspace({
                         boardGroupBy === 'status' ? 'bg-primary text-white' : 'text-muted-foreground'
                       }`}
                     >
-                      By Status
+                      Por estado
                     </button>
                     <button
                       type="button"
@@ -5655,7 +5682,7 @@ export function InteractiveWorkspace({
                         boardGroupBy === 'label' ? 'bg-primary text-white' : 'text-muted-foreground'
                       }`}
                     >
-                      By Label
+                      Por etiqueta
                     </button>
                   </div>
                 </div>
@@ -5672,26 +5699,26 @@ export function InteractiveWorkspace({
                     }`}
                   >
                     <Icon name="tune" className="w-3.5 h-3.5" />
-                    <span>View Settings</span>
+                    <span>Ajustes de vista</span>
                   </button>
                   {boardSettingsOpen && (
                     <div className="absolute right-0 top-10 z-50 w-64 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        View Settings
+                        Ajustes de vista
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Group by</span>
+                        <span className="text-muted-foreground">Agrupar por</span>
                         <select
                           value={boardGroupBy}
                           onChange={(e) => setBoardGroupBy(e.target.value as 'status' | 'label')}
                           className="h-7 px-2 rounded-lg bg-background border border-border text-[11px] font-semibold"
                         >
-                          <option value="status">Status</option>
-                          <option value="label">Label</option>
+                          <option value="status">Estado</option>
+                          <option value="label">Etiqueta</option>
                         </select>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Label</span>
+                        <span className="text-muted-foreground">Etiqueta</span>
                         <select
                           value={boardFilterField === 'label' ? boardFilterValue : ''}
                           onChange={(e) => {
@@ -5701,7 +5728,7 @@ export function InteractiveWorkspace({
                           }}
                           className="h-7 px-2 rounded-lg bg-background border border-border text-[11px] font-semibold max-w-[120px]"
                         >
-                          <option value="">All</option>
+                          <option value="">Todas</option>
                           {labelNames.map((ln) => (
                             <option key={ln} value={ln}>
                               {ln}
@@ -5710,7 +5737,7 @@ export function InteractiveWorkspace({
                         </select>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Sort</span>
+                        <span className="text-muted-foreground">Ordenar</span>
                         <select
                           value={sortKey}
                           onChange={(e) =>
@@ -5721,23 +5748,23 @@ export function InteractiveWorkspace({
                           className="h-7 px-2 rounded-lg bg-background border border-border text-[11px] font-semibold"
                         >
                           <option value="manual">Manual</option>
-                          <option value="dueDate">Due Date</option>
-                          <option value="title">Title</option>
-                          <option value="priority">Priority</option>
+                          <option value="dueDate">Vencimiento</option>
+                          <option value="title">Título</option>
+                          <option value="priority">Prioridad</option>
                         </select>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Properties</span>
+                        <span className="text-muted-foreground">Propiedades</span>
                         <button
                           type="button"
                           onClick={() => setBoardShowProps((v) => !v)}
                           className="px-2.5 h-7 rounded-lg bg-background border border-border text-[11px] font-semibold"
                         >
-                          {boardShowProps ? 'All' : 'Minimal'}
+                          {boardShowProps ? 'Todas' : 'Mínimas'}
                         </button>
                       </div>
                       <label className="flex items-center justify-between cursor-pointer pt-1 border-t border-border/60">
-                        <span className="text-muted-foreground">Show empty columns</span>
+                        <span className="text-muted-foreground">Mostrar columnas vacías</span>
                         <input
                           type="checkbox"
                           checked={boardShowEmpty}
@@ -5758,12 +5785,12 @@ export function InteractiveWorkspace({
                       .filter((lblName) =>
                         boardShowEmpty
                           ? true
-                          : boardFilteredNodes.some((n) => (n.label || 'Card') === lblName)
+                          : boardFilteredNodes.some((n) => (n.label || 'Tarjeta') === lblName)
                       )
                       .map((lblName) => {
                         const lblDef = getLabelDef(lblName);
                         const colNodes = boardFilteredNodes.filter(
-                          (n) => (n.label || 'Card') === lblName
+                          (n) => (n.label || 'Tarjeta') === lblName
                         );
                         return (
                           <div
@@ -5774,7 +5801,7 @@ export function InteractiveWorkspace({
                               const dragged = nodes.find((n) => n.id === boardDragNodeId);
                               if (dragged) {
                                 assignLabelToNode(dragged, lblDef);
-                                notify(`Moved to ${lblDef.name}`);
+                                notify(`Movida a ${lblDef.name}`);
                               }
                               setBoardDragNodeId(null);
                             }}
@@ -5839,7 +5866,7 @@ export function InteractiveWorkspace({
                                     ...nodes,
                                     {
                                       id: 'n-' + Date.now(),
-                                      title: `New ${lblDef.name}`,
+                                      title: `Nueva ${lblDef.name}`,
                                       notes: '',
                                       x: 300,
                                       y: 200,
@@ -5860,7 +5887,7 @@ export function InteractiveWorkspace({
                               }}
                               className="w-full py-1.5 rounded-xl text-left px-2 text-[12px] font-medium text-muted-foreground hover:text-foreground hover:bg-black/5"
                             >
-                              + New {lblDef.name}
+                              + Nueva {lblDef.name}
                             </button>
                           </div>
                         );
@@ -5883,7 +5910,7 @@ export function InteractiveWorkspace({
                             onDrop={() => {
                               if (!boardDragNodeId) return;
                               updateNode(boardDragNodeId, { status: col.id });
-                              notify(`Moved to ${col.label}`);
+                              notify(`Movida a ${col.label}`);
                               setBoardDragNodeId(null);
                             }}
                             style={{ backgroundColor: col.bg }}
@@ -5931,7 +5958,7 @@ export function InteractiveWorkspace({
                                           {lbl.name}
                                         </span>
                                         <span className="px-2 py-0.5 rounded-full bg-muted text-muted-foreground text-[10px] font-semibold">
-                                          {n.priority}
+                                          {getPriorityLabel(n.priority)}
                                         </span>
                                       </div>
                                     )}
@@ -5948,7 +5975,7 @@ export function InteractiveWorkspace({
                                     ...nodes,
                                     {
                                       id: 'n-' + Date.now(),
-                                      title: `New ${col.label} Card`,
+                                      title: `Nueva tarjeta (${col.label})`,
                                       notes: '',
                                       x: 300,
                                       y: 200,
@@ -5968,7 +5995,7 @@ export function InteractiveWorkspace({
                               }}
                               className="w-full py-1.5 rounded-xl text-left px-2 text-[12px] font-medium text-muted-foreground hover:text-foreground hover:bg-black/5"
                             >
-                              + New {col.label}
+                              + Nueva en {col.label}
                             </button>
                           </div>
                         );
