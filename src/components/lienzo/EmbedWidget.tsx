@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isMediaUri, saveMediaBlob } from '../../data/mediaStore';
 import { useMediaUrl } from '../../hooks/useMediaUrl';
+import { t } from '../../i18n/es';
 import type { LienzoObject } from '../../types/lienzo';
+import { remapDarkColorOr } from '../../utils/paletteRemap';
 import { useRegisterFlush } from './flushRegistry';
 
 interface EmbedWidgetProps {
@@ -11,12 +13,12 @@ interface EmbedWidgetProps {
 }
 
 const DEFAULT_HTML_SNIPPET = `<style>
-  body { font-family: system-ui; padding: 12px; background: #0f172a; color: #f8fafc; margin: 0; }
-  .card { padding: 12px; border-radius: 6px; background: #1e293b; border: 1px solid #3b82f6; }
+  body { font-family: "Lexend", system-ui, sans-serif; padding: 12px; background: ${remapDarkColorOr('#0f172a', '#fffaf2')}; color: ${remapDarkColorOr('#f8fafc', '#463f39')}; margin: 0; }
+  .card { padding: 12px; border-radius: 8px; background: ${remapDarkColorOr('#1e293b', '#f4e8d0')}; border: 1px solid ${remapDarkColorOr('#1a5fbd', '#ee7c2b')}; }
 </style>
 <div class="card">
-  <h3 style="margin:0 0 6px">Live HTML block</h3>
-  <p style="margin:0;font-size:13px;color:#94a3b8">Edit the HTML/CSS to update this preview live.</p>
+  <h3 style="margin:0 0 6px">Bloque HTML en vivo</h3>
+  <p style="margin:0;font-size:13px;color:${remapDarkColorOr('#94a3b8', '#756357')}">Edita el código HTML/CSS para actualizar la vista previa al instante.</p>
 </div>`;
 
 function toVideoEmbed(rawUrl: string): { kind: 'iframe' | 'video'; src: string } | null {
@@ -47,19 +49,19 @@ function toVideoEmbed(rawUrl: string): { kind: 'iframe' | 'video'; src: string }
 }
 
 export function normalizeUrl(raw: string): string {
-  const t = raw.trim();
-  if (!t) return '';
-  if (/^(javascript|vbscript):/i.test(t)) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^(javascript|vbscript):/i.test(trimmed)) return '';
   if (
-    isMediaUri(t) ||
-    t.startsWith('http://') ||
-    t.startsWith('https://') ||
-    t.startsWith('data:') ||
-    t.startsWith('blob:')
+    isMediaUri(trimmed) ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:')
   ) {
-    return t;
+    return trimmed;
   }
-  return `https://${t}`;
+  return `https://${trimmed}`;
 }
 
 export function isSameOriginWebUrl(url: string): boolean {
@@ -94,6 +96,12 @@ const HtmlEmbedBody: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdate }) 
 
   useRegisterFlush(flush);
 
+  const viewLabels: Record<'preview' | 'split' | 'code', string> = {
+    preview: t('lienzo.embed.preview'),
+    split: t('lienzo.embed.split'),
+    code: t('lienzo.embed.code'),
+  };
+
   return (
     <div
       style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
@@ -107,12 +115,12 @@ const HtmlEmbedBody: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdate }) 
             className="icon-btn-sm"
             style={
               htmlView === m
-                ? { background: 'var(--action-primary-bg)', color: 'var(--action-primary-text)' }
+                ? { background: 'var(--action-primary-bg)', color: 'var(--action-primary-text)', borderColor: 'var(--action-primary-bg)' }
                 : undefined
             }
             onClick={() => setHtmlView(m)}
           >
-            {m.charAt(0).toUpperCase() + m.slice(1)}
+            {viewLabels[m]}
           </button>
         ))}
       </div>
@@ -138,10 +146,10 @@ const HtmlEmbedBody: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdate }) 
               padding: 8,
               background: 'var(--bg-input)',
               border: '1px solid var(--border-subtle)',
-              borderRadius: 4,
+              borderRadius: 6,
               fontFamily: 'var(--font-mono)',
               fontSize: 11,
-              color: '#93c5fd',
+              color: '#3b7a9e',
               resize: 'none',
               outline: 'none',
             }}
@@ -151,14 +159,14 @@ const HtmlEmbedBody: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdate }) 
           /* Regla H2 (Caso 3): HTML sin sanitizar, estrictamente aislado SIN allow-same-origin */
           <iframe
             srcDoc={draft}
-            title={obj.title || 'HTML preview'}
+            title={obj.title || t('lienzo.embed.preview')}
             sandbox="allow-scripts"
             style={{
               width: '100%',
               height: '100%',
               border: '1px solid var(--border-subtle)',
-              borderRadius: 4,
-              background: '#ffffff',
+              borderRadius: 6,
+              background: '#fffaf2',
               display: 'block',
             }}
           />
@@ -209,7 +217,7 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
         onUpdate(obj.id, { url: stored.uri, title: f.name });
         setEditingUrl(false);
       } catch {
-        setUploadError('Could not save video to local IndexedDB.');
+        setUploadError(t('lienzo.embed.videoSaveError'));
       } finally {
         setUploading(false);
       }
@@ -222,16 +230,16 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
       >
         {isMediaUri(rawUrl) && mediaResolved.loading && !editingUrl ? (
           <div style={{ padding: 12, fontSize: 11.5, color: 'var(--text-secondary)' }}>
-            Loading local video...
+            {t('lienzo.embed.loadingVideo')}
           </div>
         ) : isMediaUri(rawUrl) && mediaResolved.missing && !editingUrl ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 8 }}>
-            <div style={{ fontSize: 11.5, color: '#f87171' }}>
-              Local video file is missing from IndexedDB.
+            <div style={{ fontSize: 11.5, color: 'var(--danger-color)' }}>
+              {t('lienzo.embed.missingVideo')}
             </div>
             {!readOnly && (
               <button type="button" className="icon-btn-sm" onClick={() => setEditingUrl(true)}>
-                Replace video
+                {t('lienzo.embed.replaceVideo')}
               </button>
             )}
           </div>
@@ -240,17 +248,17 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
               {!readOnly && (
                 <button type="button" className="icon-btn-sm" onClick={() => setEditingUrl(true)}>
-                  Change video
+                  {t('lienzo.embed.changeVideo')}
                 </button>
               )}
             </div>
-            <div style={{ flex: 1, minHeight: 0, background: '#000', borderRadius: 4, overflow: 'hidden' }}>
+            <div style={{ flex: 1, minHeight: 0, background: '#241e19', borderRadius: 6, overflow: 'hidden' }}>
               {embed.kind === 'video' ? (
                 <video src={embed.src} controls style={{ width: '100%', height: '100%', display: 'block' }} />
               ) : (
                 <iframe
                   src={embed.src}
-                  title={obj.title || 'Embedded video'}
+                  title={obj.title || t('lienzo.add.video')}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                   style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
@@ -261,7 +269,7 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 6 }}>
             <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-              Paste a YouTube, Vimeo, or MP4 URL — or upload a local video file.
+              {t('lienzo.embed.videoHint')}
             </div>
             <div style={{ display: 'flex', gap: 4 }}>
               <input
@@ -293,7 +301,7 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
                   }
                 }}
               >
-                Embed
+                {t('lienzo.embed.embed')}
               </button>
             </div>
             <button
@@ -302,9 +310,9 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
               disabled={readOnly || uploading}
               onClick={() => fileRef.current?.click()}
             >
-              {uploading ? 'Saving video...' : 'Upload local video'}
+              {uploading ? t('lienzo.embed.savingVideo') : t('lienzo.embed.uploadVideo')}
             </button>
-            {uploadError && <div style={{ fontSize: 11, color: '#f87171' }}>{uploadError}</div>}
+            {uploadError && <div style={{ fontSize: 11, color: 'var(--danger-color)' }}>{uploadError}</div>}
             <input ref={fileRef} type="file" accept="video/*" style={{ display: 'none' }} onChange={handleVideoFile} />
           </div>
         )}
@@ -329,7 +337,7 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
             type="url"
             className="board-title-input"
             style={{ fontSize: 11, padding: '3px 6px' }}
-            placeholder="https://wikipedia.org"
+            placeholder="https://es.wikipedia.org"
             value={urlInput}
             readOnly={readOnly}
             onChange={(e) => setUrlInput(e.target.value)}
@@ -349,10 +357,16 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
               if (norm) onUpdate(obj.id, { url: norm });
             }}
           >
-            Load
+            {t('lienzo.embed.load')}
           </button>
           {validUrl && (
-            <a href={validUrl} target="_blank" rel="noreferrer" className="icon-btn-sm" title="Open in new tab">
+            <a
+              href={validUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="icon-btn-sm"
+              title={t('lienzo.embed.openNewTab')}
+            >
               ↗
             </a>
           )}
@@ -361,26 +375,26 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
           style={{
             flex: 1,
             minHeight: 0,
-            background: '#ffffff',
-            borderRadius: 4,
+            background: '#fffdf8',
+            borderRadius: 6,
             overflow: 'hidden',
             border: '1px solid var(--border-subtle)',
           }}
         >
           {blockedSameOrigin ? (
-            <div style={{ padding: 14, color: '#b91c1c', fontSize: 12 }}>
-              <strong>Blocked for security:</strong> embedding the same origin (<code>{window.location.origin}</code>) inside a Web page widget is disabled.
+            <div style={{ padding: 14, color: 'var(--danger-color)', fontSize: 12 }}>
+              {t('lienzo.embed.sameOriginBlocked', { origin: window.location.origin })}
             </div>
           ) : validUrl ? (
             <iframe
               src={validUrl}
-              title={obj.title || 'Embedded web page'}
+              title={obj.title || t('lienzo.add.webpage')}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
               style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
             />
           ) : (
-            <div style={{ padding: 14, color: '#4d5460', fontSize: 12 }}>
-              Enter an external <code>https://</code> URL above and click <strong>Load</strong> to embed a live web page.
+            <div style={{ padding: 14, color: 'var(--text-secondary)', fontSize: 12 }}>
+              {t('lienzo.embed.webHint')}
             </div>
           )}
         </div>
@@ -402,7 +416,7 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
       const stored = await saveMediaBlob(f);
       onUpdate(obj.id, { url: stored.uri, title: f.name });
     } catch {
-      setUploadError('Could not save PDF to local IndexedDB.');
+      setUploadError(t('lienzo.embed.pdfSaveError'));
     } finally {
       setUploading(false);
     }
@@ -415,16 +429,16 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
     >
       {isMediaUri(rawPdf) && mediaResolved.loading ? (
         <div style={{ padding: 12, fontSize: 11.5, color: 'var(--text-secondary)' }}>
-          Loading local PDF...
+          {t('lienzo.embed.loadingPdf')}
         </div>
       ) : isMediaUri(rawPdf) && mediaResolved.missing ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 8 }}>
-          <div style={{ fontSize: 11.5, color: '#f87171' }}>
-            Local PDF file is missing from IndexedDB.
+          <div style={{ fontSize: 11.5, color: 'var(--danger-color)' }}>
+            {t('lienzo.embed.missingPdf')}
           </div>
           {!readOnly && (
             <button type="button" className="icon-btn-sm" onClick={() => onUpdate(obj.id, { url: '' })}>
-              Replace PDF
+              {t('lienzo.embed.replacePdf')}
             </button>
           )}
         </div>
@@ -432,22 +446,22 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
         <>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}>
             <a href={validPdf} target="_blank" rel="noreferrer" className="icon-btn-sm">
-              Open ↗
+              {t('lienzo.embed.openExternal')}
             </a>
             {!readOnly && (
               <button type="button" className="icon-btn-sm" onClick={() => onUpdate(obj.id, { url: '' })}>
-                Replace
+                {t('lienzo.embed.replace')}
               </button>
             )}
           </div>
           <iframe
             src={validPdf}
-            title={obj.title || 'PDF document'}
+            title={obj.title || t('lienzo.add.pdf')}
             style={{
               flex: 1,
               width: '100%',
               border: '1px solid var(--border-subtle)',
-              borderRadius: 4,
+              borderRadius: 6,
               background: '#ffffff',
               display: 'block',
             }}
@@ -461,15 +475,15 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
             disabled={readOnly || uploading}
             onClick={() => fileRef.current?.click()}
           >
-            {uploading ? 'Saving PDF...' : 'Upload PDF file'}
+            {uploading ? t('lienzo.embed.savingPdf') : t('lienzo.embed.uploadPdf')}
           </button>
-          {uploadError && <div style={{ fontSize: 11, color: '#f87171' }}>{uploadError}</div>}
+          {uploadError && <div style={{ fontSize: 11, color: 'var(--danger-color)' }}>{uploadError}</div>}
           <input ref={fileRef} type="file" accept="application/pdf" style={{ display: 'none' }} onChange={handlePdfFile} />
           <div style={{ display: 'flex', gap: 4 }}>
             <input
               type="url"
               className="board-title-input"
-              placeholder="Or paste PDF URL (https://.../file.pdf)"
+              placeholder={t('lienzo.embed.pdfUrlPlaceholder')}
               value={urlInput}
               readOnly={readOnly}
               onChange={(e) => setUrlInput(e.target.value)}
@@ -483,7 +497,7 @@ export const EmbedWidget: React.FC<EmbedWidgetProps> = ({ obj, readOnly, onUpdat
                 if (norm) onUpdate(obj.id, { url: norm });
               }}
             >
-              Load
+              {t('lienzo.embed.load')}
             </button>
           </div>
         </div>

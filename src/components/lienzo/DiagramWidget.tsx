@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { t } from '../../i18n/es';
 import type { LienzoObject } from '../../types/lienzo';
 
 interface DiagramWidgetProps {
@@ -12,7 +13,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
 
   if (obj.type === 'smartart') {
     const layout = obj.diagramKind || 'process';
-    const steps = obj.rows?.[0] || ['Discover', 'Design', 'Build', 'Launch'];
+    const steps = obj.rows?.[0] || ['Descubrir', 'Diseñar', 'Construir', 'Lanzar'];
     const setSteps = (next: string[]) => onUpdate(obj.id, { rows: [next] });
 
     return (
@@ -28,16 +29,16 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               value={layout}
               onChange={(e) => onUpdate(obj.id, { diagramKind: e.target.value })}
             >
-              <option value="process">Process bar</option>
-              <option value="pyramid">Pyramid</option>
-              <option value="cycle">Cycle</option>
+              <option value="process">{t('lienzo.diagram.smartart.process')}</option>
+              <option value="pyramid">{t('lienzo.diagram.smartart.pyramid')}</option>
+              <option value="cycle">{t('lienzo.diagram.smartart.cycle')}</option>
             </select>
             <button
               type="button"
               className="icon-btn-sm"
-              onClick={() => setSteps([...steps, `Step ${steps.length + 1}`])}
+              onClick={() => setSteps([...steps, t('lienzo.diagram.stepDefault', { n: steps.length + 1 })])}
             >
-              + Step
+              {t('lienzo.diagram.addStep')}
             </button>
             <button
               type="button"
@@ -45,7 +46,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               onClick={() => steps.length > 1 && setSteps(steps.slice(0, -1))}
               disabled={steps.length <= 1}
             >
-              - Step
+              {t('lienzo.diagram.removeStep')}
             </button>
           </div>
         )}
@@ -67,9 +68,9 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                 flex: layout === 'pyramid' ? undefined : 1,
                 width: layout === 'pyramid' ? `${45 + ((i + 1) / steps.length) * 55}%` : undefined,
                 padding: '8px 6px',
-                background: i === 0 ? '#1a5fbd' : 'var(--bg-surface-2)',
-                border: '1px solid var(--border-strong)',
-                borderRadius: layout === 'cycle' ? 999 : 4,
+                background: i === 0 ? '#ee7c2b' : 'var(--bg-surface-2)',
+                border: `1px solid ${i === 0 ? '#d96b1f' : 'var(--border-strong)'}`,
+                borderRadius: layout === 'cycle' ? 999 : 6,
                 textAlign: 'center',
               }}
             >
@@ -89,7 +90,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
   }
 
   if (obj.type === 'flowchart') {
-    const steps = obj.rows?.[0] || ['Step one', 'Step two', 'Step three'];
+    const steps = obj.rows?.[0] || ['Paso uno', 'Paso dos', 'Paso tres'];
     const setSteps = (next: string[]) => onUpdate(obj.id, { rows: [next] });
     return (
       <div
@@ -101,9 +102,9 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
             <button
               type="button"
               className="icon-btn-sm"
-              onClick={() => setSteps([...steps, `Step ${steps.length + 1}`])}
+              onClick={() => setSteps([...steps, t('lienzo.diagram.stepDefault', { n: steps.length + 1 })])}
             >
-              + Step
+              {t('lienzo.diagram.addStep')}
             </button>
             <button
               type="button"
@@ -111,7 +112,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               onClick={() => steps.length > 1 && setSteps(steps.slice(0, -1))}
               disabled={steps.length <= 1}
             >
-              - Step
+              {t('lienzo.diagram.removeStep')}
             </button>
           </div>
         )}
@@ -134,9 +135,9 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                   minWidth: 96,
                   minHeight: 68,
                   padding: '8px 10px',
-                  background: '#dbeafe',
-                  border: '1.5px solid #60a5fa',
-                  borderRadius: 6,
+                  background: '#f8efe0',
+                  border: '1.5px solid #3b7a9e',
+                  borderRadius: 8,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -145,7 +146,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                 <input
                   type="text"
                   className="matrix-cell-title"
-                  style={{ color: '#0f172a', textAlign: 'center', fontSize: 11.5 }}
+                  style={{ color: '#463f39', textAlign: 'center', fontSize: 11.5 }}
                   value={s}
                   readOnly={readOnly}
                   onChange={(e) => setSteps(steps.map((x, idx) => (idx === i ? e.target.value : x)))}
@@ -153,8 +154,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               </div>
               {i < steps.length - 1 && (
                 <svg width="20" height="14" viewBox="0 0 20 14" style={{ flexShrink: 0 }}>
-                  <line x1="0" y1="7" x2="14" y2="7" stroke="#94a3b8" strokeWidth="1.6" />
-                  <polygon points="13,3 20,7 13,11" fill="#94a3b8" />
+                  <line x1="0" y1="7" x2="14" y2="7" stroke="#8a7768" strokeWidth="1.6" />
+                  <polygon points="13,3 20,7 13,11" fill="#8a7768" />
                 </svg>
               )}
             </React.Fragment>
@@ -166,8 +167,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
 
   if (obj.type === 'hierarchy') {
     const mode = obj.diagramKind || 'org';
-    const root = obj.rows?.[0]?.[0] || (mode === 'mindmap' ? 'Central Topic' : 'Organization');
-    const branches = obj.rows?.[1] || ['Branch A', 'Branch B', 'Branch C'];
+    const root = obj.rows?.[0]?.[0] || (mode === 'mindmap' ? 'Tema central' : 'Organización');
+    const branches = obj.rows?.[1] || ['Rama A', 'Rama B', 'Rama C'];
     const updateAll = (nextRoot: string, nextBranches: string[]) =>
       onUpdate(obj.id, { rows: [[nextRoot], nextBranches] });
 
@@ -186,15 +187,15 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               value={mode}
               onChange={(e) => onUpdate(obj.id, { diagramKind: e.target.value })}
             >
-              <option value="org">Org chart</option>
-              <option value="mindmap">Mind map</option>
+              <option value="org">{t('lienzo.diagram.hierarchy.org')}</option>
+              <option value="mindmap">{t('lienzo.diagram.hierarchy.mindmap')}</option>
             </select>
             <button
               type="button"
               className="icon-btn-sm"
-              onClick={() => updateAll(root, [...branches, `Branch ${n + 1}`])}
+              onClick={() => updateAll(root, [...branches, t('lienzo.diagram.branchDefault', { n: n + 1 })])}
             >
-              + Node
+              {t('lienzo.diagram.addNode')}
             </button>
             <button
               type="button"
@@ -202,7 +203,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               onClick={() => n > 1 && updateAll(root, branches.slice(0, -1))}
               disabled={n <= 1}
             >
-              - Node
+              {t('lienzo.diagram.removeNode')}
             </button>
           </div>
         )}
@@ -222,8 +223,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               style={{
                 zIndex: 2,
                 padding: '8px 12px',
-                background: '#1a5fbd',
-                border: '1.5px solid #74afff',
+                background: '#ee7c2b',
+                border: '1.5px solid #d96b1f',
                 borderRadius: 999,
                 flexShrink: 0,
               }}
@@ -250,7 +251,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                     key={i}
                     d={`M 0 80 C 38 80, 42 ${y}, 80 ${y}`}
                     fill="none"
-                    stroke="#74afff"
+                    stroke="#3b7a9e"
                     strokeWidth="2"
                   />
                 );
@@ -273,15 +274,15 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                   key={i}
                   style={{
                     padding: '5px 8px',
-                    background: '#dbeafe',
-                    border: '1.5px solid #60a5fa',
+                    background: '#f8efe0',
+                    border: '1.5px solid #3b7a9e',
                     borderRadius: 6,
                   }}
                 >
                   <input
                     type="text"
                     className="matrix-cell-title"
-                    style={{ color: '#0f172a', textAlign: 'center' }}
+                    style={{ color: '#463f39', textAlign: 'center' }}
                     value={b}
                     readOnly={readOnly}
                     onChange={(e) =>
@@ -311,9 +312,9 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               style={{
                 zIndex: 2,
                 padding: '6px 14px',
-                background: '#1a5fbd',
-                border: '1.5px solid #74afff',
-                borderRadius: 5,
+                background: '#ee7c2b',
+                border: '1.5px solid #d96b1f',
+                borderRadius: 6,
               }}
             >
               <input
@@ -331,20 +332,20 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               preserveAspectRatio="none"
               style={{ width: '100%', height: 34, display: 'block' }}
             >
-              <line x1="150" y1="0" x2="150" y2="22" stroke="#74afff" strokeWidth="2" />
+              <line x1="150" y1="0" x2="150" y2="22" stroke="#3b7a9e" strokeWidth="2" />
               {n > 1 && (
                 <line
                   x1={150 / n}
                   y1="22"
                   x2={300 - 150 / n}
                   y2="22"
-                  stroke="#74afff"
+                  stroke="#3b7a9e"
                   strokeWidth="2"
                 />
               )}
               {branches.map((_, i) => {
                 const x = n === 1 ? 150 : (300 / n) * i + 150 / n;
-                return <line key={i} x1={x} y1="22" x2={x} y2="44" stroke="#74afff" strokeWidth="2" />;
+                return <line key={i} x1={x} y1="22" x2={x} y2="44" stroke="#3b7a9e" strokeWidth="2" />;
               })}
             </svg>
 
@@ -361,15 +362,15 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                   key={i}
                   style={{
                     padding: '6px 6px',
-                    background: '#dbeafe',
-                    border: '1.5px solid #60a5fa',
-                    borderRadius: 5,
+                    background: '#f8efe0',
+                    border: '1.5px solid #3b7a9e',
+                    borderRadius: 6,
                   }}
                 >
                   <input
                     type="text"
                     className="matrix-cell-title"
-                    style={{ color: '#0f172a', textAlign: 'center' }}
+                    style={{ color: '#463f39', textAlign: 'center' }}
                     value={b}
                     readOnly={readOnly}
                     onChange={(e) =>
@@ -389,8 +390,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
   }
 
   if (obj.type === 'fishbone') {
-    const effect = obj.rows?.[0]?.[0] || 'Effect';
-    const causes = obj.rows?.[1] || ['People', 'Process', 'Tools', 'Environment'];
+    const effect = obj.rows?.[0]?.[0] || 'Efecto';
+    const causes = obj.rows?.[1] || ['Personas', 'Procesos', 'Herramientas', 'Entorno'];
     const updateFish = (nextEffect: string, nextCauses: string[]) =>
       onUpdate(obj.id, { rows: [[nextEffect], nextCauses] });
 
@@ -407,9 +408,11 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
             <button
               type="button"
               className="icon-btn-sm"
-              onClick={() => updateFish(effect, [...causes, `Cause ${causes.length + 1}`])}
+              onClick={() =>
+                updateFish(effect, [...causes, t('lienzo.diagram.causeDefault', { n: causes.length + 1 })])
+              }
             >
-              + Cause
+              {t('lienzo.diagram.addCause')}
             </button>
             <button
               type="button"
@@ -417,7 +420,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               onClick={() => causes.length > 2 && updateFish(effect, causes.slice(0, -1))}
               disabled={causes.length <= 2}
             >
-              - Cause
+              {t('lienzo.diagram.removeCause')}
             </button>
           </div>
         )}
@@ -455,8 +458,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                     style={{
                       padding: '4px 6px',
                       background: 'var(--bg-surface-2)',
-                      border: '1px solid #74afff',
-                      borderRadius: 4,
+                      border: '1px solid #3b7a9e',
+                      borderRadius: 5,
                     }}
                   >
                     <input
@@ -482,8 +485,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               preserveAspectRatio="none"
               style={{ width: '100%', height: 64, display: 'block' }}
             >
-              <line x1="8" y1="32" x2="310" y2="32" stroke="#74afff" strokeWidth="2.5" />
-              <polygon points="308,26 320,32 308,38" fill="#74afff" />
+              <line x1="8" y1="32" x2="310" y2="32" stroke="#3b7a9e" strokeWidth="2.5" />
+              <polygon points="308,26 320,32 308,38" fill="#3b7a9e" />
               {topCauses.map((_, idx) => {
                 const xTop = (300 / Math.max(1, topCauses.length)) * (idx + 0.5);
                 return (
@@ -493,7 +496,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                     y1="0"
                     x2={xTop + 22}
                     y2="32"
-                    stroke="#74afff"
+                    stroke="#3b7a9e"
                     strokeWidth="1.8"
                   />
                 );
@@ -507,7 +510,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                     y1="64"
                     x2={xBot + 22}
                     y2="32"
-                    stroke="#74afff"
+                    stroke="#3b7a9e"
                     strokeWidth="1.8"
                   />
                 );
@@ -529,8 +532,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                     style={{
                       padding: '4px 6px',
                       background: 'var(--bg-surface-2)',
-                      border: '1px solid #74afff',
-                      borderRadius: 4,
+                      border: '1px solid #3b7a9e',
+                      borderRadius: 5,
                     }}
                   >
                     <input
@@ -555,8 +558,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
           <div
             style={{
               padding: '12px 10px',
-              background: '#1a5fbd',
-              border: '1.5px solid #74afff',
+              background: '#ee7c2b',
+              border: '1.5px solid #d96b1f',
               borderRadius: 6,
               flexShrink: 0,
             }}
@@ -581,8 +584,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
         ? obj.rows
         : [
             ['id', 'uuid', 'PK'],
-            ['title', 'text', ''],
-            ['board_id', 'uuid', 'FK'],
+            ['titulo', 'text', ''],
+            ['hilo_id', 'uuid', 'FK'],
           ];
     const updateCell = (ri: number, ci: number, val: string) =>
       onUpdate(obj.id, {
@@ -599,9 +602,9 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
             <button
               type="button"
               className="icon-btn-sm"
-              onClick={() => onUpdate(obj.id, { rows: [...rows, ['field', 'text', '']] })}
+              onClick={() => onUpdate(obj.id, { rows: [...rows, ['campo', 'text', '']] })}
             >
-              + Column
+              {t('lienzo.diagram.addCol')}
             </button>
             <button
               type="button"
@@ -609,16 +612,16 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               onClick={() => rows.length > 1 && onUpdate(obj.id, { rows: rows.slice(0, -1) })}
               disabled={rows.length <= 1}
             >
-              - Column
+              {t('lienzo.diagram.removeCol')}
             </button>
           </div>
         )}
         <table className="mini-table">
           <thead>
             <tr>
-              <th>Column</th>
-              <th>Type</th>
-              <th>Key</th>
+              <th>{t('lienzo.diagram.erd.col')}</th>
+              <th>{t('lienzo.diagram.erd.type')}</th>
+              <th>{t('lienzo.diagram.erd.key')}</th>
             </tr>
           </thead>
           <tbody>
@@ -660,7 +663,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
   }
 
   if (obj.type === 'venn') {
-    const sets = obj.rows?.[0] || ['Set A', 'Overlap', 'Set B'];
+    const sets = obj.rows?.[0] || ['Conjunto A', 'Intersección', 'Conjunto B'];
     const setSets = (next: string[]) => onUpdate(obj.id, { rows: [next] });
     return (
       <div
@@ -669,15 +672,15 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
       >
         <div style={{ flex: 1, position: 'relative' }}>
           <svg viewBox="0 0 300 150" style={{ width: '100%', height: '100%', display: 'block' }}>
-            <circle cx="110" cy="75" r="58" fill="#74afff" fillOpacity="0.32" stroke="#74afff" strokeWidth="2" />
-            <circle cx="190" cy="75" r="58" fill="#ffce47" fillOpacity="0.32" stroke="#ffce47" strokeWidth="2" />
-            <text x="84" y="79" textAnchor="middle" fill="#eef2f7" fontSize="11" fontWeight="600">
+            <circle cx="110" cy="75" r="58" fill="#2a9d8f" fillOpacity="0.26" stroke="#2a9d8f" strokeWidth="2" />
+            <circle cx="190" cy="75" r="58" fill="#ee7c2b" fillOpacity="0.26" stroke="#ee7c2b" strokeWidth="2" />
+            <text x="84" y="79" textAnchor="middle" fill="#463f39" fontSize="11" fontWeight="600">
               {sets[0]}
             </text>
-            <text x="150" y="79" textAnchor="middle" fill="#eef2f7" fontSize="10" fontWeight="700">
+            <text x="150" y="79" textAnchor="middle" fill="#463f39" fontSize="10" fontWeight="700">
               {sets[1]}
             </text>
-            <text x="216" y="79" textAnchor="middle" fill="#eef2f7" fontSize="11" fontWeight="600">
+            <text x="216" y="79" textAnchor="middle" fill="#463f39" fontSize="11" fontWeight="600">
               {sets[2]}
             </text>
           </svg>
@@ -702,9 +705,9 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
 
   if (obj.type === 'timeline') {
     const items = obj.rows || [
-      ['Q1', 'Kickoff'],
-      ['Q2', 'Beta'],
-      ['Q3', 'Launch'],
+      ['T1', 'Inicio'],
+      ['T2', 'Beta'],
+      ['T3', 'Lanzamiento'],
     ];
     const updateItem = (i: number, ci: number, val: string) =>
       onUpdate(obj.id, {
@@ -721,9 +724,13 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
             <button
               type="button"
               className="icon-btn-sm"
-              onClick={() => onUpdate(obj.id, { rows: [...items, [`M${items.length + 1}`, 'Milestone']] })}
+              onClick={() =>
+                onUpdate(obj.id, {
+                  rows: [...items, [`H${items.length + 1}`, t('lienzo.diagram.milestoneDefault')]],
+                })
+              }
             >
-              + Milestone
+              {t('lienzo.diagram.addMilestone')}
             </button>
             <button
               type="button"
@@ -731,7 +738,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
               onClick={() => items.length > 1 && onUpdate(obj.id, { rows: items.slice(0, -1) })}
               disabled={items.length <= 1}
             >
-              - Milestone
+              {t('lienzo.diagram.removeMilestone')}
             </button>
           </div>
         )}
@@ -745,7 +752,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
             gap: 8,
           }}
         >
-          <div style={{ position: 'absolute', left: 16, right: 16, top: '50%', height: 2, background: '#74afff' }} />
+          <div style={{ position: 'absolute', left: 16, right: 16, top: '50%', height: 2, background: '#ee7c2b' }} />
           {items.map((it, i) => (
             <div
               key={i}
@@ -758,14 +765,14 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
                 gap: 4,
                 background: 'var(--bg-surface)',
                 padding: '4px 6px',
-                borderRadius: 4,
-                border: '1px solid var(--border-subtle)',
+                borderRadius: 6,
+                border: '1px solid var(--border-strong)',
               }}
             >
               <input
                 type="text"
                 className="matrix-cell-title"
-                style={{ width: 64, textAlign: 'center', color: '#74afff' }}
+                style={{ width: 64, textAlign: 'center', color: '#ee7c2b' }}
                 value={it[0]}
                 readOnly={readOnly}
                 onChange={(e) => updateItem(i, 0, e.target.value)}
@@ -785,8 +792,10 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
     );
   }
 
-  // sequence (Flow & sequence from text)
-  const raw = obj.text || 'Client -> App: Open board\nApp -> Storage: Load JSON\nStorage -> App: Board data';
+  // sequence (Flujo y secuencia desde texto)
+  const raw =
+    obj.text ||
+    'Cliente -> App: Abrir lienzo\nApp -> Almacén: Cargar JSON\nAlmacén -> App: Datos listos';
   const lines = raw.split('\n').filter((l) => l.trim());
   const parsed = lines.map((l) => {
     const m = l.match(/^\s*([^->]+?)\s*-+>>?\s*([^:]+?)\s*:\s*(.*)$/);
@@ -804,7 +813,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
       {!readOnly && (
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button type="button" className="icon-btn-sm" onClick={() => setEditingSeq((v) => !v)}>
-            {editingSeq ? 'Render diagram' : 'Edit text'}
+            {editingSeq ? t('lienzo.diagram.renderDiagram') : t('lienzo.diagram.editText')}
           </button>
         </div>
       )}
@@ -819,7 +828,7 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
             padding: 6,
             background: 'var(--bg-input)',
             border: '1px solid var(--border-subtle)',
-            borderRadius: 4,
+            borderRadius: 6,
             fontFamily: 'var(--font-mono)',
             fontSize: 11,
             resize: 'none',
@@ -832,11 +841,11 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
             const x = 40 + (actors.length > 1 ? (i * 240) / (actors.length - 1) : 120);
             return (
               <g key={a}>
-                <rect x={x - 32} y={6} width="64" height="22" rx="3" fill="#1a5fbd" />
+                <rect x={x - 34} y={6} width="68" height="22" rx="4" fill="#3b7a9e" />
                 <text x={x} y={20} textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="600">
                   {a}
                 </text>
-                <line x1={x} y1={28} x2={x} y2={142} stroke="#2c384e" strokeDasharray="3 3" />
+                <line x1={x} y1={28} x2={x} y2={142} stroke="#cfae82" strokeDasharray="3 3" />
               </g>
             );
           })}
@@ -848,8 +857,8 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
             const y = 50 + idx * 24;
             return (
               <g key={idx}>
-                <line x1={x1} y1={y} x2={x2} y2={y} stroke="#74afff" strokeWidth="1.5" />
-                <text x={(x1 + x2) / 2} y={y - 4} textAnchor="middle" fill="#cbd5e1" fontSize="9">
+                <line x1={x1} y1={y} x2={x2} y2={y} stroke="#ee7c2b" strokeWidth="1.6" />
+                <text x={(x1 + x2) / 2} y={y - 4} textAnchor="middle" fill="#463f39" fontSize="9">
                   {p.msg}
                 </text>
               </g>

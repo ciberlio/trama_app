@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { t } from '../../i18n/es';
 import type { LienzoObject, ProcessEdge, ProcessNode, ProcessShape } from '../../types/lienzo';
 import { newId } from '../../utils/ids';
 
@@ -9,18 +10,18 @@ interface ProcessChartWidgetProps {
 }
 
 export const DEFAULT_PROCESS_NODES: ProcessNode[] = [
-  { id: 'n1', label: 'Start', shape: 'start', x: 20, y: 82 },
-  { id: 'n2', label: 'Do the work', shape: 'process', x: 140, y: 78 },
-  { id: 'n3', label: 'Approved?', shape: 'decision', x: 282, y: 72 },
-  { id: 'n4', label: 'Rework', shape: 'process', x: 426, y: 24 },
-  { id: 'n5', label: 'Done', shape: 'end', x: 426, y: 126 },
+  { id: 'n1', label: 'Inicio', shape: 'start', x: 20, y: 82 },
+  { id: 'n2', label: 'Ejecutar', shape: 'process', x: 140, y: 78 },
+  { id: 'n3', label: '¿Aprobado?', shape: 'decision', x: 282, y: 72 },
+  { id: 'n4', label: 'Ajustar', shape: 'process', x: 426, y: 24 },
+  { id: 'n5', label: 'Listo', shape: 'end', x: 426, y: 126 },
 ];
 
 export const DEFAULT_PROCESS_EDGES: ProcessEdge[] = [
   { id: 'e1', fromId: 'n1', toId: 'n2' },
   { id: 'e2', fromId: 'n2', toId: 'n3' },
   { id: 'e3', fromId: 'n3', toId: 'n4', label: 'No' },
-  { id: 'e4', fromId: 'n3', toId: 'n5', label: 'Yes' },
+  { id: 'e4', fromId: 'n3', toId: 'n5', label: 'Sí' },
   { id: 'e5', fromId: 'n4', toId: 'n2' },
 ];
 
@@ -132,7 +133,7 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
     const nextId = newId('pn');
     const newNode: ProcessNode = {
       id: nextId,
-      label: `Step ${baseNodes.length + 1}`,
+      label: t('lienzo.diagram.stepDefault', { n: baseNodes.length + 1 }),
       shape: 'process',
       x: base ? Math.min(460, base.x + 120) : 40,
       y: base ? base.y : 80,
@@ -153,7 +154,7 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
   };
 
   const renderShapeSvg = (node: ProcessNode, isSel: boolean) => {
-    const strokeSel = isSel ? '#1a5fbd' : undefined;
+    const strokeSel = isSel ? '#ee7c2b' : undefined;
     if (node.shape === 'start') {
       return (
         <div
@@ -161,9 +162,9 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
             width: '100%',
             height: '100%',
             borderRadius: 999,
-            background: '#dcfce7',
-            border: `1.5px solid ${strokeSel || '#16a34a'}`,
-            color: '#14532d',
+            background: '#dff4ef',
+            border: `1.5px solid ${strokeSel || '#2a9d8f'}`,
+            color: '#1b5e55',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -184,9 +185,9 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
             width: '100%',
             height: '100%',
             borderRadius: 999,
-            background: '#fee2e2',
-            border: `1.5px solid ${strokeSel || '#dc2626'}`,
-            color: '#7f1d1d',
+            background: '#fae5df',
+            border: `1.5px solid ${strokeSel || '#c84b31'}`,
+            color: '#7c2b1a',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -205,15 +206,15 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
         <svg viewBox={`0 0 ${NODE_W} ${NODE_H + 14}`} style={{ width: '100%', height: NODE_H + 14, overflow: 'visible' }}>
           <polygon
             points={`${NODE_W / 2},2 ${NODE_W - 2},${(NODE_H + 14) / 2} ${NODE_W / 2},${NODE_H + 12} 2,${(NODE_H + 14) / 2}`}
-            fill="#fff7ed"
-            stroke={strokeSel || '#d97706'}
+            fill="#fdf1de"
+            stroke={strokeSel || '#ee7c2b'}
             strokeWidth="1.5"
           />
           <text
             x={NODE_W / 2}
             y={(NODE_H + 14) / 2 + 4}
             textAnchor="middle"
-            fill="#78350f"
+            fill="#7a3e10"
             fontSize="10.5"
             fontWeight="600"
           >
@@ -227,15 +228,15 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
         <svg viewBox={`0 0 ${NODE_W} ${NODE_H}`} style={{ width: '100%', height: NODE_H }}>
           <polygon
             points={`14,2 ${NODE_W - 2},2 ${NODE_W - 14},${NODE_H - 2} 2,${NODE_H - 2}`}
-            fill="#e0f2fe"
-            stroke={strokeSel || '#0284c7'}
+            fill="#e4f0f5"
+            stroke={strokeSel || '#3b7a9e'}
             strokeWidth="1.5"
           />
           <text
             x={NODE_W / 2}
             y={NODE_H / 2 + 4}
             textAnchor="middle"
-            fill="#0c4a6e"
+            fill="#244f69"
             fontSize="10.5"
             fontWeight="600"
           >
@@ -250,9 +251,9 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
           width: '100%',
           height: '100%',
           borderRadius: 6,
-          background: '#ffffff',
-          border: `1.5px solid ${strokeSel || '#64748b'}`,
-          color: '#1e293b',
+          background: '#fffaf2',
+          border: `1.5px solid ${strokeSel || '#cfae82'}`,
+          color: '#463f39',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -275,7 +276,7 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
       {!readOnly && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
           <button type="button" className="icon-btn-sm" onClick={addNode}>
-            + Node
+            {t('lienzo.diagram.addNode')}
           </button>
           {selectedNode && (
             <>
@@ -284,7 +285,7 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
                 className="board-title-input"
                 style={{ width: 110, padding: '2px 6px', fontSize: 11 }}
                 value={selectedNode.label}
-                aria-label="Node label"
+                aria-label={t('lienzo.process.nodeLabelAria')}
                 onChange={(e) =>
                   save(
                     baseNodes.map((n) =>
@@ -297,7 +298,7 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
                 className="dash-select"
                 style={{ padding: '2px 6px', fontSize: 10.5 }}
                 value={selectedNode.shape}
-                aria-label="Node shape"
+                aria-label={t('lienzo.process.nodeShapeAria')}
                 onChange={(e) =>
                   save(
                     baseNodes.map((n) =>
@@ -308,25 +309,27 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
                   )
                 }
               >
-                <option value="start">Start (Green pill)</option>
-                <option value="process">Process (Rect)</option>
-                <option value="decision">Decision (Diamond)</option>
-                <option value="io">Data (Parallelogram)</option>
-                <option value="end">End (Red pill)</option>
+                <option value="start">{t('lienzo.process.shape.start')}</option>
+                <option value="process">{t('lienzo.process.shape.process')}</option>
+                <option value="decision">{t('lienzo.process.shape.decision')}</option>
+                <option value="io">{t('lienzo.process.shape.io')}</option>
+                <option value="end">{t('lienzo.process.shape.end')}</option>
               </select>
               <button
                 type="button"
                 className={`icon-btn-sm ${linkingFrom === selectedNode.id ? 'active' : ''}`}
                 style={
                   linkingFrom === selectedNode.id
-                    ? { borderColor: '#74afff', color: '#74afff' }
+                    ? { borderColor: '#ee7c2b', color: '#ee7c2b' }
                     : undefined
                 }
                 onClick={() =>
                   setLinkingFrom((prev) => (prev === selectedNode.id ? null : selectedNode.id))
                 }
               >
-                {linkingFrom === selectedNode.id ? 'Click target...' : 'Connect'}
+                {linkingFrom === selectedNode.id
+                  ? t('lienzo.process.clickTarget')
+                  : t('lienzo.process.connect')}
               </button>
               <button
                 type="button"
@@ -334,7 +337,7 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
                 onClick={deleteSelected}
                 disabled={baseNodes.length <= 1}
               >
-                Del
+                {t('lienzo.process.del')}
               </button>
             </>
           )}
@@ -349,10 +352,10 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
           position: 'relative',
           flex: 1,
           minHeight: 190,
-          background: '#ffffff',
+          background: '#fffdf8',
           borderRadius: 6,
           overflow: 'auto',
-          border: '1px solid #cbd5e1',
+          border: '1px solid #e2cfb0',
         }}
       >
         <svg
@@ -375,7 +378,7 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
               refY="4"
               orient="auto"
             >
-              <path d="M0,0 L8,4 L0,8 Z" fill="#475569" />
+              <path d="M0,0 L8,4 L0,8 Z" fill="#756357" />
             </marker>
           </defs>
           {edges.map((edge) => {
@@ -393,7 +396,7 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
                 <path
                   d={d}
                   fill="none"
-                  stroke="#475569"
+                  stroke="#756357"
                   strokeWidth="1.4"
                   markerEnd={`url(#proc-arrow-${obj.id})`}
                 />
@@ -402,7 +405,7 @@ export const ProcessChartWidget: React.FC<ProcessChartWidgetProps> = ({
                     x={(from.x + NODE_W + to.x) / 2}
                     y={c2.y - 5}
                     textAnchor="middle"
-                    fill="#334155"
+                    fill="#463f39"
                     fontSize="9.5"
                     fontWeight="600"
                   >

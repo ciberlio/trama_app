@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { t } from '../../i18n/es';
 import type { LienzoObject } from '../../types/lienzo';
+import { DESERT_DUNE_CHART_COLORS } from '../../utils/paletteRemap';
 
 interface ChartWidgetProps {
   obj: LienzoObject;
@@ -7,13 +9,11 @@ interface ChartWidgetProps {
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
 }
 
-const COLORS = ['#74afff', '#ffce47', '#ff8a65', '#4ade80', '#a78bfa', '#38bdf8'];
-
 const DEFAULT_DATA = [
-  { label: 'Q1', value: 45, value2: 20 },
-  { label: 'Q2', value: 72, value2: 32 },
-  { label: 'Q3', value: 90, value2: 40 },
-  { label: 'Q4', value: 64, value2: 28 },
+  { label: 'T1', value: 45, value2: 20 },
+  { label: 'T2', value: 72, value2: 32 },
+  { label: 'T3', value: 90, value2: 40 },
+  { label: 'T4', value: 64, value2: 28 },
 ];
 
 export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdate }) => {
@@ -62,11 +62,18 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
             const y2 = y1 - h2;
             return (
               <g key={i}>
-                <rect x={x} y={y1} width={barW} height={h1} rx={3} fill={COLORS[i % COLORS.length]} />
+                <rect
+                  x={x}
+                  y={y1}
+                  width={barW}
+                  height={h1}
+                  rx={4}
+                  fill={DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length]}
+                />
                 {kind === 'stacked' && h2 > 0 && (
-                  <rect x={x} y={y2} width={barW} height={h2} rx={3} fill="#a78bfa" opacity={0.85} />
+                  <rect x={x} y={y2} width={barW} height={h2} rx={4} fill="#726a95" opacity={0.88} />
                 )}
-                <text x={x + barW / 2} y={148} textAnchor="middle" fill="#94a3b8" fontSize="10">
+                <text x={x + barW / 2} y={148} textAnchor="middle" fill="#756357" fontSize="10">
                   {d.label}
                 </text>
               </g>
@@ -89,13 +96,13 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
       const areaStr = `30,130 ${lineStr} ${pts[pts.length - 1]?.x || 30},130`;
       return (
         <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: '100%', display: 'block' }}>
-          <line x1="24" y1="130" x2="296" y2="130" stroke="#2c384e" strokeWidth="1" />
-          {kind === 'area' && <polygon points={areaStr} fill="#74afff" opacity="0.22" />}
-          <polyline fill="none" stroke="#74afff" strokeWidth="2.5" points={lineStr} />
+          <line x1="24" y1="130" x2="296" y2="130" stroke="#e2cfb0" strokeWidth="1.2" />
+          {kind === 'area' && <polygon points={areaStr} fill="#ee7c2b" opacity="0.2" />}
+          <polyline fill="none" stroke="#ee7c2b" strokeWidth="2.5" points={lineStr} />
           {pts.map((p, i) => (
             <g key={i}>
-              <circle cx={p.x} cy={p.y} r="4" fill="#ffce47" />
-              <text x={p.x} y="148" textAnchor="middle" fill="#94a3b8" fontSize="10">
+              <circle cx={p.x} cy={p.y} r="4" fill="#2a9d8f" stroke="#fffaf2" strokeWidth="1.2" />
+              <text x={p.x} y="148" textAnchor="middle" fill="#756357" fontSize="10">
                 {p.label}
               </text>
             </g>
@@ -122,20 +129,31 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
             const y2 = cy + r * Math.sin(endAngle);
             const large = endAngle - startAngle > Math.PI ? 1 : 0;
             const path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
-            return <path key={i} d={path} fill={COLORS[i % COLORS.length]} />;
+            return (
+              <path
+                key={i}
+                d={path}
+                fill={DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length]}
+              />
+            );
           })}
           {kind === 'donut' && (
             <>
-              <circle cx={cx} cy={cy} r={34} fill="#111620" />
-              <text x={cx} y={cy + 4} textAnchor="middle" fill="#eef2f7" fontSize="13" fontWeight="700">
+              <circle cx={cx} cy={cy} r={34} fill="#fffaf2" />
+              <text x={cx} y={cy + 4} textAnchor="middle" fill="#463f39" fontSize="13" fontWeight="700">
                 {total}
               </text>
             </>
           )}
           {data.slice(0, 6).map((d, i) => (
             <g key={i} transform={`translate(174, ${26 + i * 20})`}>
-              <rect width="10" height="10" rx="2" fill={COLORS[i % COLORS.length]} />
-              <text x="16" y="9" fill="#cbd5e1" fontSize="10.5">
+              <rect
+                width="10"
+                height="10"
+                rx="2"
+                fill={DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length]}
+              />
+              <text x="16" y="9" fill="#463f39" fontSize="10.5">
                 {d.label}: {d.value}
               </text>
             </g>
@@ -147,15 +165,21 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
     if (kind === 'scatter') {
       return (
         <svg viewBox="0 0 320 160" style={{ width: '100%', height: '100%', display: 'block' }}>
-          <line x1="28" y1="134" x2="298" y2="134" stroke="#2c384e" />
-          <line x1="28" y1="16" x2="28" y2="134" stroke="#2c384e" />
+          <line x1="28" y1="134" x2="298" y2="134" stroke="#e2cfb0" strokeWidth="1.2" />
+          <line x1="28" y1="16" x2="28" y2="134" stroke="#e2cfb0" strokeWidth="1.2" />
           {data.map((d, i) => {
             const x = 44 + ((i + 0.5) / data.length) * 240;
             const y = 128 - (d.value / maxVal) * 102;
             return (
               <g key={i}>
-                <circle cx={x} cy={y} r="6" fill={COLORS[i % COLORS.length]} opacity="0.9" />
-                <text x={x} y={y - 9} textAnchor="middle" fill="#94a3b8" fontSize="9.5">
+                <circle
+                  cx={x}
+                  cy={y}
+                  r="6"
+                  fill={DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length]}
+                  opacity="0.92"
+                />
+                <text x={x} y={y - 9} textAnchor="middle" fill="#756357" fontSize="9.5">
                   {d.label}
                 </text>
               </g>
@@ -180,15 +204,15 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
       return (
         <svg viewBox="0 0 320 164" style={{ width: '100%', height: '100%', display: 'block' }}>
           {[0.33, 0.66, 1].map((s) => (
-            <circle key={s} cx={cx} cy={cy} r={r * s} fill="none" stroke="#263044" />
+            <circle key={s} cx={cx} cy={cy} r={r * s} fill="none" stroke="#e2cfb0" />
           ))}
-          <polygon points={poly} fill="#74afff" fillOpacity="0.3" stroke="#74afff" strokeWidth="2" />
+          <polygon points={poly} fill="#ee7c2b" fillOpacity="0.26" stroke="#ee7c2b" strokeWidth="2" />
           {data.map((d, i) => {
             const a = (i / n) * Math.PI * 2 - Math.PI / 2;
             const lx = cx + (r + 14) * Math.cos(a);
             const ly = cy + (r + 14) * Math.sin(a);
             return (
-              <text key={i} x={lx} y={ly} textAnchor="middle" fill="#94a3b8" fontSize="9.5">
+              <text key={i} x={lx} y={ly} textAnchor="middle" fill="#756357" fontSize="9.5">
                 {d.label}
               </text>
             );
@@ -217,9 +241,9 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
                   style={{
                     width: `${pct}%`,
                     padding: '4px 8px',
-                    background: COLORS[i % COLORS.length],
-                    color: '#0b0e14',
-                    borderRadius: 3,
+                    background: DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length],
+                    color: '#ffffff',
+                    borderRadius: 4,
                     fontSize: 10.5,
                     fontWeight: 700,
                     display: 'flex',
@@ -242,20 +266,26 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
     const dash = Math.round(pct * 220);
     return (
       <svg viewBox="0 0 240 140" style={{ width: '100%', height: '100%', display: 'block' }}>
-        <path d="M 30 115 A 90 90 0 0 1 210 115" fill="none" stroke="#1e2636" strokeWidth="18" strokeLinecap="round" />
         <path
           d="M 30 115 A 90 90 0 0 1 210 115"
           fill="none"
-          stroke="#74afff"
+          stroke="#e2cfb0"
+          strokeWidth="18"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 30 115 A 90 90 0 0 1 210 115"
+          fill="none"
+          stroke="#ee7c2b"
           strokeWidth="18"
           strokeLinecap="round"
           strokeDasharray={`${dash} 283`}
         />
-        <text x="120" y="100" textAnchor="middle" fill="#eef2f7" fontSize="24" fontWeight="700">
+        <text x="120" y="100" textAnchor="middle" fill="#463f39" fontSize="24" fontWeight="700">
           {val}%
         </text>
-        <text x="120" y="122" textAnchor="middle" fill="#94a3b8" fontSize="11">
-          {data[0]?.label || 'Target'}
+        <text x="120" y="122" textAnchor="middle" fill="#756357" fontSize="11">
+          {data[0]?.label || t('lienzo.chart.defaultTarget')}
         </text>
       </svg>
     );
@@ -274,19 +304,19 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
             value={kind}
             onChange={(e) => onUpdate(obj.id, { chartKind: e.target.value as LienzoObject['chartKind'] })}
           >
-            <option value="bar">Bar chart</option>
-            <option value="stacked">Stacked bar</option>
-            <option value="line">Line chart</option>
-            <option value="area">Area chart</option>
-            <option value="pie">Pie chart</option>
-            <option value="donut">Donut chart</option>
-            <option value="scatter">Scatter plot</option>
-            <option value="radar">Radar chart</option>
-            <option value="funnel">Funnel chart</option>
-            <option value="gauge">Gauge KPI</option>
+            <option value="bar">{t('lienzo.chart.bar')}</option>
+            <option value="stacked">{t('lienzo.chart.stacked')}</option>
+            <option value="line">{t('lienzo.chart.line')}</option>
+            <option value="area">{t('lienzo.chart.area')}</option>
+            <option value="pie">{t('lienzo.chart.pie')}</option>
+            <option value="donut">{t('lienzo.chart.donut')}</option>
+            <option value="scatter">{t('lienzo.chart.scatter')}</option>
+            <option value="radar">{t('lienzo.chart.radar')}</option>
+            <option value="funnel">{t('lienzo.chart.funnel')}</option>
+            <option value="gauge">{t('lienzo.chart.gauge')}</option>
           </select>
           <button type="button" className="icon-btn-sm" onClick={() => setEditing((v) => !v)}>
-            {editing ? 'View chart' : 'Edit data'}
+            {editing ? t('lienzo.chart.viewChart') : t('lienzo.chart.editData')}
           </button>
         </div>
       )}
@@ -294,15 +324,19 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({ obj, readOnly, onUpdat
       {editing ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, overflow: 'auto' }}>
           <div style={{ display: 'flex', gap: 4 }}>
-            <button type="button" className="icon-btn-sm" onClick={addPoint}>+ Row</button>
-            <button type="button" className="icon-btn-sm" onClick={removePoint} disabled={data.length <= 1}>- Row</button>
+            <button type="button" className="icon-btn-sm" onClick={addPoint}>
+              {t('lienzo.chart.addRow')}
+            </button>
+            <button type="button" className="icon-btn-sm" onClick={removePoint} disabled={data.length <= 1}>
+              {t('lienzo.chart.removeRow')}
+            </button>
           </div>
           <table className="mini-table">
             <thead>
               <tr>
-                <th>Label</th>
-                <th>Value</th>
-                {kind === 'stacked' && <th>Series 2</th>}
+                <th>{t('lienzo.chart.colLabel')}</th>
+                <th>{t('lienzo.chart.colValue')}</th>
+                {kind === 'stacked' && <th>{t('lienzo.chart.colSeries2')}</th>}
               </tr>
             </thead>
             <tbody>

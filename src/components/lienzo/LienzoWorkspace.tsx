@@ -56,6 +56,8 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
+import { invertLienzoCommand } from '../../data/workspaceOps';
+import { t } from '../../i18n/es';
 import type {
   FocusSpace,
   FocusSpaceMode,
@@ -65,8 +67,8 @@ import type {
   LienzoObjectType,
   LienzoViewport,
 } from '../../types/lienzo';
-import { invertLienzoCommand } from '../../data/workspaceOps';
 import { newId, remapIds } from '../../utils/ids';
+import { remapDarkColorOr, remapLienzoObjectColors } from '../../utils/paletteRemap';
 import { CanvasObjectView } from './CanvasObjectView';
 import { type FlushFn, FlushRegistryProvider } from './flushRegistry';
 import { DEFAULT_PROCESS_EDGES, DEFAULT_PROCESS_NODES } from './ProcessChartWidget';
@@ -95,8 +97,8 @@ export interface LienzoWorkspaceProps {
 
 type ToolMode = 'select' | 'pan' | 'draw' | 'erase' | 'connect';
 
-function isContainerType(t: LienzoObjectType): boolean {
-  return t === 'frame' || t === 'swimlanes' || t === 'matrix';
+function isContainerType(type: LienzoObjectType): boolean {
+  return type === 'frame' || type === 'swimlanes' || type === 'matrix';
 }
 
 function getContainedSnapshot(container: LienzoObject, all: LienzoObject[]) {
@@ -122,38 +124,44 @@ function getContainedSnapshot(container: LienzoObject, all: LienzoObject[]) {
     }));
 }
 
+function getSpaceModeLabel(mode: FocusSpaceMode): string {
+  if (mode === 'guided') return t('lienzo.spaces.mode.guided');
+  if (mode === 'assigned') return t('lienzo.spaces.mode.assigned');
+  return t('lienzo.spaces.mode.off');
+}
+
 function describeCommand(cmd: LienzoCommand): string {
   switch (cmd.type) {
     case 'addObjects':
-      return `Add ${cmd.objects.length} object(s)`;
+      return t('lienzo.cmd.addObjects', { count: cmd.objects.length });
     case 'removeObjects':
-      return `Remove ${cmd.objects.length} object(s)`;
+      return t('lienzo.cmd.removeObjects', { count: cmd.objects.length });
     case 'moveObjects':
-      return `Move ${cmd.ids.length} object(s)`;
+      return t('lienzo.cmd.moveObjects', { count: cmd.ids.length });
     case 'patchObject':
-      return `Edit object`;
+      return t('lienzo.cmd.patchObject');
     case 'reorderObject':
-      return `Reorder layer`;
+      return t('lienzo.cmd.reorderObject');
     case 'addConnector':
-      return `Add connector`;
+      return t('lienzo.cmd.addConnector');
     case 'removeConnector':
-      return `Remove connector`;
+      return t('lienzo.cmd.removeConnector');
     case 'addComment':
-      return `Add comment`;
+      return t('lienzo.cmd.addComment');
     case 'removeComment':
-      return `Remove comment`;
+      return t('lienzo.cmd.removeComment');
     case 'patchComment':
-      return `Edit comment`;
+      return t('lienzo.cmd.patchComment');
     case 'addSpace':
-      return `Add space`;
+      return t('lienzo.cmd.addSpace');
     case 'removeSpace':
-      return `Remove space`;
+      return t('lienzo.cmd.removeSpace');
     case 'patchSpace':
-      return `Update space`;
+      return t('lienzo.cmd.patchSpace');
     case 'setSpaceMode':
-      return `Space mode → ${cmd.after}`;
+      return t('lienzo.cmd.setSpaceMode', { mode: getSpaceModeLabel(cmd.after) });
     case 'batch':
-      return `Batch (${cmd.commands.length})`;
+      return t('lienzo.cmd.batch', { count: cmd.commands.length });
   }
 }
 
@@ -398,55 +406,63 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       const center = getViewportCenter();
 
       const defaults: Partial<Record<LienzoObjectType, Partial<LienzoObject>>> = {
-        sticky: { width: 200, height: 160, text: 'New sticky note', color: '#ffce47' },
-        text: { width: 200, height: 60, text: 'Heading text' },
+        sticky: { width: 200, height: 160, text: 'Nueva nota adhesiva', color: '#f6d57a' },
+        text: { width: 200, height: 60, text: 'Texto de título' },
         richtext: {
           width: 380,
           height: 240,
-          title: 'Rich text',
-          text: '<h3>Rich text</h3><p>Format with <strong>bold</strong>, <em>italic</em>, lists, headings, and colors.</p>',
+          title: 'Texto enriquecido',
+          text: '<h3>Texto enriquecido</h3><p>Da formato con <strong>negrita</strong>, <em>cursiva</em>, listas, encabezados y colores.</p>',
         },
         markdown: {
           width: 280,
           height: 180,
-          title: 'Markdown note',
-          text: '# Notes\n- Key point 1\n- Key point 2',
+          title: 'Nota Markdown',
+          text: '# Notas\n- Punto clave 1\n- Punto clave 2',
         },
         table: {
           width: 360,
           height: 190,
-          title: 'Table',
+          title: 'Tabla',
           rows: [
-            ['Name', 'Status', 'Owner'],
-            ['Task A', 'Done', 'Alex'],
-            ['Task B', 'In progress', 'Sam'],
+            ['Nombre', 'Estado', 'Responsable'],
+            ['Tarea A', 'Completado', 'Ana'],
+            ['Tarea B', 'En progreso', 'Luis'],
           ],
         },
         'code-snippet': {
           width: 340,
           height: 190,
-          title: 'Code snippet',
+          title: 'Bloque de código',
           language: 'javascript',
-          text: '// Write or paste code here\nexport const ready = true;',
+          text: '// Escribe o pega código aquí\nexport const listo = true;',
         },
-        shape: { width: 170, height: 84, text: 'Process step', shapeKind: 'rounded', color: '#1e293b' },
-        frame: { width: 460, height: 300, title: 'New frame', color: '#7c3aed' },
+        shape: {
+          width: 170,
+          height: 84,
+          text: 'Paso del proceso',
+          shapeKind: 'rounded',
+          color: '#f4e8d0',
+          borderColor: '#3b7a9e',
+          textColor: '#463f39',
+        },
+        frame: { width: 460, height: 300, title: 'Nuevo marco', color: '#2a9d8f' },
         swimlanes: {
           width: 520,
           height: 300,
-          title: 'Swimlanes',
-          rows: [['Lane 1 — Intake', 'Lane 2 — Build', 'Lane 3 — Review']],
+          title: 'Carriles',
+          rows: [['Carril 1 — Entrada', 'Carril 2 — Desarrollo', 'Carril 3 — Revisión']],
         },
         matrix: {
           width: 440,
           height: 300,
-          title: 'Matrix 2×2',
+          title: 'Matriz 2×2',
           rows: [
             [
-              'High Impact / Low Effort',
-              'High Impact / High Effort',
-              'Low Impact / Low Effort',
-              'Low Impact / High Effort',
+              'Alto impacto / Bajo esfuerzo',
+              'Alto impacto / Alto esfuerzo',
+              'Bajo impacto / Bajo esfuerzo',
+              'Bajo impacto / Alto esfuerzo',
             ],
           ],
         },
@@ -454,87 +470,87 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           width: 460,
           height: 150,
           title: 'SmartArt',
-          rows: [['Discover', 'Design', 'Build', 'Launch']],
+          rows: [['Descubrir', 'Diseñar', 'Construir', 'Lanzar']],
         },
-        hierarchy: { width: 420, height: 230, title: 'Hierarchy & trees' },
-        fishbone: { width: 480, height: 240, title: 'Fishbone (Ishikawa)' },
+        hierarchy: { width: 420, height: 230, title: 'Jerarquía y árboles' },
+        fishbone: { width: 480, height: 240, title: 'Espina de pescado (Ishikawa)' },
         erd: {
           width: 320,
           height: 190,
-          title: 'Entity (ERD)',
+          title: 'Entidad (ERD)',
           rows: [
             ['id', 'uuid', 'PK'],
-            ['title', 'text', ''],
-            ['board_id', 'uuid', 'FK'],
+            ['titulo', 'text', ''],
+            ['hilo_id', 'uuid', 'FK'],
           ],
         },
         flowchart: {
           width: 480,
           height: 155,
-          title: 'Flowchart',
-          rows: [['Step one', 'Step two', 'Step three']],
+          title: 'Diagrama de flujo',
+          rows: [['Paso uno', 'Paso dos', 'Paso tres']],
         },
         process: {
           width: 580,
           height: 280,
-          title: 'Process',
+          title: 'Proceso',
           processNodes: DEFAULT_PROCESS_NODES.map((n) => ({ ...n })),
           processEdges: DEFAULT_PROCESS_EDGES.map((e) => ({ ...e })),
         },
         sequence: {
           width: 400,
           height: 220,
-          title: 'Flow & sequence',
-          text: 'Client -> App: Open board\nApp -> Storage: Load JSON\nStorage -> App: Board data',
+          title: 'Secuencia',
+          text: 'Cliente -> App: Abrir lienzo\nApp -> Almacén: Cargar JSON\nAlmacén -> App: Datos listos',
         },
         venn: {
           width: 360,
           height: 230,
-          title: 'Venn diagram',
-          rows: [['Set A', 'Overlap', 'Set B']],
+          title: 'Diagrama de Venn',
+          rows: [['Conjunto A', 'Intersección', 'Conjunto B']],
         },
         timeline: {
           width: 480,
           height: 190,
-          title: 'Timeline',
+          title: 'Línea de tiempo',
           rows: [
-            ['Q1', 'Kickoff'],
-            ['Q2', 'Beta'],
-            ['Q3', 'Launch'],
+            ['T1', 'Inicio'],
+            ['T2', 'Beta'],
+            ['T3', 'Lanzamiento'],
           ],
         },
         chart: {
           width: 380,
           height: 250,
-          title: 'Data chart',
+          title: 'Gráfico de datos',
           chartKind: 'bar',
           chartData: [
-            { label: 'Q1', value: 45, value2: 20 },
-            { label: 'Q2', value: 72, value2: 32 },
-            { label: 'Q3', value: 90, value2: 40 },
-            { label: 'Q4', value: 64, value2: 28 },
+            { label: 'T1', value: 45, value2: 20 },
+            { label: 'T2', value: 72, value2: 32 },
+            { label: 'T3', value: 90, value2: 40 },
+            { label: 'T4', value: 64, value2: 28 },
           ],
         },
-        image: { width: 300, height: 220, title: 'Image', url: '' },
+        image: { width: 300, height: 220, title: 'Imagen', url: '' },
         spreadsheet: {
           width: 380,
           height: 210,
-          title: 'Spreadsheet',
+          title: 'Hoja de cálculo',
           rows: [
-            ['Item', 'Owner', 'Value'],
-            ['Alpha', 'Alex', '120'],
-            ['Beta', 'Sam', '240'],
+            ['Elemento', 'Responsable', 'Valor'],
+            ['Alfa', 'Ana', '120'],
+            ['Beta', 'Luis', '240'],
           ],
         },
-        calendar: { width: 420, height: 320, title: 'Calendar', calendarEvents: [] },
+        calendar: { width: 420, height: 320, title: 'Calendario', calendarEvents: [] },
         gantt: {
           width: 520,
           height: 270,
           title: 'Gantt',
           ganttTasks: [
-            { id: newId('gt'), name: 'Discovery', start: 0, duration: 3, progress: 100, color: '#3b82f6' },
-            { id: newId('gt'), name: 'Design', start: 2, duration: 3, progress: 60, color: '#8b5cf6' },
-            { id: newId('gt'), name: 'Build', start: 4, duration: 4, progress: 25, color: '#10b981' },
+            { id: newId('gt'), name: 'Descubrimiento', start: 0, duration: 3, progress: 100, color: '#3b7a9e' },
+            { id: newId('gt'), name: 'Diseño', start: 2, duration: 3, progress: 60, color: '#ee7c2b' },
+            { id: newId('gt'), name: 'Desarrollo', start: 4, duration: 4, progress: 25, color: '#2a9d8f' },
           ],
         },
         kanban: {
@@ -542,48 +558,48 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           height: 310,
           title: 'Kanban',
           kanbanColumns: [
-            { id: newId('kc'), title: 'To Do', cards: [{ id: newId('kk'), text: 'Task 1' }] },
-            { id: newId('kc'), title: 'Doing', cards: [{ id: newId('kk'), text: 'Task 2' }] },
-            { id: newId('kc'), title: 'Done', cards: [] },
+            { id: newId('kc'), title: 'Por hacer', cards: [{ id: newId('kk'), text: 'Tarea 1' }] },
+            { id: newId('kc'), title: 'En curso', cards: [{ id: newId('kk'), text: 'Tarea 2' }] },
+            { id: newId('kc'), title: 'Completado', cards: [] },
           ],
         },
         hub: {
           width: 560,
           height: 300,
-          title: 'Hub',
+          title: 'Base multi-vista',
           hubView: 'table',
           hubRecords: [
-            { id: newId('hr'), name: 'Record 1', status: 'In progress', owner: 'Local', priority: 'High' },
-            { id: newId('hr'), name: 'Record 2', status: 'Done', owner: 'Alex', priority: 'Medium' },
+            { id: newId('hr'), name: 'Registro 1', status: 'In progress', owner: 'Local', priority: 'High' },
+            { id: newId('hr'), name: 'Registro 2', status: 'Done', owner: 'Ana', priority: 'Medium' },
           ],
         },
         equation: {
           width: 360,
           height: 260,
-          title: 'Equation & graphing',
+          title: 'Ecuación y gráfica',
           equationMode: 'graph',
           text: 'sin(x) * 3',
         },
         video: { width: 420, height: 280, title: 'Video', url: '' },
-        webpage: { width: 480, height: 340, title: 'Web page', url: '' },
+        webpage: { width: 480, height: 340, title: 'Página web', url: '' },
         html: {
           width: 520,
           height: 300,
-          title: 'HTML embed',
-          text: '<style>\n  body { font-family: system-ui; padding: 12px; background: #0f172a; color: #f8fafc; margin: 0; }\n  .card { padding: 12px; border-radius: 6px; background: #1e293b; border: 1px solid #3b82f6; }\n</style>\n<div class="card">\n  <h3 style="margin:0 0 6px">Live HTML block</h3>\n  <p style="margin:0;font-size:13px;color:#94a3b8">Edit HTML/CSS to update live.</p>\n</div>',
+          title: 'Bloque HTML',
+          text: '<style>\n  body { font-family: "Lexend", system-ui, sans-serif; padding: 12px; background: #fffaf2; color: #463f39; margin: 0; }\n  .card { padding: 12px; border-radius: 8px; background: #f4e8d0; border: 1px solid #ee7c2b; }\n</style>\n<div class="card">\n  <h3 style="margin:0 0 6px">Bloque HTML en vivo</h3>\n  <p style="margin:0;font-size:13px;color:#756357">Edita el código HTML/CSS para actualizar en tiempo real.</p>\n</div>',
         },
-        pdf: { width: 440, height: 340, title: 'PDF document', url: '' },
-        drawing: { width: 10, height: 10, points: [] },
-        'hilo-view': { width: 440, height: 280, title: 'Live Hilo View', viewKind: 'table', sourceHiloId: hiloId },
-        'hilo-card': { width: 260, height: 160, title: 'Live Hilo Card', sourceHiloId: hiloId },
-        'hilo-ref': { width: 260, height: 140, title: 'Hilo Reference', targetHiloId: hiloId },
+        pdf: { width: 440, height: 340, title: 'Documento PDF', url: '' },
+        drawing: { width: 10, height: 10, points: [], color: '#ee7c2b' },
+        'hilo-view': { width: 440, height: 280, title: 'Vista viva del Hilo', viewKind: 'table', sourceHiloId: hiloId },
+        'hilo-card': { width: 260, height: 160, title: 'Tarjeta viva', sourceHiloId: hiloId },
+        'hilo-ref': { width: 260, height: 140, title: 'Referencia a Hilo', targetHiloId: hiloId },
       };
 
       const def = defaults[type] || {};
       const width = overrides?.width ?? def.width ?? 220;
       const height = overrides?.height ?? def.height ?? 150;
 
-      const obj: LienzoObject = {
+      const obj = remapLienzoObjectColors({
         id,
         type,
         x: Math.round(center.x - width / 2),
@@ -592,7 +608,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         height,
         ...def,
         ...overrides,
-      };
+      });
 
       dispatchCommand({ type: 'addObjects', objects: [obj] });
       setSelectedId(id);
@@ -683,8 +699,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           y: container.y + 44 + row * 140,
           width: 170,
           height: 120,
-          text: 'New note',
-          color: '#ffce47',
+          text: 'Nueva nota',
+          color: '#f6d57a',
         };
         dispatchCommand({ type: 'addObjects', objects: [sticky] });
         setSelectedId(sticky.id);
@@ -752,7 +768,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         if (readOnly) return;
         if (!connectFromId) {
           setConnectFromId(id);
-          showToast('Click a second object to connect');
+          showToast(t('lienzo.toast.connectSecond'));
         } else if (connectFromId !== id) {
           dispatchCommand({
             type: 'addConnector',
@@ -828,6 +844,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           y: 0,
           width: 1,
           height: 1,
+          color: '#ee7c2b',
           points: [{ x, y }],
         };
         setDrawingStroke(newDraw);
@@ -1015,7 +1032,6 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       commitViewport({ ...viewportRef.current, zoom: clamped });
     };
 
-    // Native non-passive wheel zoom (commits viewport after settle, never on every tick)
     useEffect(() => {
       const el = canvasRef.current;
       if (!el) return;
@@ -1100,12 +1116,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       const center = getViewportCenter();
       const newSpace: FocusSpace = {
         id: newId('spc'),
-        name: `Space ${idx}`,
+        name: t('lienzo.spaces.defaultName', { index: idx }),
         x: Math.round(center.x - 280),
         y: Math.round(center.y - 180),
         width: 560,
         height: 360,
-        color: '#7c3aed',
+        color: '#2a9d8f',
       };
       dispatchCommand({ type: 'addSpace', space: newSpace });
       setActiveSpaceId(newSpace.id);
@@ -1150,7 +1166,6 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       commitViewport({ x, y, zoom: Number(zoom.toFixed(2)) });
     };
 
-    // Export quick helpers (Lienzo JSON / CSV)
     const exportLienzoJson = () => {
       const payload = { title, hiloId, lienzo: lienzoRef.current };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -1160,12 +1175,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'lienzo'}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Lienzo JSON exported');
+      showToast(t('lienzo.toast.jsonExported'));
     };
 
     const exportCsv = () => {
       const rows = [
-        ['id', 'type', 'x', 'y', 'width', 'height', 'title_or_text'],
+        ['id', 'tipo', 'x', 'y', 'ancho', 'alto', 'titulo_o_texto'],
         ...lienzo.objects.map((o) => [
           o.id,
           o.type,
@@ -1186,7 +1201,6 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       URL.revokeObjectURL(url);
     };
 
-    // Compose rendered objects with transient drag/resize/drawing state
     const renderedObjects = useMemo(() => {
       const mapped = lienzo.objects.map((o) => {
         if (dragOffset && dragOffset.ids.has(o.id)) {
@@ -1252,7 +1266,11 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                   onPointerDown={(e) => e.stopPropagation()}
                 >
                   <span style={{ fontSize: 12, fontWeight: 600 }}>
-                    Slide {presentIdx + 1}/{frames.length}: {cur?.title || 'Frame'}
+                    {t('lienzo.present.slide', {
+                      current: presentIdx + 1,
+                      total: frames.length,
+                      title: cur?.title || t('lienzo.add.frame'),
+                    })}
                   </span>
                   <button
                     type="button"
@@ -1274,7 +1292,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       }
                     }}
                   >
-                    Prev
+                    {t('lienzo.present.prev')}
                   </button>
                   <button
                     type="button"
@@ -1296,10 +1314,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       }
                     }}
                   >
-                    Next
+                    {t('lienzo.present.next')}
                   </button>
                   <button type="button" className="icon-btn-sm danger" onClick={() => setPresentIdx(null)}>
-                    Exit
+                    {t('lienzo.present.exit')}
                   </button>
                 </div>
               );
@@ -1322,7 +1340,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     refY="4"
                     orient="auto"
                   >
-                    <path d="M0,0 L8,4 L0,8 Z" fill="#64748b" />
+                    <path d="M0,0 L8,4 L0,8 Z" fill="#8a7768" />
                   </marker>
                 </defs>
                 {lienzo.connectors.map((c) => {
@@ -1340,7 +1358,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       y1={y1}
                       x2={x2}
                       y2={y2}
-                      stroke="#64748b"
+                      stroke="#8a7768"
                       strokeWidth={2}
                       markerEnd={`url(#lienzo-arrow-${hiloId})`}
                     />
@@ -1348,51 +1366,30 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 })}
               </svg>
 
-              {renderedSpaces.map((sp) => (
-                <div
-                  key={sp.id}
-                  className={`canvas-space ${spaceMode !== 'off' && activeSpaceId === sp.id ? 'confined' : ''}`}
-                  style={{
-                    left: sp.x,
-                    top: sp.y,
-                    width: sp.width,
-                    height: sp.height,
-                    borderColor: sp.color || '#7c3aed',
-                  }}
-                >
+              {renderedSpaces.map((sp) => {
+                const spaceColor = remapDarkColorOr(sp.color, '#2a9d8f');
+                return (
                   <div
-                    className="canvas-space-badge"
-                    style={{ backgroundColor: sp.color || '#7c3aed' }}
-                    onPointerDown={(e) => {
-                      if (e.button === 1) return;
-                      e.stopPropagation();
-                      if (readOnly) return;
-                      setActiveSpaceId(sp.id);
-                      dragState.current = {
-                        kind: 'space-move',
-                        startX: e.clientX,
-                        startY: e.clientY,
-                        origX: sp.x,
-                        origY: sp.y,
-                        origW: sp.width,
-                        origH: sp.height,
-                        spaceId: sp.id,
-                      };
+                    key={sp.id}
+                    className={`canvas-space ${spaceMode !== 'off' && activeSpaceId === sp.id ? 'confined' : ''}`}
+                    style={{
+                      left: sp.x,
+                      top: sp.y,
+                      width: sp.width,
+                      height: sp.height,
+                      borderColor: spaceColor,
                     }}
                   >
-                    <Grip size={11} />
-                    <span>{sp.name}</span>
-                  </div>
-                  {!readOnly && (
                     <div
-                      className="canvas-space-resize"
-                      title="Resize space"
+                      className="canvas-space-badge"
+                      style={{ backgroundColor: spaceColor }}
                       onPointerDown={(e) => {
                         if (e.button === 1) return;
                         e.stopPropagation();
+                        if (readOnly) return;
                         setActiveSpaceId(sp.id);
                         dragState.current = {
-                          kind: 'space-resize',
+                          kind: 'space-move',
                           startX: e.clientX,
                           startY: e.clientY,
                           origX: sp.x,
@@ -1402,10 +1399,34 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                           spaceId: sp.id,
                         };
                       }}
-                    />
-                  )}
-                </div>
-              ))}
+                    >
+                      <Grip size={11} />
+                      <span>{sp.name}</span>
+                    </div>
+                    {!readOnly && (
+                      <div
+                        className="canvas-space-resize"
+                        title={t('lienzo.spaces.resize')}
+                        onPointerDown={(e) => {
+                          if (e.button === 1) return;
+                          e.stopPropagation();
+                          setActiveSpaceId(sp.id);
+                          dragState.current = {
+                            kind: 'space-resize',
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            origX: sp.x,
+                            origY: sp.y,
+                            origW: sp.width,
+                            origH: sp.height,
+                            spaceId: sp.id,
+                          };
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
 
               {[...renderedObjects]
                 .sort((a, b) => Number(isContainerType(b.type)) - Number(isContainerType(a.type)))
@@ -1434,7 +1455,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                   <input
                     type="text"
                     className="board-title-input"
-                    aria-label="Board title"
+                    aria-label={t('lienzo.boardTitleAria')}
                     value={title}
                     readOnly={readOnly}
                     onChange={(e) => onTitleChange(e.target.value)}
@@ -1458,8 +1479,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                   <button
                     type="button"
                     className={`icon-square-btn ${readOnly ? 'active' : ''}`}
-                    title={readOnly ? 'Switch to edit mode' : 'View-only mode'}
-                    aria-label="Toggle view-only mode"
+                    title={readOnly ? t('lienzo.viewOnly.on') : t('lienzo.viewOnly.off')}
+                    aria-label={t('lienzo.viewOnly.aria')}
                     onClick={() => setReadOnly((v) => !v)}
                   >
                     <Eye size={14} />
@@ -1472,14 +1493,14 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     className={`mode-tab ${sidebarTab === 'basic' ? 'active' : ''}`}
                     onClick={() => setSidebarTab('basic')}
                   >
-                    Basic
+                    {t('lienzo.mode.basic')}
                   </button>
                   <button
                     type="button"
                     className={`mode-tab ${sidebarTab === 'advanced' ? 'active' : ''}`}
                     onClick={() => setSidebarTab('advanced')}
                   >
-                    Advanced
+                    {t('lienzo.mode.advanced')}
                   </button>
                 </div>
 
@@ -1490,7 +1511,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     onClick={() => setTool('select')}
                   >
                     <MousePointer size={13} />
-                    <span>Select</span>
+                    <span>{t('lienzo.tool.select')}</span>
                   </button>
                   <button
                     type="button"
@@ -1498,7 +1519,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     onClick={() => setTool('pan')}
                   >
                     <Hand size={13} />
-                    <span>Pan</span>
+                    <span>{t('lienzo.tool.pan')}</span>
                   </button>
                   <button
                     type="button"
@@ -1506,7 +1527,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     onClick={() => setTool('draw')}
                   >
                     <Pencil size={13} />
-                    <span>Draw</span>
+                    <span>{t('lienzo.tool.draw')}</span>
                   </button>
                   <button
                     type="button"
@@ -1514,7 +1535,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     onClick={() => setTool('erase')}
                   >
                     <Eraser size={13} />
-                    <span>Erase</span>
+                    <span>{t('lienzo.tool.erase')}</span>
                   </button>
                   <button
                     type="button"
@@ -1525,57 +1546,57 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     }}
                   >
                     <GitBranch size={13} />
-                    <span>Connect</span>
+                    <span>{t('lienzo.tool.connect')}</span>
                   </button>
                   <button type="button" className="tool-btn" onClick={handleUndo} disabled={undoStack.length === 0}>
                     <Undo2 size={13} />
-                    <span>Undo</span>
+                    <span>{t('lienzo.tool.undo')}</span>
                   </button>
                   <button type="button" className="tool-btn" onClick={handleRedo} disabled={redoStack.length === 0}>
                     <Redo2 size={13} />
-                    <span>Redo</span>
+                    <span>{t('lienzo.tool.redo')}</span>
                   </button>
                 </div>
 
                 {/* Insert Section */}
                 <div className="sidebar-accordion">
                   <button type="button" className="accordion-trigger" onClick={() => toggleSection('insert')}>
-                    <span>Insert</span>
+                    <span>{t('lienzo.section.insert')}</span>
                     {openSections.insert ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                   </button>
                   {openSections.insert && (
                     <div className="tool-grid-2">
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('sticky')}>
                         <StickyNote size={13} />
-                        <span>Sticky</span>
+                        <span>{t('lienzo.add.sticky')}</span>
                       </button>
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('text')}>
                         <Type size={13} />
-                        <span>Text</span>
+                        <span>{t('lienzo.add.text')}</span>
                       </button>
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('richtext')}>
                         <Type size={13} />
-                        <span>Rich text</span>
+                        <span>{t('lienzo.add.richtext')}</span>
                       </button>
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('markdown')}>
                         <FileText size={13} />
-                        <span>Markdown</span>
+                        <span>{t('lienzo.add.markdown')}</span>
                       </button>
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('shape')}>
                         <Square size={13} />
-                        <span>Shape</span>
+                        <span>{t('lienzo.add.shape')}</span>
                       </button>
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('table')}>
                         <Table size={13} />
-                        <span>Table</span>
+                        <span>{t('lienzo.add.table')}</span>
                       </button>
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('image')}>
                         <ImageIcon size={13} />
-                        <span>Image</span>
+                        <span>{t('lienzo.add.image')}</span>
                       </button>
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('code-snippet')}>
                         <FileCode size={13} />
-                        <span>Code snippet</span>
+                        <span>{t('lienzo.add.codeSnippet')}</span>
                       </button>
                     </div>
                   )}
@@ -1584,22 +1605,22 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 {/* Frames & containers */}
                 <div className="sidebar-accordion">
                   <button type="button" className="accordion-trigger" onClick={() => toggleSection('frames')}>
-                    <span>Frames &amp; containers</span>
+                    <span>{t('lienzo.section.frames')}</span>
                     {openSections.frames ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                   </button>
                   {openSections.frames && (
                     <div className="tool-grid-2">
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('frame')}>
                         <Frame size={13} />
-                        <span>Frame</span>
+                        <span>{t('lienzo.add.frame')}</span>
                       </button>
                       <button type="button" className="tool-btn primary-fill" onClick={() => addObject('swimlanes')}>
                         <Rows3 size={13} />
-                        <span>Swimlanes</span>
+                        <span>{t('lienzo.add.swimlanes')}</span>
                       </button>
                       <button type="button" className="tool-btn primary-fill full" onClick={() => addObject('matrix')}>
                         <Grid2x2 size={13} />
-                        <span>Matrix 2×2</span>
+                        <span>{t('lienzo.add.matrix')}</span>
                       </button>
                     </div>
                   )}
@@ -1611,62 +1632,62 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     {/* Diagrams */}
                     <div className="sidebar-accordion">
                       <button type="button" className="accordion-trigger" onClick={() => toggleSection('diagrams')}>
-                        <span>Diagrams</span>
+                        <span>{t('lienzo.section.diagrams')}</span>
                         {openSections.diagrams ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                       </button>
                       {openSections.diagrams && (
                         <div className="tool-grid-2">
                           <button type="button" className="tool-btn primary-fill" onClick={() => addObject('smartart')}>
                             <Layers size={13} />
-                            <span>SmartArt</span>
+                            <span>{t('lienzo.add.smartart')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill" onClick={() => addObject('flowchart')}>
                             <Workflow size={13} />
-                            <span>Flowchart</span>
+                            <span>{t('lienzo.add.flowchart')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('process', { title: 'Process' })}
+                            onClick={() => addObject('process', { title: t('lienzo.add.process') })}
                           >
                             <Workflow size={13} />
-                            <span>Process chart</span>
+                            <span>{t('lienzo.add.process')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('hierarchy', { title: 'Mind map', diagramKind: 'mindmap' })}
+                            onClick={() => addObject('hierarchy', { title: t('lienzo.add.mindmap'), diagramKind: 'mindmap' })}
                           >
                             <Network size={13} />
-                            <span>Mind map</span>
+                            <span>{t('lienzo.add.mindmap')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('hierarchy', { title: 'Org chart', diagramKind: 'org' })}
+                            onClick={() => addObject('hierarchy', { title: t('lienzo.add.orgchart'), diagramKind: 'org' })}
                           >
                             <Network size={13} />
-                            <span>Org chart</span>
+                            <span>{t('lienzo.add.orgchart')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill" onClick={() => addObject('fishbone')}>
                             <GitBranch size={13} />
-                            <span>Fishbone</span>
+                            <span>{t('lienzo.add.fishbone')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill" onClick={() => addObject('erd')}>
                             <Database size={13} />
-                            <span>Entity ERD</span>
+                            <span>{t('lienzo.add.erd')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill" onClick={() => addObject('sequence')}>
                             <Code2 size={13} />
-                            <span>Sequence</span>
+                            <span>{t('lienzo.add.sequence')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill" onClick={() => addObject('venn')}>
                             <Layers size={13} />
-                            <span>Venn</span>
+                            <span>{t('lienzo.add.venn')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill" onClick={() => addObject('timeline')}>
                             <GanttChart size={13} />
-                            <span>Timeline</span>
+                            <span>{t('lienzo.add.timeline')}</span>
                           </button>
                         </div>
                       )}
@@ -1675,7 +1696,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     {/* Charts */}
                     <div className="sidebar-accordion">
                       <button type="button" className="accordion-trigger" onClick={() => toggleSection('charts')}>
-                        <span>Charts</span>
+                        <span>{t('lienzo.section.charts')}</span>
                         {openSections.charts ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                       </button>
                       {openSections.charts && (
@@ -1683,82 +1704,82 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Bar chart', chartKind: 'bar' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.bar'), chartKind: 'bar' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Bar</span>
+                            <span>{t('lienzo.chart.short.bar')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Stacked bar', chartKind: 'stacked' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.stacked'), chartKind: 'stacked' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Stacked</span>
+                            <span>{t('lienzo.chart.short.stacked')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Line chart', chartKind: 'line' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.line'), chartKind: 'line' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Line</span>
+                            <span>{t('lienzo.chart.short.line')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Area chart', chartKind: 'area' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.area'), chartKind: 'area' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Area</span>
+                            <span>{t('lienzo.chart.short.area')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Pie chart', chartKind: 'pie' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.pie'), chartKind: 'pie' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Pie</span>
+                            <span>{t('lienzo.chart.short.pie')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Donut chart', chartKind: 'donut' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.donut'), chartKind: 'donut' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Donut</span>
+                            <span>{t('lienzo.chart.short.donut')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Scatter plot', chartKind: 'scatter' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.scatter'), chartKind: 'scatter' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Scatter</span>
+                            <span>{t('lienzo.chart.short.scatter')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Radar chart', chartKind: 'radar' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.radar'), chartKind: 'radar' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Radar</span>
+                            <span>{t('lienzo.chart.short.radar')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Funnel chart', chartKind: 'funnel' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.funnel'), chartKind: 'funnel' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Funnel</span>
+                            <span>{t('lienzo.chart.short.funnel')}</span>
                           </button>
                           <button
                             type="button"
                             className="tool-btn primary-fill"
-                            onClick={() => addObject('chart', { title: 'Gauge KPI', chartKind: 'gauge' })}
+                            onClick={() => addObject('chart', { title: t('lienzo.chart.gauge'), chartKind: 'gauge' })}
                           >
                             <BarChart3 size={13} />
-                            <span>Gauge</span>
+                            <span>{t('lienzo.chart.short.gauge')}</span>
                           </button>
                         </div>
                       )}
@@ -1767,34 +1788,34 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     {/* Planning & Data */}
                     <div className="sidebar-accordion">
                       <button type="button" className="accordion-trigger" onClick={() => toggleSection('planning')}>
-                        <span>Planning &amp; data</span>
+                        <span>{t('lienzo.section.planning')}</span>
                         {openSections.planning ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                       </button>
                       {openSections.planning && (
                         <div className="tool-grid-2">
                           <button type="button" className="tool-btn primary-fill full" onClick={() => addObject('spreadsheet')}>
                             <Table size={13} />
-                            <span>Spreadsheet</span>
+                            <span>{t('lienzo.add.spreadsheet')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill full" onClick={() => addObject('calendar')}>
                             <Calendar size={13} />
-                            <span>Calendar</span>
+                            <span>{t('lienzo.add.calendar')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill full" onClick={() => addObject('gantt')}>
                             <GanttChart size={13} />
-                            <span>+ Gantt</span>
+                            <span>{t('lienzo.add.gantt')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill full" onClick={() => addObject('kanban')}>
                             <Kanban size={13} />
-                            <span>+ Kanban</span>
+                            <span>{t('lienzo.add.kanban')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill full" onClick={() => addObject('hub')}>
                             <LayoutGrid size={13} />
-                            <span>Hub</span>
+                            <span>{t('lienzo.add.hub')}</span>
                           </button>
                           <button type="button" className="tool-btn primary-fill full" onClick={() => addObject('equation')}>
                             <Sigma size={13} />
-                            <span>Equation</span>
+                            <span>{t('lienzo.add.equation')}</span>
                           </button>
                         </div>
                       )}
@@ -1803,31 +1824,31 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     {/* Embeds */}
                     <div className="sidebar-accordion">
                       <button type="button" className="accordion-trigger" onClick={() => toggleSection('embeds')}>
-                        <span>Embeds</span>
+                        <span>{t('lienzo.section.embeds')}</span>
                         {openSections.embeds ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                       </button>
                       {openSections.embeds && (
                         <>
-                          <div className="sub-label">Insert</div>
+                          <div className="sub-label">{t('lienzo.embeds.insert')}</div>
                           <div className="tool-grid-2">
                             <button type="button" className="tool-btn primary-fill" onClick={() => addObject('video')}>
                               <Video size={13} />
-                              <span>Video</span>
+                              <span>{t('lienzo.add.video')}</span>
                             </button>
                             <button type="button" className="tool-btn primary-fill" onClick={() => addObject('webpage')}>
                               <Globe size={13} />
-                              <span>Web page</span>
+                              <span>{t('lienzo.add.webpage')}</span>
                             </button>
                             <button type="button" className="tool-btn primary-fill full" onClick={() => addObject('html')}>
                               <Code2 size={13} />
-                              <span>&lt;/&gt; HTML</span>
+                              <span>{t('lienzo.add.html')}</span>
                             </button>
                           </div>
-                          <div className="sub-label">Documents</div>
+                          <div className="sub-label">{t('lienzo.embeds.documents')}</div>
                           <div className="tool-grid-2">
                             <button type="button" className="tool-btn primary-fill full" onClick={() => addObject('pdf')}>
                               <FileText size={13} />
-                              <span>PDF</span>
+                              <span>{t('lienzo.add.pdf')}</span>
                             </button>
                           </div>
                         </>
@@ -1837,7 +1858,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     {/* Present */}
                     <div className="sidebar-accordion">
                       <button type="button" className="accordion-trigger" onClick={() => toggleSection('present')}>
-                        <span>Present</span>
+                        <span>{t('lienzo.section.present')}</span>
                         {openSections.present ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                       </button>
                       {openSections.present && (
@@ -1848,14 +1869,14 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                             onClick={() => {
                               const frames = lienzo.objects.filter((o) => o.type === 'frame');
                               if (frames.length === 0) {
-                                showToast('Add a Frame first to present slides');
+                                showToast(t('lienzo.present.noFrames'));
                                 return;
                               }
                               setPresentIdx(0);
                               const f = frames[0];
                               focusOnSpace({
                                 id: f.id,
-                                name: f.title || 'Slide 1',
+                                name: f.title || t('lienzo.add.frame'),
                                 x: f.x,
                                 y: f.y,
                                 width: f.width,
@@ -1864,20 +1885,20 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                             }}
                           >
                             <Play size={13} />
-                            <span>Start presentation</span>
+                            <span>{t('lienzo.present.start')}</span>
                           </button>
                           <button type="button" className="tool-btn full" onClick={() => addObject('frame')}>
                             <Plus size={13} />
-                            <span>Add slide frame</span>
+                            <span>{t('lienzo.present.addFrame')}</span>
                           </button>
                         </div>
                       )}
                     </div>
 
-                    {/* Templates stub (Etapa 2a -> wired to 102 Plantillas in Etapa 3c) */}
+                    {/* Templates stub (Etapa 3c) */}
                     <div className="sidebar-accordion">
                       <button type="button" className="accordion-trigger" onClick={() => toggleSection('templates')}>
-                        <span>Templates &amp; frameworks</span>
+                        <span>{t('lienzo.section.templates')}</span>
                         {openSections.templates ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                       </button>
                       {openSections.templates && (
@@ -1894,7 +1915,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                               }
                             }}
                           >
-                            Insert template →
+                            {t('lienzo.templates.insertBtn')}
                           </button>
                         </div>
                       )}
@@ -1905,7 +1926,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 {/* Export */}
                 <div className="sidebar-accordion">
                   <button type="button" className="accordion-trigger" onClick={() => toggleSection('io')}>
-                    <span>Export</span>
+                    <span>{t('lienzo.section.export')}</span>
                     {openSections.io ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                   </button>
                   {openSections.io && (
@@ -1929,12 +1950,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
               {!focusMode && (
                 <div className="floating-panel overview-card">
                   <div className="overview-head">
-                    <span>Overview</span>
+                    <span>{t('lienzo.overview.title')}</span>
                     <button
                       type="button"
                       style={{ background: 'transparent', border: 'none', padding: 0 }}
                       onClick={() => setShowOverview((v) => !v)}
-                      aria-label="Toggle overview"
+                      aria-label={t('lienzo.overview.toggle')}
                     >
                       {showOverview ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                     </button>
@@ -1950,9 +1971,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                             top: Math.max(2, Math.min(76, o.y * 0.1 + 10)),
                             width: Math.max(6, o.width * 0.12),
                             height: Math.max(4, o.height * 0.1),
-                            background: o.color || '#3b82f6',
-                            opacity: 0.75,
-                            borderRadius: 1,
+                            background: remapDarkColorOr(o.color, '#ee7c2b'),
+                            opacity: 0.85,
+                            borderRadius: 2,
                           }}
                         />
                       ))}
@@ -1965,7 +1986,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 <button
                   type="button"
                   className="icon-square-btn"
-                  aria-label="Zoom out"
+                  aria-label={t('lienzo.zoom.out')}
                   onClick={() => setZoom(viewport.zoom - 0.1)}
                 >
                   <Minus size={13} />
@@ -1974,7 +1995,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 <button
                   type="button"
                   className="icon-square-btn"
-                  aria-label="Zoom in"
+                  aria-label={t('lienzo.zoom.in')}
                   onClick={() => setZoom(viewport.zoom + 0.1)}
                 >
                   <Plus size={13} />
@@ -1982,8 +2003,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 <button
                   type="button"
                   className="icon-square-btn"
-                  title="Fit to screen"
-                  aria-label="Fit to screen"
+                  title={t('lienzo.zoom.fit')}
+                  aria-label={t('lienzo.zoom.fit')}
                   onClick={() => commitViewport({ x: 80, y: 80, zoom: 0.75 })}
                 >
                   <Maximize2 size={13} />
@@ -1991,8 +2012,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 <button
                   type="button"
                   className="icon-square-btn"
-                  title="Reset zoom 100%"
-                  aria-label="Reset zoom"
+                  title={t('lienzo.zoom.reset')}
+                  aria-label={t('lienzo.zoom.reset')}
                   onClick={() => commitViewport({ x: 60, y: 60, zoom: 1 })}
                 >
                   <Crosshair size={13} />
@@ -2004,18 +2025,18 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             {spacesOpen && (
               <div className="floating-panel spaces-popover" onPointerDown={(e) => e.stopPropagation()}>
                 <div className="spaces-popover-head">
-                  <span>Spaces ({spaces.length})</span>
+                  <span>{t('lienzo.spaces.title', { count: spaces.length })}</span>
                   <button
                     type="button"
                     className="spaces-close-btn"
-                    aria-label="Close Spaces"
+                    aria-label={t('lienzo.spaces.close')}
                     onClick={() => setSpacesOpen(false)}
                   >
                     <X size={14} />
                   </button>
                 </div>
 
-                <div className="spaces-mode-tabs" role="tablist" aria-label="Space mode">
+                <div className="spaces-mode-tabs" role="tablist" aria-label={t('lienzo.spaces.modeAria')}>
                   {(['off', 'guided', 'assigned'] as const).map((m) => (
                     <button
                       key={m}
@@ -2025,22 +2046,22 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       className={`spaces-mode-tab ${spaceMode === m ? 'active' : ''}`}
                       onClick={() => setBoardSpaceMode(m)}
                     >
-                      {m === 'off' ? 'Off' : m === 'guided' ? 'Guided' : 'Assigned'}
+                      {getSpaceModeLabel(m)}
                     </button>
                   ))}
                 </div>
 
                 <p className="spaces-caption">
                   {spaceMode === 'off'
-                    ? 'Regions are just outlines — nobody is confined.'
+                    ? t('lienzo.spaces.caption.off')
                     : spaceMode === 'guided'
-                      ? 'Guided mode — spotlights the active space region.'
-                      : 'Assigned mode — jump to and isolate any space region.'}
+                      ? t('lienzo.spaces.caption.guided')
+                      : t('lienzo.spaces.caption.assigned')}
                 </p>
 
                 <button type="button" className="spaces-add-btn" onClick={addSpaceRegion}>
                   <Plus size={13} />
-                  <span>Add region</span>
+                  <span>{t('lienzo.spaces.addRegion')}</span>
                 </button>
 
                 {spaces.length > 0 && (
@@ -2054,15 +2075,15 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                           type="text"
                           className="space-name-input"
                           value={sp.name}
-                          aria-label="Space name"
+                          aria-label={t('lienzo.spaces.nameAria')}
                           onFocus={() => setActiveSpaceId(sp.id)}
                           onChange={(e) => renameSpaceRegion(sp.id, e.target.value)}
                         />
                         <button
                           type="button"
                           className="space-row-btn"
-                          title="Focus on space"
-                          aria-label={`Focus on ${sp.name}`}
+                          title={t('lienzo.spaces.focus')}
+                          aria-label={`${t('lienzo.spaces.focus')}: ${sp.name}`}
                           onClick={() => focusOnSpace(sp)}
                         >
                           <Crosshair size={12} />
@@ -2070,8 +2091,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                         <button
                           type="button"
                           className="space-row-btn danger"
-                          title="Delete space"
-                          aria-label={`Delete ${sp.name}`}
+                          title={t('lienzo.spaces.delete')}
+                          aria-label={`${t('lienzo.spaces.delete')}: ${sp.name}`}
                           onClick={() => deleteSpaceRegion(sp.id)}
                         >
                           <X size={12} />
@@ -2096,7 +2117,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 onClick={() => setFocusMode((v) => !v)}
               >
                 <Crosshair size={14} />
-                <span>Focus</span>
+                <span>{t('lienzo.bar.focus')}</span>
               </button>
               <button
                 type="button"
@@ -2104,7 +2125,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 onClick={() => setActiveDrawer((d) => (d === 'comments' ? null : 'comments'))}
               >
                 <MessageSquare size={14} />
-                <span>Comments</span>
+                <span>{t('lienzo.bar.comments')}</span>
               </button>
               <button
                 type="button"
@@ -2112,7 +2133,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 onClick={() => setSpacesOpen((v) => !v)}
               >
                 <BoxSelect size={14} />
-                <span>Spaces</span>
+                <span>{t('lienzo.bar.spaces')}</span>
               </button>
             </div>
 
@@ -2137,13 +2158,15 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             {!focusMode && (
               <aside className="floating-panel right-panel" onPointerDown={(e) => e.stopPropagation()}>
                 <div className="right-panel-head">
-                  <span>Local board</span>
-                  <span className="right-panel-status">{lienzo.objects.length} objs</span>
+                  <span>{t('lienzo.panel.localBoard')}</span>
+                  <span className="right-panel-status">
+                    {t('lienzo.panel.objectsCount', { count: lienzo.objects.length })}
+                  </span>
                 </div>
 
                 <button type="button" className="tool-btn primary-fill" onClick={exportLienzoJson}>
                   <Share2 size={13} />
-                  <span>Export JSON</span>
+                  <span>{t('lienzo.panel.exportJson')}</span>
                 </button>
 
                 <div className="tool-grid-2">
@@ -2153,7 +2176,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     onClick={() => setActiveDrawer((d) => (d === 'comments' ? null : 'comments'))}
                   >
                     <MessageSquare size={13} />
-                    <span>Comments</span>
+                    <span>{t('lienzo.bar.comments')}</span>
                   </button>
                   <button
                     type="button"
@@ -2161,7 +2184,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     onClick={() => setActiveDrawer((d) => (d === 'history' ? null : 'history'))}
                   >
                     <History size={13} />
-                    <span>History</span>
+                    <span>{t('lienzo.panel.history')}</span>
                   </button>
                 </div>
               </aside>
@@ -2171,9 +2194,11 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             {activeDrawer && (
               <div className="floating-panel side-drawer" onPointerDown={(e) => e.stopPropagation()}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontWeight: 600 }}>
-                  <span>{activeDrawer === 'comments' ? 'Comments' : 'Undo History (H1)'}</span>
+                  <span>
+                    {activeDrawer === 'comments' ? t('lienzo.drawer.comments') : t('lienzo.drawer.history')}
+                  </span>
                   <button type="button" className="icon-btn-sm" onClick={() => setActiveDrawer(null)}>
-                    Close
+                    {t('common.close')}
                   </button>
                 </div>
 
@@ -2183,7 +2208,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       <input
                         type="text"
                         className="board-title-input"
-                        placeholder="Add a note..."
+                        placeholder={t('lienzo.drawer.addCommentPlaceholder')}
                         value={commentInput}
                         readOnly={readOnly}
                         onChange={(e) => setCommentInput(e.target.value)}
@@ -2207,11 +2232,13 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                           setCommentInput('');
                         }}
                       >
-                        Add
+                        {t('lienzo.drawer.add')}
                       </button>
                     </div>
                     {lienzo.comments.length === 0 ? (
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>No comments yet.</div>
+                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                        {t('lienzo.drawer.noComments')}
+                      </div>
                     ) : (
                       lienzo.comments.map((c) => (
                         <div
@@ -2220,7 +2247,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                             padding: 8,
                             background: 'var(--bg-surface-2)',
                             border: '1px solid var(--border-subtle)',
-                            borderRadius: 4,
+                            borderRadius: 6,
                             fontSize: 12,
                             display: 'flex',
                             justifyContent: 'space-between',
@@ -2246,13 +2273,13 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {undoStack.length === 0 ? (
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        No free-layer edits recorded in this session yet.
+                        {t('lienzo.drawer.noHistory')}
                       </div>
                     ) : (
                       <>
                         <button type="button" className="tool-btn primary-fill" onClick={handleUndo}>
                           <Undo2 size={12} />
-                          <span>Undo last ({undoStack.length})</span>
+                          <span>{t('lienzo.drawer.undoLast', { count: undoStack.length })}</span>
                         </button>
                         {[...undoStack].reverse().map((cmd, idx) => (
                           <div
@@ -2261,7 +2288,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                               padding: '6px 8px',
                               background: 'var(--bg-surface-2)',
                               border: '1px solid var(--border-subtle)',
-                              borderRadius: 4,
+                              borderRadius: 6,
                               fontSize: 11,
                               display: 'flex',
                               justifyContent: 'space-between',
@@ -2278,7 +2305,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
               </div>
             )}
 
-            {/* Explicit Templates Stub Modal (Etapa 2a) */}
+            {/* Explicit Templates Stub Modal (wired to 102 Plantillas in Etapa 3c) */}
             {templatesStubOpen && (
               <div
                 className="floating-panel"
@@ -2296,25 +2323,23 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 onPointerDown={(e) => e.stopPropagation()}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 600 }}>
-                  <span>Templates Catalog (Stub — Etapa 2a)</span>
+                  <span>{t('lienzo.templates.stubTitle')}</span>
                   <button
                     type="button"
                     className="spaces-close-btn"
                     onClick={() => setTemplatesStubOpen(false)}
-                    aria-label="Close templates stub"
+                    aria-label={t('common.close')}
                   >
                     <X size={14} />
                   </button>
                 </div>
-                <div className="lienzo-stub-banner">
-                  The 102 standard-M TRAMA templates gallery will be connected in Etapa 3c.
-                </div>
+                <div className="lienzo-stub-banner">{t('lienzo.templates.stubBody')}</div>
                 <button
                   type="button"
                   className="pill-btn-primary"
                   onClick={() => setTemplatesStubOpen(false)}
                 >
-                  Close
+                  {t('common.close')}
                 </button>
               </div>
             )}

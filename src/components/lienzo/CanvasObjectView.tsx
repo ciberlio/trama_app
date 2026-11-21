@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isMediaUri, saveMediaBlob } from '../../data/mediaStore';
 import { useMediaUrl } from '../../hooks/useMediaUrl';
+import { getLienzoTypeLabel, t } from '../../i18n/es';
 import type { LienzoObject } from '../../types/lienzo';
+import { remapDarkColor, remapDarkColorOr } from '../../utils/paletteRemap';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { ChartWidget } from './ChartWidget';
 import { DiagramWidget } from './DiagramWidget';
@@ -88,7 +90,7 @@ function applyBlockTag(root: HTMLElement, tagName: 'H2' | 'H3' | 'P'): void {
     }
     block.parentNode.replaceChild(nextEl, block);
   } else {
-    const content = range.collapsed ? document.createTextNode('Heading') : range.extractContents();
+    const content = range.collapsed ? document.createTextNode('Título') : range.extractContents();
     nextEl.appendChild(content);
     range.insertNode(nextEl);
   }
@@ -115,7 +117,7 @@ function applyList(root: HTMLElement, listTag: 'UL' | 'OL'): void {
       list.appendChild(li);
       block.parentNode.replaceChild(list, block);
     } else {
-      li.textContent = 'List item';
+      li.textContent = 'Elemento';
       list.appendChild(li);
       range.insertNode(list);
     }
@@ -153,11 +155,10 @@ const RichTextBody: React.FC<{
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
 }> = ({ obj, readOnly, onUpdate }) => {
   const editorRef = useRef<HTMLDivElement>(null);
-  const defaultHtml = '<p>Start typing rich text...</p>';
+  const defaultHtml = t('lienzo.rt.defaultHtml');
   const lastCommittedRef = useRef<string>(sanitizeHtml(obj.text || defaultHtml));
   const dirtyRef = useRef(false);
 
-  // Sync sanitized HTML on mount or external updates without touching active caret
   useEffect(() => {
     const el = editorRef.current;
     if (!el) return;
@@ -167,7 +168,7 @@ const RichTextBody: React.FC<{
       lastCommittedRef.current = cleanExternal;
       dirtyRef.current = false;
     }
-  }, [obj.text]);
+  }, [obj.text, defaultHtml]);
 
   const commit = () => {
     const el = editorRef.current;
@@ -203,7 +204,7 @@ const RichTextBody: React.FC<{
           <button
             type="button"
             className="rt-btn"
-            title="Bold"
+            title={t('lienzo.rt.bold')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyInlineWrap(editorRef.current, 'strong'));
@@ -214,7 +215,7 @@ const RichTextBody: React.FC<{
           <button
             type="button"
             className="rt-btn"
-            title="Italic"
+            title={t('lienzo.rt.italic')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyInlineWrap(editorRef.current, 'em'));
@@ -225,7 +226,7 @@ const RichTextBody: React.FC<{
           <button
             type="button"
             className="rt-btn"
-            title="Underline"
+            title={t('lienzo.rt.underline')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyInlineWrap(editorRef.current, 'u'));
@@ -236,7 +237,7 @@ const RichTextBody: React.FC<{
           <button
             type="button"
             className="rt-btn"
-            title="Strikethrough"
+            title={t('lienzo.rt.strike')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyInlineWrap(editorRef.current, 's'));
@@ -248,7 +249,7 @@ const RichTextBody: React.FC<{
           <button
             type="button"
             className="rt-btn"
-            title="Heading 1"
+            title={t('lienzo.rt.h1')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyBlockTag(editorRef.current, 'H2'));
@@ -259,7 +260,7 @@ const RichTextBody: React.FC<{
           <button
             type="button"
             className="rt-btn"
-            title="Heading 2"
+            title={t('lienzo.rt.h2')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyBlockTag(editorRef.current, 'H3'));
@@ -270,7 +271,7 @@ const RichTextBody: React.FC<{
           <button
             type="button"
             className="rt-btn"
-            title="Paragraph"
+            title={t('lienzo.rt.paragraph')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyBlockTag(editorRef.current, 'P'));
@@ -282,41 +283,41 @@ const RichTextBody: React.FC<{
           <button
             type="button"
             className="rt-btn"
-            title="Bullet list"
+            title={t('lienzo.rt.bulletList')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyList(editorRef.current, 'UL'));
             }}
           >
-            • List
+            {t('lienzo.rt.bulletLabel')}
           </button>
           <button
             type="button"
             className="rt-btn"
-            title="Numbered list"
+            title={t('lienzo.rt.numberedList')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyList(editorRef.current, 'OL'));
             }}
           >
-            1. List
+            {t('lienzo.rt.numberedLabel')}
           </button>
           <span className="rt-sep" />
           <button
             type="button"
             className="rt-btn"
-            title="Align left"
+            title={t('lienzo.rt.alignLeft')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyTextAlign(editorRef.current, 'left'));
             }}
           >
-            L
+            I
           </button>
           <button
             type="button"
             className="rt-btn"
-            title="Align center"
+            title={t('lienzo.rt.alignCenter')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyTextAlign(editorRef.current, 'center'));
@@ -327,20 +328,20 @@ const RichTextBody: React.FC<{
           <button
             type="button"
             className="rt-btn"
-            title="Align right"
+            title={t('lienzo.rt.alignRight')}
             onMouseDown={(e) => {
               e.preventDefault();
               runFormat(() => editorRef.current && applyTextAlign(editorRef.current, 'right'));
             }}
           >
-            R
+            D
           </button>
           <span className="rt-sep" />
           <input
             type="color"
             className="rt-color"
-            title="Text color"
-            defaultValue="#eef2f7"
+            title={t('lienzo.rt.textColor')}
+            defaultValue="#463f39"
             onChange={(e) => {
               const color = e.target.value;
               runFormat(
@@ -353,8 +354,8 @@ const RichTextBody: React.FC<{
           <input
             type="color"
             className="rt-color"
-            title="Highlight color"
-            defaultValue="#ffce47"
+            title={t('lienzo.rt.highlightColor')}
+            defaultValue="#f6d57a"
             onChange={(e) => {
               const bg = e.target.value;
               runFormat(
@@ -427,7 +428,7 @@ const ShapeEditableBody: React.FC<{
   readOnly: boolean;
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
 }> = ({ obj, readOnly, onUpdate }) => {
-  const committed = obj.text || 'Shape';
+  const committed = obj.text || t('lienzo.add.shape');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(committed);
   const draftRef = useRef(draft);
@@ -486,7 +487,7 @@ const ShapeEditableBody: React.FC<{
         setEditing(true);
       }}
     >
-      {obj.text || 'Shape'}
+      {obj.text || t('lienzo.add.shape')}
     </span>
   );
 };
@@ -528,7 +529,7 @@ const ImageBody: React.FC<{
       const stored = await saveMediaBlob(file);
       onUpdate(obj.id, { url: stored.uri, title: file.name });
     } catch {
-      setUploadError('Could not save image to local IndexedDB.');
+      setUploadError(t('lienzo.img.saveError'));
     } finally {
       setUploading(false);
     }
@@ -541,16 +542,16 @@ const ImageBody: React.FC<{
     >
       {isMediaUri(obj.url) && mediaResolved.loading ? (
         <div style={{ padding: 10, fontSize: 11.5, color: 'var(--text-secondary)' }}>
-          Loading local image...
+          {t('lienzo.img.loading')}
         </div>
       ) : isMediaUri(obj.url) && mediaResolved.missing ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 8 }}>
-          <div style={{ fontSize: 11.5, color: '#f87171' }}>
-            Local image is missing from IndexedDB.
+          <div style={{ fontSize: 11.5, color: 'var(--danger-color)' }}>
+            {t('lienzo.img.missing')}
           </div>
           {!readOnly && (
             <button type="button" className="icon-btn-sm" onClick={() => onUpdate(obj.id, { url: '' })}>
-              Replace
+              {t('lienzo.embed.replace')}
             </button>
           )}
         </div>
@@ -558,8 +559,8 @@ const ImageBody: React.FC<{
         <div style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
           <img
             src={resolvedSrc}
-            alt={obj.title || 'Board image'}
-            style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 3, maxHeight: '100%' }}
+            alt={obj.title || t('lienzo.add.image')}
+            style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 4, maxHeight: '100%' }}
           />
           {!readOnly && (
             <button
@@ -568,7 +569,7 @@ const ImageBody: React.FC<{
               style={{ position: 'absolute', top: 4, right: 4 }}
               onClick={() => onUpdate(obj.id, { url: '' })}
             >
-              Replace
+              {t('lienzo.embed.replace')}
             </button>
           )}
         </div>
@@ -580,9 +581,9 @@ const ImageBody: React.FC<{
             disabled={readOnly || uploading}
             onClick={() => fileRef.current?.click()}
           >
-            {uploading ? 'Saving image...' : 'Upload image file'}
+            {uploading ? t('lienzo.img.saving') : t('lienzo.img.upload')}
           </button>
-          {uploadError && <div style={{ fontSize: 11, color: '#f87171' }}>{uploadError}</div>}
+          {uploadError && <div style={{ fontSize: 11, color: 'var(--danger-color)' }}>{uploadError}</div>}
           <input
             ref={fileRef}
             type="file"
@@ -594,7 +595,7 @@ const ImageBody: React.FC<{
             <input
               type="url"
               className="board-title-input"
-              placeholder="Or paste image URL (https://...)"
+              placeholder={t('lienzo.img.urlPlaceholder')}
               value={urlInput}
               readOnly={readOnly}
               onChange={(e) => setUrlInput(e.target.value)}
@@ -605,7 +606,7 @@ const ImageBody: React.FC<{
               disabled={readOnly || !urlInput.trim()}
               onClick={() => onUpdate(obj.id, { url: urlInput.trim() })}
             >
-              Load
+              {t('lienzo.embed.load')}
             </button>
           </div>
         </div>
@@ -625,6 +626,8 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
 }) => {
   const isContainer = obj.type === 'frame' || obj.type === 'swimlanes' || obj.type === 'matrix';
   const effectiveReadOnly = readOnly || Boolean(obj.locked);
+  const typeLabel = getLienzoTypeLabel(obj.type);
+
   const baseStyle: React.CSSProperties = {
     left: obj.x,
     top: obj.y,
@@ -632,12 +635,12 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
     height: obj.height,
     opacity: obj.opacity !== undefined ? obj.opacity / 100 : 1,
     transform: obj.rotation ? `rotate(${obj.rotation}deg)` : undefined,
-    borderColor: obj.borderColor || undefined,
+    borderColor: remapDarkColor(obj.borderColor) || undefined,
     borderWidth: obj.borderWidth !== undefined ? obj.borderWidth : undefined,
     borderStyle: obj.borderStyle || undefined,
   };
   const textStyle: React.CSSProperties = {
-    color: obj.textColor || undefined,
+    color: remapDarkColor(obj.textColor) || undefined,
     fontSize: obj.fontSize || undefined,
     textAlign: obj.textAlign || undefined,
     fontWeight: obj.fontWeight || undefined,
@@ -647,7 +650,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
     return (
       <div
         className={`canvas-obj obj-sticky ${selected ? 'selected' : ''}`}
-        style={{ ...baseStyle, backgroundColor: obj.color || '#ffce47' }}
+        style={{ ...baseStyle, backgroundColor: remapDarkColorOr(obj.color, '#f6d57a') }}
         onPointerDown={(e) => onPointerDown(e, obj.id)}
       >
         <DraftTextarea
@@ -655,13 +658,13 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
           committedValue={obj.text || ''}
           readOnly={effectiveReadOnly}
           style={textStyle}
-          placeholder="Double-click to edit..."
+          placeholder={t('lienzo.obj.stickyPlaceholder')}
           onCommit={(id, text) => onUpdate(id, { text })}
         />
         {!effectiveReadOnly && onResizeStart && (
           <div
             className="obj-resize-handle"
-            title="Resize sticky note"
+            title={t('lienzo.props.resizeSticky')}
             onPointerDown={(e) => onResizeStart(e, obj.id)}
           />
         )}
@@ -673,7 +676,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
     return (
       <div
         className={`canvas-obj obj-text ${selected ? 'selected' : ''}`}
-        style={{ ...baseStyle, backgroundColor: obj.color || undefined }}
+        style={{ ...baseStyle, backgroundColor: remapDarkColor(obj.color) || undefined }}
         onPointerDown={(e) => onPointerDown(e, obj.id)}
       >
         <DraftTextarea
@@ -681,13 +684,13 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
           committedValue={obj.text || ''}
           readOnly={effectiveReadOnly}
           style={textStyle}
-          placeholder="Type text..."
+          placeholder={t('lienzo.obj.textPlaceholder')}
           onCommit={(id, text) => onUpdate(id, { text })}
         />
         {!effectiveReadOnly && onResizeStart && (
           <div
             className="obj-resize-handle"
-            title="Resize text"
+            title={t('lienzo.props.resizeText')}
             onPointerDown={(e) => onResizeStart(e, obj.id)}
           />
         )}
@@ -697,14 +700,14 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
 
   if (obj.type === 'shape') {
     const borderRadius =
-      obj.shapeKind === 'ellipse' ? '999px' : obj.shapeKind === 'rounded' ? '14px' : '4px';
+      obj.shapeKind === 'ellipse' ? '999px' : obj.shapeKind === 'rounded' ? '14px' : '6px';
     return (
       <div
         className={`canvas-obj obj-shape ${selected ? 'selected' : ''}`}
         style={{
           ...baseStyle,
           ...textStyle,
-          backgroundColor: obj.color || '#1e293b',
+          backgroundColor: remapDarkColorOr(obj.color, '#f4e8d0'),
           borderRadius,
           clipPath:
             obj.shapeKind === 'diamond'
@@ -717,7 +720,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
         {!effectiveReadOnly && onResizeStart && (
           <div
             className="obj-resize-handle"
-            title="Resize shape"
+            title={t('lienzo.props.resizeShape')}
             onPointerDown={(e) => onResizeStart(e, obj.id)}
           />
         )}
@@ -729,28 +732,29 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
     return (
       <div
         className={`canvas-obj is-container obj-frame-card ${selected ? 'selected' : ''}`}
-        style={{ ...baseStyle, backgroundColor: obj.color || undefined }}
+        style={{ ...baseStyle, borderColor: remapDarkColorOr(obj.color, '#2a9d8f') }}
         onPointerDown={(e) => onPointerDown(e, obj.id)}
       >
         <div className="obj-widget-head">
           <input
             type="text"
             className="container-title-input"
-            value={obj.title || 'Frame'}
+            value={obj.title || t('lienzo.add.frame')}
             readOnly={effectiveReadOnly}
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onUpdate(obj.id, { title: e.target.value })}
-            aria-label="Frame title"
+            aria-label={t('lienzo.obj.frameTitleAria')}
           />
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-muted)' }}>
-            {obj.locked ? 'locked · ' : ''}frame
+            {obj.locked ? t('lienzo.lockedTag') : ''}
+            {typeLabel}
           </span>
         </div>
         <div style={{ flex: 1, pointerEvents: 'none' }} />
         {!effectiveReadOnly && onResizeStart && (
           <div
             className="obj-resize-handle"
-            title="Resize frame"
+            title={t('lienzo.props.resizeFrame')}
             onPointerDown={(e) => onResizeStart(e, obj.id)}
           />
         )}
@@ -771,7 +775,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
         <path
           d={d}
           fill="none"
-          stroke={obj.color || '#74afff'}
+          stroke={remapDarkColorOr(obj.color, '#ee7c2b')}
           strokeWidth={3}
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -794,38 +798,42 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
           <input
             type="text"
             className="container-title-input"
-            value={obj.title || obj.type}
+            value={obj.title || typeLabel}
             readOnly={effectiveReadOnly}
             onPointerDown={(e) => e.stopPropagation()}
             onChange={(e) => onUpdate(obj.id, { title: e.target.value })}
-            aria-label={`${obj.type} title`}
+            aria-label={t('lienzo.obj.containerTitleAria', { type: typeLabel })}
           />
         ) : (
-          <span>{obj.title || obj.type.toUpperCase()}</span>
+          <span>{obj.title || typeLabel}</span>
         )}
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-muted)' }}>
-          {obj.locked ? 'locked · ' : ''}
-          {obj.type}
+          {obj.locked ? t('lienzo.lockedTag') : ''}
+          {typeLabel}
         </span>
       </div>
       <div className="obj-widget-body">
-        {isLiveBlock && (
-          renderLiveBlock ? (
+        {isLiveBlock &&
+          (renderLiveBlock ? (
             renderLiveBlock(obj)
           ) : (
             <div className="lienzo-stub-banner" onPointerDown={(e) => e.stopPropagation()}>
-              <strong>Live block stub ({obj.type})</strong>
+              <strong>{t('lienzo.obj.liveStubTitle', { type: typeLabel })}</strong>
               <span>
-                {obj.type === 'hilo-view' && `View: ${obj.viewKind || 'table'}`}
-                {obj.type === 'hilo-card' && `Card ID: ${obj.targetCardId || 'unassigned'}`}
-                {obj.type === 'hilo-ref' && `Target Hilo: ${obj.targetHiloId || 'unassigned'}`}
+                {obj.type === 'hilo-view' &&
+                  t('lienzo.obj.liveStubView', { view: obj.viewKind || 'table' })}
+                {obj.type === 'hilo-card' &&
+                  t('lienzo.obj.liveStubCard', {
+                    id: obj.targetCardId || t('lienzo.obj.unassigned'),
+                  })}
+                {obj.type === 'hilo-ref' &&
+                  t('lienzo.obj.liveStubHilo', {
+                    id: obj.targetHiloId || t('lienzo.obj.unassigned'),
+                  })}
               </span>
-              <span style={{ fontSize: 10.5, opacity: 0.8 }}>
-                Live synchronization connects in Etapa 3a.
-              </span>
+              <span style={{ fontSize: 10.5, opacity: 0.8 }}>{t('lienzo.obj.liveStubNote')}</span>
             </div>
-          )
-        )}
+          ))}
 
         {(obj.type === 'spreadsheet' || obj.type === 'table') && (() => {
           const rows =
@@ -833,7 +841,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
               ? obj.rows
               : [
                   ['Col A', 'Col B', 'Col C'],
-                  ['Row 1', '100', 'Active'],
+                  ['Fila 1', '100', 'Activo'],
                 ];
           const colCount = rows[0]?.length || 3;
           const updateCell = (rIdx: number, cIdx: number, val: string) => {
@@ -865,10 +873,18 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
             >
               {!effectiveReadOnly && (
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  <button type="button" className="icon-btn-sm" onClick={addRow}>+ Row</button>
-                  <button type="button" className="icon-btn-sm" onClick={addCol}>+ Col</button>
-                  <button type="button" className="icon-btn-sm" onClick={removeRow} disabled={rows.length <= 2}>- Row</button>
-                  <button type="button" className="icon-btn-sm" onClick={removeCol} disabled={colCount <= 1}>- Col</button>
+                  <button type="button" className="icon-btn-sm" onClick={addRow}>
+                    {t('lienzo.obj.addRow')}
+                  </button>
+                  <button type="button" className="icon-btn-sm" onClick={addCol}>
+                    {t('lienzo.obj.addCol')}
+                  </button>
+                  <button type="button" className="icon-btn-sm" onClick={removeRow} disabled={rows.length <= 2}>
+                    {t('lienzo.obj.removeRow')}
+                  </button>
+                  <button type="button" className="icon-btn-sm" onClick={removeCol} disabled={colCount <= 1}>
+                    {t('lienzo.obj.removeCol')}
+                  </button>
                 </div>
               )}
               <table className="mini-table">
@@ -976,7 +992,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
                 className="icon-btn-sm"
                 onClick={() => navigator.clipboard?.writeText(obj.text || '')}
               >
-                Copy
+                {t('lienzo.obj.copy')}
               </button>
             </div>
             <DraftTextarea
@@ -984,7 +1000,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
               committedValue={obj.text || ''}
               readOnly={effectiveReadOnly}
               spellCheck={false}
-              placeholder="// Paste or write code here..."
+              placeholder={t('lienzo.obj.codePlaceholder')}
               onCommit={(id, text) => onUpdate(id, { text })}
               style={{
                 flex: 1,
@@ -992,11 +1008,11 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
                 padding: 8,
                 background: 'var(--bg-input)',
                 border: '1px solid var(--border-subtle)',
-                borderRadius: 4,
+                borderRadius: 6,
                 fontFamily: 'var(--font-mono)',
                 fontSize: 11.5,
                 lineHeight: 1.5,
-                color: '#93c5fd',
+                color: '#3b7a9e',
                 resize: 'none',
                 outline: 'none',
               }}
@@ -1005,12 +1021,12 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
         )}
 
         {obj.type === 'swimlanes' && (() => {
-          const lanes = obj.rows?.[0] || ['Lane 1 — Intake', 'Lane 2 — Build', 'Lane 3 — Review'];
+          const lanes = obj.rows?.[0] || ['Carril 1 — Entrada', 'Carril 2 — Desarrollo', 'Carril 3 — Revisión'];
           const updateLane = (idx: number, val: string) => {
             onUpdate(obj.id, { rows: [lanes.map((l, i) => (i === idx ? val : l))] });
           };
           const addLane = () => {
-            onUpdate(obj.id, { rows: [[...lanes, `Lane ${lanes.length + 1}`]] });
+            onUpdate(obj.id, { rows: [[...lanes, `Carril ${lanes.length + 1}`]] });
           };
           const removeLane = () => {
             if (lanes.length <= 1) return;
@@ -1020,8 +1036,12 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}>
               {!effectiveReadOnly && (
                 <div style={{ display: 'flex', gap: 4 }} onPointerDown={(e) => e.stopPropagation()}>
-                  <button type="button" className="icon-btn-sm" onClick={addLane}>+ Lane</button>
-                  <button type="button" className="icon-btn-sm" onClick={removeLane} disabled={lanes.length <= 1}>- Lane</button>
+                  <button type="button" className="icon-btn-sm" onClick={addLane}>
+                    {t('lienzo.obj.addLane')}
+                  </button>
+                  <button type="button" className="icon-btn-sm" onClick={removeLane} disabled={lanes.length <= 1}>
+                    {t('lienzo.obj.removeLane')}
+                  </button>
                 </div>
               )}
               {lanes.map((lane, i) => (
@@ -1031,14 +1051,14 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
                     flex: 1,
                     display: 'flex',
                     border: '1px solid var(--border-subtle)',
-                    borderRadius: 4,
+                    borderRadius: 6,
                     overflow: 'hidden',
-                    background: 'rgba(17, 22, 32, 0.5)',
+                    background: 'rgba(255, 250, 242, 0.58)',
                   }}
                 >
                   <div
                     style={{
-                      width: 112,
+                      width: 120,
                       padding: '6px 8px',
                       background: 'var(--bg-surface-2)',
                       borderRight: '1px solid var(--border-subtle)',
@@ -1062,14 +1082,14 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
 
         {obj.type === 'matrix' && (() => {
           const titles = obj.rows?.[0] || [
-            'High Impact / Low Effort',
-            'High Impact / High Effort',
-            'Low Impact / Low Effort',
-            'Low Impact / High Effort',
+            'Alto impacto / Bajo esfuerzo',
+            'Alto impacto / Alto esfuerzo',
+            'Bajo impacto / Bajo esfuerzo',
+            'Bajo impacto / Alto esfuerzo',
           ];
           const bodies = obj.rows?.[1] || ['', '', '', ''];
           const updateTitle = (idx: number, val: string) => {
-            const nextTitles = titles.map((t, i) => (i === idx ? val : t));
+            const nextTitles = titles.map((ti, i) => (i === idx ? val : ti));
             onUpdate(obj.id, { rows: [nextTitles, bodies] });
           };
           const updateBody = (idx: number, val: string) => {
@@ -1091,7 +1111,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
                     className="matrix-cell-body"
                     value={bodies[i] || ''}
                     readOnly={effectiveReadOnly}
-                    placeholder="Add items or drop objects here..."
+                    placeholder={t('lienzo.obj.matrixPlaceholder')}
                     onChange={(e) => updateBody(i, e.target.value)}
                   />
                 </div>
@@ -1122,7 +1142,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
       {!effectiveReadOnly && onResizeStart && (
         <div
           className="obj-resize-handle"
-          title="Resize"
+          title={t('lienzo.props.resize')}
           onPointerDown={(e) => onResizeStart(e, obj.id)}
         />
       )}

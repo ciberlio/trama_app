@@ -18,43 +18,45 @@ function createLabInitialLienzo(): HiloLienzoState {
   const base = createEmptyLienzoState();
   return {
     ...base,
-    viewport: { x: 240, y: 80, zoom: 0.9 },
+    viewport: { x: 250, y: 80, zoom: 0.9 },
     objects: [
       {
         id: 'lab-sticky-1',
         type: 'sticky',
         x: 60,
         y: 60,
-        width: 210,
+        width: 220,
         height: 150,
-        text: 'Lab Lienzo (Etapa 2a)\nPrueba editar, mover, Undo H1 y Flush H3.',
-        color: '#ffce47',
+        text: 'Lienzo TRAMA — Desert Dune\nPrueba editar, mover, Deshacer (H1) y Flush (H3).',
+        color: '#f6d57a',
       },
       {
         id: 'lab-shape-1',
         type: 'shape',
-        x: 320,
+        x: 330,
         y: 75,
-        width: 190,
+        width: 200,
         height: 90,
         text: 'Doble clic para editar',
         shapeKind: 'rounded',
-        color: '#1e293b',
+        color: '#f4e8d0',
+        borderColor: '#3b7a9e',
+        textColor: '#463f39',
       },
       {
         id: 'lab-chart-1',
         type: 'chart',
         x: 60,
         y: 250,
-        width: 380,
+        width: 390,
         height: 240,
-        title: 'Data chart',
+        title: 'Gráfico de avance',
         chartKind: 'bar',
         chartData: [
-          { label: 'Q1', value: 45, value2: 20 },
-          { label: 'Q2', value: 72, value2: 32 },
-          { label: 'Q3', value: 90, value2: 40 },
-          { label: 'Q4', value: 64, value2: 28 },
+          { label: 'T1', value: 45, value2: 20 },
+          { label: 'T2', value: 72, value2: 32 },
+          { label: 'T3', value: 90, value2: 40 },
+          { label: 'T4', value: 64, value2: 28 },
         ],
       },
     ],
@@ -64,7 +66,7 @@ function createLabInitialLienzo(): HiloLienzoState {
 
 export function LabLienzoPage() {
   const navigate = useNavigate();
-  const [title, setTitle] = useState('Lab Lienzo — Etapa 2a');
+  const [title, setTitle] = useState('Laboratorio Lienzo — Desert Dune');
   const [lienzo, setLienzo] = useState<HiloLienzoState>(() => createLabInitialLienzo());
   const lienzoRef = useRef<LienzoWorkspaceHandle>(null);
 
@@ -87,10 +89,10 @@ export function LabLienzoPage() {
             type: 'sticky',
             x: center.x - 90,
             y: center.y - 60,
-            width: 180,
+            width: 190,
             height: 120,
-            text: 'Externo (simula Bolsillo) — Ctrl+Z no debe borrarme',
-            color: '#4ade80',
+            text: 'Externo (Bolsillo) — Ctrl+Z no debe borrarme',
+            color: '#a3c9a8',
           },
         ],
       })
@@ -111,7 +113,7 @@ export function LabLienzoPage() {
           y: center.y - 90,
           width: 320,
           height: 180,
-          title: 'Stub Hilo View',
+          title: 'Vista viva (Stub)',
         },
       ],
     });
@@ -122,7 +124,7 @@ export function LabLienzoPage() {
       <Suspense
         fallback={
           <div style={{ padding: 24, fontFamily: 'var(--font-sans)' }}>
-            Cargando Lienzo aislado...
+            Cargando Lienzo...
           </div>
         }
       >
@@ -141,7 +143,7 @@ export function LabLienzoPage() {
               <input
                 type="text"
                 className="board-title-input"
-                aria-label="Lab title"
+                aria-label="Título del laboratorio"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />

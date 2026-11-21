@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '../../i18n/es';
 import type { GanttTask, KanbanColumn, LienzoObject } from '../../types/lienzo';
 import { newId } from '../../utils/ids';
 import { evaluateMathExpression } from '../../utils/mathEval';
+import { remapDarkColorOr } from '../../utils/paletteRemap';
 import { useRegisterFlush } from './flushRegistry';
 
 interface PlanningWidgetProps {
@@ -20,14 +22,27 @@ function downloadText(filename: string, content: string, mime = 'text/plain') {
   URL.revokeObjectURL(url);
 }
 
+const HUB_STATUS_LABELS: Record<string, string> = {
+  'Not started': 'Sin iniciar',
+  'In progress': 'En progreso',
+  Blocked: 'Bloqueado',
+  Done: 'Completado',
+};
+
+const HUB_PRIORITY_LABELS: Record<string, string> = {
+  Low: 'Baja',
+  Medium: 'Media',
+  High: 'Alta',
+};
+
 const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }) => {
   const tasks: GanttTask[] =
     obj.ganttTasks && obj.ganttTasks.length > 0
       ? obj.ganttTasks
       : [
-          { id: 'g1', name: 'Discovery', start: 0, duration: 3, progress: 100, color: '#3b82f6' },
-          { id: 'g2', name: 'Design', start: 2, duration: 3, progress: 65, color: '#8b5cf6' },
-          { id: 'g3', name: 'Build', start: 4, duration: 4, progress: 35, color: '#10b981' },
+          { id: 'g1', name: 'Descubrimiento', start: 0, duration: 3, progress: 100, color: '#3b7a9e' },
+          { id: 'g2', name: 'Diseño', start: 2, duration: 3, progress: 65, color: '#ee7c2b' },
+          { id: 'g3', name: 'Desarrollo', start: 4, duration: 4, progress: 35, color: '#2a9d8f' },
         ];
   const [editMode, setEditMode] = useState(false);
 
@@ -35,8 +50,8 @@ const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate
 
   const exportGanttCsv = () => {
     const csv = [
-      'name,start_week,duration_weeks,progress_pct',
-      ...tasks.map((t) => `${JSON.stringify(t.name)},${t.start + 1},${t.duration},${t.progress ?? 0}`),
+      'nombre,semana_inicio,duracion_semanas,avance_pct',
+      ...tasks.map((tk) => `${JSON.stringify(tk.name)},${tk.start + 1},${tk.duration},${tk.progress ?? 0}`),
     ].join('\n');
     downloadText(`${(obj.title || 'gantt').toLowerCase().replace(/\s+/g, '-')}.csv`, csv, 'text/csv');
   };
@@ -58,19 +73,19 @@ const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate
                     ...tasks,
                     {
                       id: newId('gt'),
-                      name: `Task ${tasks.length + 1}`,
+                      name: `${t('lienzo.plan.task')} ${tasks.length + 1}`,
                       start: Math.min(7, tasks.length),
                       duration: 2,
                       progress: 0,
-                      color: '#3b82f6',
+                      color: '#3b7a9e',
                     },
                   ])
                 }
               >
-                + Task
+                {t('lienzo.plan.addTask')}
               </button>
               <button type="button" className="icon-btn-sm" onClick={() => setEditMode((v) => !v)}>
-                {editMode ? 'Timeline' : 'Edit schedule'}
+                {editMode ? t('lienzo.plan.timeline') : t('lienzo.plan.editSchedule')}
               </button>
             </>
           )}
@@ -85,23 +100,23 @@ const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate
           <table className="mini-table">
             <thead>
               <tr>
-                <th>Task</th>
-                <th>Start</th>
-                <th>Len</th>
+                <th>{t('lienzo.plan.task')}</th>
+                <th>{t('lienzo.plan.start')}</th>
+                <th>{t('lienzo.plan.len')}</th>
                 <th>%</th>
-                <th>Color</th>
+                <th>{t('lienzo.plan.color')}</th>
                 <th />
               </tr>
             </thead>
             <tbody>
-              {tasks.map((t) => (
-                <tr key={t.id}>
+              {tasks.map((tk) => (
+                <tr key={tk.id}>
                   <td>
                     <input
                       type="text"
                       className="table-cell-input"
-                      value={t.name}
-                      onChange={(e) => setTasks(tasks.map((x) => (x.id === t.id ? { ...x, name: e.target.value } : x)))}
+                      value={tk.name}
+                      onChange={(e) => setTasks(tasks.map((x) => (x.id === tk.id ? { ...x, name: e.target.value } : x)))}
                     />
                   </td>
                   <td>
@@ -111,11 +126,11 @@ const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate
                       max={9}
                       className="table-cell-input"
                       style={{ width: 38 }}
-                      value={t.start}
+                      value={tk.start}
                       onChange={(e) =>
                         setTasks(
                           tasks.map((x) =>
-                            x.id === t.id ? { ...x, start: Math.max(0, Math.min(9, Number(e.target.value) || 0)) } : x
+                            x.id === tk.id ? { ...x, start: Math.max(0, Math.min(9, Number(e.target.value) || 0)) } : x
                           )
                         )
                       }
@@ -128,11 +143,11 @@ const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate
                       max={10}
                       className="table-cell-input"
                       style={{ width: 38 }}
-                      value={t.duration}
+                      value={tk.duration}
                       onChange={(e) =>
                         setTasks(
                           tasks.map((x) =>
-                            x.id === t.id ? { ...x, duration: Math.max(1, Math.min(10, Number(e.target.value) || 1)) } : x
+                            x.id === tk.id ? { ...x, duration: Math.max(1, Math.min(10, Number(e.target.value) || 1)) } : x
                           )
                         )
                       }
@@ -145,11 +160,11 @@ const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate
                       max={100}
                       className="table-cell-input"
                       style={{ width: 42 }}
-                      value={t.progress ?? 0}
+                      value={tk.progress ?? 0}
                       onChange={(e) =>
                         setTasks(
                           tasks.map((x) =>
-                            x.id === t.id ? { ...x, progress: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } : x
+                            x.id === tk.id ? { ...x, progress: Math.max(0, Math.min(100, Number(e.target.value) || 0)) } : x
                           )
                         )
                       }
@@ -159,15 +174,15 @@ const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate
                     <input
                       type="color"
                       className="rt-color"
-                      value={t.color || '#3b82f6'}
-                      onChange={(e) => setTasks(tasks.map((x) => (x.id === t.id ? { ...x, color: e.target.value } : x)))}
+                      value={remapDarkColorOr(tk.color, '#3b7a9e')}
+                      onChange={(e) => setTasks(tasks.map((x) => (x.id === tk.id ? { ...x, color: e.target.value } : x)))}
                     />
                   </td>
                   <td>
                     <button
                       type="button"
                       className="icon-btn-sm danger"
-                      onClick={() => setTasks(tasks.filter((x) => x.id !== t.id))}
+                      onClick={() => setTasks(tasks.filter((x) => x.id !== tk.id))}
                     >
                       ×
                     </button>
@@ -180,29 +195,29 @@ const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate
       ) : (
         <div style={{ flex: 1, overflow: 'auto' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: 8, marginBottom: 4, fontSize: 9.5, color: 'var(--text-muted)' }}>
-            <span>Task</span>
+            <span>{t('lienzo.plan.task')}</span>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10, 1fr)', textAlign: 'center' }}>
               {Array.from({ length: 10 }, (_, i) => (
-                <span key={i}>W{i + 1}</span>
+                <span key={i}>S{i + 1}</span>
               ))}
             </div>
           </div>
-          {tasks.map((t) => (
-            <div key={t.id} className="gantt-row" style={{ gridTemplateColumns: '100px 1fr' }}>
+          {tasks.map((tk) => (
+            <div key={tk.id} className="gantt-row" style={{ gridTemplateColumns: '100px 1fr' }}>
               <input
                 type="text"
                 className="table-cell-input"
-                value={t.name}
+                value={tk.name}
                 readOnly={readOnly}
-                onChange={(e) => setTasks(tasks.map((x) => (x.id === t.id ? { ...x, name: e.target.value } : x)))}
+                onChange={(e) => setTasks(tasks.map((x) => (x.id === tk.id ? { ...x, name: e.target.value } : x)))}
               />
               <div className="gantt-track" style={{ height: 20 }}>
                 <div
                   className="gantt-bar"
                   style={{
-                    left: `${(t.start / 10) * 100}%`,
-                    width: `${Math.max(10, Math.min(100 - t.start * 10, (t.duration / 10) * 100))}%`,
-                    background: t.color || '#1a5fbd',
+                    left: `${(tk.start / 10) * 100}%`,
+                    width: `${Math.max(10, Math.min(100 - tk.start * 10, (tk.duration / 10) * 100))}%`,
+                    background: remapDarkColorOr(tk.color, '#3b7a9e'),
                     overflow: 'hidden',
                     display: 'flex',
                     alignItems: 'center',
@@ -211,12 +226,12 @@ const GanttSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate
                   <div
                     style={{
                       height: '100%',
-                      width: `${t.progress ?? 0}%`,
+                      width: `${tk.progress ?? 0}%`,
                       background: 'rgba(255,255,255,0.28)',
                     }}
                   />
                   <span style={{ position: 'absolute', left: 5, fontSize: 9.5, color: '#fff', fontWeight: 600 }}>
-                    {t.progress ?? 0}%
+                    {tk.progress ?? 0}%
                   </span>
                 </div>
               </div>
@@ -234,10 +249,10 @@ const CalendarSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
   const [month, setMonth] = useState(today.getMonth());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [eventTitle, setEventTitle] = useState('');
-  const [eventColor, setEventColor] = useState('#74afff');
+  const [eventColor, setEventColor] = useState('#ee7c2b');
 
   const events = obj.calendarEvents || [];
-  const monthName = new Date(year, month, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' });
+  const monthName = new Date(year, month, 1).toLocaleString('es', { month: 'short', year: 'numeric' });
   const firstDay = (new Date(year, month, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
@@ -274,7 +289,7 @@ const CalendarSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
       ]),
       'END:VCALENDAR',
     ];
-    downloadText(`${(obj.title || 'calendar').toLowerCase().replace(/\s+/g, '-')}.ics`, lines.join('\r\n'), 'text/calendar');
+    downloadText(`${(obj.title || 'calendario').toLowerCase().replace(/\s+/g, '-')}.ics`, lines.join('\r\n'), 'text/calendar');
   };
 
   return (
@@ -296,7 +311,9 @@ const CalendarSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
           >
             ‹
           </button>
-          <strong style={{ fontSize: 11.5, minWidth: 72, textAlign: 'center' }}>{monthName}</strong>
+          <strong style={{ fontSize: 11.5, minWidth: 78, textAlign: 'center', textTransform: 'capitalize' }}>
+            {monthName}
+          </strong>
           <button
             type="button"
             className="icon-btn-sm"
@@ -316,7 +333,7 @@ const CalendarSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 3, flex: 1, overflow: 'auto' }}>
-        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
+        {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d, i) => (
           <div key={i} style={{ textAlign: 'center', fontWeight: 600, fontSize: 10, color: 'var(--text-muted)' }}>
             {d}
           </div>
@@ -336,10 +353,10 @@ const CalendarSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
               style={{
                 padding: 3,
                 minHeight: 34,
-                border: `1px solid ${isSel ? '#74afff' : 'var(--border-subtle)'}`,
-                borderRadius: 3,
+                border: `1px solid ${isSel ? '#ee7c2b' : 'var(--border-subtle)'}`,
+                borderRadius: 4,
                 cursor: 'pointer',
-                background: isSel ? 'rgba(116, 175, 255, 0.12)' : 'transparent',
+                background: isSel ? 'rgba(238, 124, 43, 0.14)' : 'transparent',
               }}
             >
               <div style={{ fontSize: 9.5, color: 'var(--text-secondary)' }}>{day}</div>
@@ -350,10 +367,10 @@ const CalendarSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
                   style={{
                     marginTop: 2,
                     padding: '1px 3px',
-                    borderRadius: 2,
+                    borderRadius: 3,
                     fontSize: 9,
-                    background: ev.color || '#74afff',
-                    color: '#0b0e14',
+                    background: remapDarkColorOr(ev.color, '#ee7c2b'),
+                    color: '#ffffff',
                     fontWeight: 600,
                     display: 'flex',
                     justifyContent: 'space-between',
@@ -385,14 +402,14 @@ const CalendarSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
             type="text"
             className="board-title-input"
             style={{ fontSize: 11, padding: '3px 6px' }}
-            placeholder={`Event on ${selectedDate}...`}
+            placeholder={t('lienzo.plan.eventPlaceholder', { date: selectedDate })}
             value={eventTitle}
             onChange={(e) => setEventTitle(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addEvent()}
           />
           <input type="color" className="rt-color" value={eventColor} onChange={(e) => setEventColor(e.target.value)} />
           <button type="button" className="icon-btn-sm" onClick={addEvent}>
-            Add
+            {t('lienzo.plan.add')}
           </button>
         </div>
       )}
@@ -405,9 +422,9 @@ const KanbanSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdat
     obj.kanbanColumns && obj.kanbanColumns.length > 0
       ? obj.kanbanColumns
       : [
-          { id: 'c1', title: 'To Do', cards: [{ id: 'k1', text: 'Define scope', tag: 'High' }] },
-          { id: 'c2', title: 'Doing', cards: [{ id: 'k2', text: 'Build UI', tag: 'Med' }] },
-          { id: 'c3', title: 'Done', cards: [] },
+          { id: 'c1', title: 'Por hacer', cards: [{ id: 'k1', text: 'Definir alcance', tag: 'Alta' }] },
+          { id: 'c2', title: 'En curso', cards: [{ id: 'k2', text: 'Construir interfaz', tag: 'Media' }] },
+          { id: 'c3', title: 'Completado', cards: [] },
         ];
   const [dragCard, setDragCard] = useState<{ colId: string; cardId: string } | null>(null);
 
@@ -428,7 +445,7 @@ const KanbanSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdat
   };
 
   const exportKanbanCsv = () => {
-    const rows = ['column,card,tag'];
+    const rows = ['columna,tarjeta,etiqueta'];
     cols.forEach((c) =>
       c.cards.forEach((k) =>
         rows.push(`${JSON.stringify(c.title)},${JSON.stringify(k.text)},${JSON.stringify(k.tag || '')}`)
@@ -449,7 +466,7 @@ const KanbanSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdat
             className="icon-btn-sm"
             onClick={() => setCols([...cols, { id: newId('kc'), title: `Col ${cols.length + 1}`, cards: [] }])}
           >
-            + Column
+            {t('lienzo.plan.addColumn')}
           </button>
         ) : (
           <span />
@@ -523,7 +540,7 @@ const KanbanSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdat
                             type="button"
                             className="icon-btn-sm"
                             style={{ padding: '1px 4px' }}
-                            title="Move left"
+                            title={t('lienzo.plan.moveLeft')}
                             onClick={() => moveCard(col.id, cols[ci - 1].id, card.id)}
                           >
                             ←
@@ -534,7 +551,7 @@ const KanbanSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdat
                             type="button"
                             className="icon-btn-sm"
                             style={{ padding: '1px 4px' }}
-                            title="Move right"
+                            title={t('lienzo.plan.moveRight')}
                             onClick={() => moveCard(col.id, cols[ci + 1].id, card.id)}
                           >
                             →
@@ -570,13 +587,13 @@ const KanbanSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdat
                   setCols(
                     cols.map((c) =>
                       c.id === col.id
-                        ? { ...c, cards: [...c.cards, { id: newId('kk'), text: 'New card' }] }
+                        ? { ...c, cards: [...c.cards, { id: newId('kk'), text: t('lienzo.plan.newCard') }] }
                         : c
                     )
                   )
                 }
               >
-                + Card
+                {t('lienzo.plan.addCard')}
               </button>
             )}
           </div>
@@ -592,9 +609,9 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
     obj.hubRecords && obj.hubRecords.length > 0
       ? obj.hubRecords
       : [
-          { id: 'r1', name: 'Kick-off & scope', status: 'Done', owner: 'Alex', priority: 'High' },
-          { id: 'r2', name: 'Design system', status: 'In progress', owner: 'Sam', priority: 'High' },
-          { id: 'r3', name: 'Core build', status: 'Not started', owner: 'Jordan', priority: 'Medium' },
+          { id: 'r1', name: 'Inicio y alcance', status: 'Done', owner: 'Ana', priority: 'High' },
+          { id: 'r2', name: 'Sistema de diseño', status: 'In progress', owner: 'Luis', priority: 'High' },
+          { id: 'r3', name: 'Desarrollo base', status: 'Not started', owner: 'Sofía', priority: 'Medium' },
         ];
   const setRecords = (next: typeof records) => onUpdate(obj.id, { hubRecords: next });
 
@@ -602,15 +619,22 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
   const doneCount = records.filter((r) => r.status === 'Done').length;
   const highCount = records.filter((r) => r.priority === 'High').length;
 
+  const viewLabels: Record<'table' | 'board' | 'timeline' | 'dashboard', string> = {
+    table: t('lienzo.plan.hubView.table'),
+    board: t('lienzo.plan.hubView.board'),
+    timeline: t('lienzo.plan.hubView.timeline'),
+    dashboard: t('lienzo.plan.hubView.dashboard'),
+  };
+
   const exportHubCsv = () => {
     const csv = [
-      'name,status,owner,priority',
+      'nombre,estado,responsable,prioridad',
       ...records.map(
         (r) =>
-          `${JSON.stringify(r.name)},${JSON.stringify(r.status)},${JSON.stringify(r.owner)},${JSON.stringify(r.priority)}`
+          `${JSON.stringify(r.name)},${JSON.stringify(HUB_STATUS_LABELS[r.status] || r.status)},${JSON.stringify(r.owner)},${JSON.stringify(HUB_PRIORITY_LABELS[r.priority] || r.priority)}`
       ),
     ].join('\n');
-    downloadText(`${(obj.title || 'hub').toLowerCase().replace(/\s+/g, '-')}.csv`, csv, 'text/csv');
+    downloadText(`${(obj.title || 'base').toLowerCase().replace(/\s+/g, '-')}.csv`, csv, 'text/csv');
   };
 
   return (
@@ -636,7 +660,7 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
               }
               onClick={() => onUpdate(obj.id, { hubView: v })}
             >
-              {v.charAt(0).toUpperCase() + v.slice(1)}
+              {viewLabels[v]}
             </button>
           ))}
         </div>
@@ -650,7 +674,7 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
                   ...records,
                   {
                     id: newId('hr'),
-                    name: `Item ${records.length + 1}`,
+                    name: `Elemento ${records.length + 1}`,
                     status: 'Not started',
                     owner: 'Local',
                     priority: 'Medium',
@@ -658,7 +682,7 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
                 ])
               }
             >
-              + Record
+              {t('lienzo.plan.addRecord')}
             </button>
           )}
           <button type="button" className="icon-btn-sm" onClick={exportHubCsv}>
@@ -672,10 +696,10 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
           <table className="mini-table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Status</th>
-                <th>Owner</th>
-                <th>Priority</th>
+                <th>{t('lienzo.plan.colName')}</th>
+                <th>{t('lienzo.plan.colStatus')}</th>
+                <th>{t('lienzo.plan.colOwner')}</th>
+                <th>{t('lienzo.plan.colPriority')}</th>
                 {!readOnly && <th />}
               </tr>
             </thead>
@@ -701,7 +725,7 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
                     >
                       {statuses.map((s) => (
                         <option key={s} value={s}>
-                          {s}
+                          {HUB_STATUS_LABELS[s] || s}
                         </option>
                       ))}
                     </select>
@@ -723,9 +747,9 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
                       disabled={readOnly}
                       onChange={(e) => setRecords(records.map((x) => (x.id === rec.id ? { ...x, priority: e.target.value } : x)))}
                     >
-                      <option value="Low">Low</option>
-                      <option value="Medium">Medium</option>
-                      <option value="High">High</option>
+                      <option value="Low">{HUB_PRIORITY_LABELS.Low}</option>
+                      <option value="Medium">{HUB_PRIORITY_LABELS.Medium}</option>
+                      <option value="High">{HUB_PRIORITY_LABELS.High}</option>
                     </select>
                   </td>
                   {!readOnly && (
@@ -750,14 +774,14 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
         <div className="mini-kanban" style={{ flex: 1, overflowX: 'auto' }}>
           {statuses.map((st) => (
             <div key={st} className="mini-kanban-col">
-              <div style={{ fontWeight: 600, fontSize: 10.5 }}>{st}</div>
+              <div style={{ fontWeight: 600, fontSize: 10.5 }}>{HUB_STATUS_LABELS[st] || st}</div>
               {records
                 .filter((r) => r.status === st)
                 .map((r) => (
                   <div key={r.id} className="mini-kanban-card">
                     <div style={{ fontWeight: 600 }}>{r.name}</div>
                     <div style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
-                      {r.owner} · {r.priority}
+                      {r.owner} · {HUB_PRIORITY_LABELS[r.priority] || r.priority}
                     </div>
                   </div>
                 ))}
@@ -778,7 +802,7 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
                     left: `${(i * 15) % 65}%`,
                     width: '30%',
                     background:
-                      r.status === 'Done' ? '#10b981' : r.status === 'Blocked' ? '#ef4444' : '#3b82f6',
+                      r.status === 'Done' ? '#2a9d8f' : r.status === 'Blocked' ? '#c84b31' : '#3b7a9e',
                   }}
                 />
               </div>
@@ -789,19 +813,19 @@ const HubSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpdate }
 
       {view === 'dashboard' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, padding: 6 }}>
-          <div style={{ padding: 10, background: 'var(--bg-surface-2)', borderRadius: 4, border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>TOTAL RECORDS</div>
+          <div style={{ padding: 10, background: 'var(--bg-surface-2)', borderRadius: 6, border: '1px solid var(--border-subtle)' }}>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t('lienzo.plan.kpiTotal')}</div>
             <div style={{ fontSize: 22, fontWeight: 700 }}>{records.length}</div>
           </div>
-          <div style={{ padding: 10, background: 'var(--bg-surface-2)', borderRadius: 4, border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>COMPLETED</div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: '#4ade80' }}>
+          <div style={{ padding: 10, background: 'var(--bg-surface-2)', borderRadius: 6, border: '1px solid var(--border-subtle)' }}>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t('lienzo.plan.kpiCompleted')}</div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#2a9d8f' }}>
               {records.length ? Math.round((doneCount / records.length) * 100) : 0}%
             </div>
           </div>
-          <div style={{ padding: 10, background: 'var(--bg-surface-2)', borderRadius: 4, border: '1px solid var(--border-subtle)' }}>
-            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>HIGH PRIORITY</div>
-            <div style={{ fontSize: 22, fontWeight: 700, color: '#ff8a65' }}>{highCount}</div>
+          <div style={{ padding: 10, background: 'var(--bg-surface-2)', borderRadius: 6, border: '1px solid var(--border-subtle)' }}>
+            <div style={{ fontSize: 10, color: 'var(--text-muted)' }}>{t('lienzo.plan.kpiHigh')}</div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: '#ee7c2b' }}>{highCount}</div>
           </div>
         </div>
       )}
@@ -856,18 +880,26 @@ const EquationSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
         <button
           type="button"
           className="icon-btn-sm"
-          style={mode === 'calc' ? { background: 'var(--action-primary-bg)', color: 'var(--action-primary-text)' } : undefined}
+          style={
+            mode === 'calc'
+              ? { background: 'var(--action-primary-bg)', color: 'var(--action-primary-text)', borderColor: 'var(--action-primary-bg)' }
+              : undefined
+          }
           onClick={() => onUpdate(obj.id, { equationMode: 'calc' })}
         >
-          Calculate
+          {t('lienzo.plan.calculate')}
         </button>
         <button
           type="button"
           className="icon-btn-sm"
-          style={mode === 'graph' ? { background: 'var(--action-primary-bg)', color: 'var(--action-primary-text)' } : undefined}
+          style={
+            mode === 'graph'
+              ? { background: 'var(--action-primary-bg)', color: 'var(--action-primary-text)', borderColor: 'var(--action-primary-bg)' }
+              : undefined
+          }
           onClick={() => onUpdate(obj.id, { equationMode: 'graph' })}
         >
-          Graph f(x)
+          {t('lienzo.plan.graphFx')}
         </button>
       </div>
 
@@ -877,7 +909,7 @@ const EquationSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
         style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}
         value={draft}
         readOnly={readOnly}
-        placeholder="e.g. sin(x) * 3 or (12 + 8) * 2"
+        placeholder={t('lienzo.plan.eqPlaceholder')}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={flush}
         onKeyDown={(e) => {
@@ -893,25 +925,37 @@ const EquationSubWidget: React.FC<PlanningWidgetProps> = ({ obj, readOnly, onUpd
             alignItems: 'center',
             justifyContent: 'center',
             fontFamily: 'var(--font-mono)',
-            fontSize: 20,
+            fontSize: 18,
             fontWeight: 700,
-            color: '#74afff',
+            color: '#ee7c2b',
             background: 'var(--bg-input)',
-            borderRadius: 4,
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 6,
+            padding: 8,
+            textAlign: 'center',
           }}
         >
-          {calcResult !== null ? `= ${Number(calcResult.toFixed(4))}` : 'Enter valid math expression'}
+          {calcResult !== null ? `= ${Number(calcResult.toFixed(4))}` : t('lienzo.plan.eqInvalid')}
         </div>
       ) : (
-        <div style={{ flex: 1, minHeight: 110, background: 'var(--bg-input)', borderRadius: 4, padding: 4 }}>
+        <div
+          style={{
+            flex: 1,
+            minHeight: 110,
+            background: 'var(--bg-input)',
+            border: '1px solid var(--border-subtle)',
+            borderRadius: 6,
+            padding: 4,
+          }}
+        >
           <svg viewBox="0 0 320 160" style={{ width: '100%', height: '100%', display: 'block' }}>
-            <line x1="20" y1="80" x2="300" y2="80" stroke="#334155" strokeWidth="1" />
-            <line x1="160" y1="10" x2="160" y2="150" stroke="#334155" strokeWidth="1" />
-            {graphPoints && <polyline fill="none" stroke="#74afff" strokeWidth="2.2" points={graphPoints} />}
-            <text x="292" y="75" fill="#64748b" fontSize="9">
+            <line x1="20" y1="80" x2="300" y2="80" stroke="#e2cfb0" strokeWidth="1.2" />
+            <line x1="160" y1="10" x2="160" y2="150" stroke="#e2cfb0" strokeWidth="1.2" />
+            {graphPoints && <polyline fill="none" stroke="#ee7c2b" strokeWidth="2.2" points={graphPoints} />}
+            <text x="292" y="75" fill="#8a7768" fontSize="9">
               x
             </text>
-            <text x="166" y="18" fill="#64748b" fontSize="9">
+            <text x="166" y="18" fill="#8a7768" fontSize="9">
               y
             </text>
           </svg>
