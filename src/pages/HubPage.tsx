@@ -5,10 +5,21 @@ import { BrandMark } from '../components/BrandMark';
 import { SiteFooter } from '../components/SiteFooter';
 import { useWorkspace } from '../data/WorkspaceContext';
 import { formatRelativeTime, getStorageStats, type WeaveSpace } from '../data/store';
+import { t } from '../i18n/es';
+import { newId } from '../utils/ids';
 
-type HubTab = 'dashboard' | 'all' | 'starred' | 'pocket' | 'trash';
+type HubTab = 'dashboard' | 'all' | 'entramado' | 'pocket' | 'plantillas' | 'trash';
 type PocketViewMode = 'folders' | 'grid' | 'list' | 'graph';
 type PocketTypeFilter = 'all' | 'pdf' | 'image' | 'note';
+
+function parseHubTabParam(view: string | null): HubTab {
+  if (view === 'pocket') return 'pocket';
+  if (view === 'entramado') return 'entramado';
+  if (view === 'plantillas') return 'plantillas';
+  if (view === 'trash') return 'trash';
+  if (view === 'hilos') return 'all';
+  return 'dashboard';
+}
 
 export function HubPage() {
   const {
@@ -35,9 +46,8 @@ export function HubPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<HubTab>(() =>
-    searchParams.get('view') === 'pocket' ? 'pocket' : 'dashboard'
-  );
+  const [tab, setTab] = useState<HubTab>(() => parseHubTabParam(searchParams.get('view')));
+  const [starredOnly, setStarredOnly] = useState(false);
   const [pocketView, setPocketView] = useState<PocketViewMode>('folders');
   const [pocketFilter, setPocketFilter] = useState<PocketTypeFilter>('all');
   const [pocketSearch, setPocketSearch] = useState('');
@@ -45,8 +55,9 @@ export function HubPage() {
   const pocketUploadRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    if (searchParams.get('view') === 'pocket') {
-      setTab('pocket');
+    const viewParam = searchParams.get('view');
+    if (viewParam) {
+      setTab(parseHubTabParam(viewParam));
     }
   }, [searchParams]);
   const [search, setSearch] = useState('');
@@ -105,7 +116,7 @@ export function HubPage() {
     let list = state.weaves.filter((w) => {
       if (tab === 'trash') return w.trashed;
       if (w.trashed) return false;
-      if (tab === 'starred' && !w.starred) return false;
+      if (starredOnly && !w.starred) return false;
       if (selectedFolderId !== 'all' && w.folderId !== selectedFolderId) return false;
       if (q) {
         const hay = `${w.title} ${w.description} ${w.nodes.map((n) => n.title).join(' ')}`.toLowerCase();
@@ -119,14 +130,14 @@ export function HubPage() {
       return b.updatedAt - a.updatedAt;
     });
     return list;
-  }, [state.weaves, tab, selectedFolderId, search, sortBy]);
+  }, [state.weaves, tab, starredOnly, selectedFolderId, search, sortBy]);
 
   const handleCreateWeave = (e: React.FormEvent) => {
     e.preventDefault();
-    const w = createWeave(newWeaveTitle || 'Untitled Weave', newWeaveFolder || null);
+    const w = createWeave(newWeaveTitle || t('space.untitledHilo'), newWeaveFolder || null);
     setNewWeaveTitle('');
     setNewWeaveOpen(false);
-    navigate(`/space/${w.id}`);
+    navigate(`/hilo/${w.id}`);
   };
 
   const handleCreateFolder = (e: React.FormEvent) => {
@@ -142,12 +153,12 @@ export function HubPage() {
       .split('\n')
       .map((l) => l.replace(/^[-*]\s*/, '').trim())
       .filter(Boolean);
-    const title = lines[0] || 'Quick Draft Weave';
+    const title = lines[0] || 'Hilo desde borrador';
     const todayIso = new Date().toISOString().slice(0, 10);
     const nodes = (lines.length ? lines : [title]).map((line, idx) => ({
-      id: `draft-${Date.now()}-${idx}`,
+      id: newId('draft'),
       title: line,
-      notes: idx === 0 ? 'Created from Hub Quick Draft' : 'Draft item',
+      notes: idx === 0 ? 'Creado desde el Borrador rápido del Hub' : 'Elemento del borrador',
       x: idx === 0 ? 380 : 140 + ((idx - 1) % 3) * 260,
       y: idx === 0 ? 120 : 300 + Math.floor((idx - 1) / 3) * 140,
       width: 235,
@@ -156,11 +167,11 @@ export function HubPage() {
       priority: 'Medium' as const,
       startDate: todayIso,
       dueDate: todayIso,
-      tags: ['draft'],
+      tags: ['borrador'],
       kind: 'card' as const,
     }));
     const created = createWeave(title, state.folders[0]?.id ?? null, nodes);
-    navigate(`/space/${created.id}`);
+    navigate(`/hilo/${created.id}`);
   };
 
   // Analog clock angles
@@ -199,10 +210,10 @@ export function HubPage() {
           <div className="flex items-center gap-3">
             <Link to="/" className="flex items-center gap-2 font-bold text-foreground">
               <BrandMark className="w-7 h-7" />
-              <span className="text-[15px]">Mind Weaver</span>
+              <span className="text-[15px] font-extrabold tracking-wide">{t('brand.name')}</span>
             </Link>
             <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary">
-              Hub
+              {t('brand.hub')}
             </span>
           </div>
 
@@ -210,11 +221,12 @@ export function HubPage() {
           <div className="flex items-center gap-1 overflow-x-auto max-w-full">
             {(
               [
-                ['dashboard', 'dashboard', 'Dashboard'],
-                ['all', 'grid_view', 'Weaves'],
-                ['starred', 'star', 'Starred'],
-                ['pocket', 'bookmarks', `My Pocket (${state.pocket.length})`],
-                ['trash', 'delete', `Trash (${stats.trashedCount})`],
+                ['dashboard', 'dashboard', t('hub.tab.dashboard')],
+                ['all', 'grid_view', t('hub.tab.hilos')],
+                ['entramado', 'hub', t('hub.tab.entramado')],
+                ['pocket', 'bookmarks', t('hub.tab.bolsillo', { count: state.pocket.length })],
+                ['plantillas', 'auto_awesome_mosaic', t('hub.tab.plantillas')],
+                ['trash', 'delete', t('hub.tab.papelera', { count: stats.trashedCount })],
               ] as const
             ).map(([id, icon, label]) => (
               <button
@@ -222,8 +234,10 @@ export function HubPage() {
                 type="button"
                 onClick={() => {
                   setTab(id);
-                  if (id === 'pocket') {
-                    setSearchParams({ view: 'pocket' });
+                  if (id === 'pocket' || id === 'entramado' || id === 'plantillas' || id === 'trash') {
+                    setSearchParams({ view: id });
+                  } else if (id === 'all') {
+                    setSearchParams({ view: 'hilos' });
                   } else if (searchParams.has('view')) {
                     setSearchParams({});
                   }
@@ -248,7 +262,7 @@ export function HubPage() {
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search weaves & cards..."
+                placeholder={t('hub.searchPlaceholder')}
                 className="w-full h-8 pl-8 pr-3 rounded-full bg-background/80 border border-border text-[12px] outline-none focus:border-primary"
               />
             </div>
@@ -258,7 +272,7 @@ export function HubPage() {
               className="h-8 px-3.5 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1 shrink-0 hover:opacity-90"
             >
               <Icon name="add" className="w-4 h-4" />
-              <span>New Weave</span>
+              <span>{t('hub.newHilo')}</span>
             </button>
           </div>
         </div>
@@ -327,7 +341,7 @@ export function HubPage() {
                   return (
                     <div
                       key={w.id}
-                      onClick={() => navigate(`/space/${w.id}`)}
+                      onClick={() => navigate(`/hilo/${w.id}`)}
                       className="rounded-2xl bg-card/90 border border-border p-3.5 cursor-pointer hover:border-primary/60 hover:shadow-md transition-all flex flex-col justify-between gap-2"
                     >
                       <div>
@@ -619,7 +633,7 @@ export function HubPage() {
                     {dueOnSelectedDay.slice(0, 2).map((item, i) => (
                       <Link
                         key={i}
-                        to={`/space/${item.weaveId}`}
+                        to={`/hilo/${item.weaveId}`}
                         className="block truncate text-primary font-medium hover:underline"
                       >
                         • {item.nodeTitle} ({item.weaveTitle})
@@ -1080,7 +1094,7 @@ export function HubPage() {
                           </button>
                           {linkedWeaveId && (
                             <Link
-                              to={`/space/${linkedWeaveId}`}
+                              to={`/hilo/${linkedWeaveId}`}
                               className="text-[12px] font-semibold text-primary hover:underline"
                             >
                               Open weave →
@@ -1165,7 +1179,7 @@ export function HubPage() {
                           </button>
                           {linkedWeaveId && (
                             <Link
-                              to={`/space/${linkedWeaveId}`}
+                              to={`/hilo/${linkedWeaveId}`}
                               className="text-[12px] font-semibold text-primary hover:underline"
                             >
                               Open weave →
@@ -1258,18 +1272,120 @@ export function HubPage() {
           );
         })()}
 
-        {/* 10. Weave List & Folder Explorer (shown on non-pocket tabs) */}
-        {tab !== 'pocket' && (
+        {/* Pestaña Entramado (vista panorámica global; lienzo interactivo completo en Etapa 4) */}
+        {tab === 'entramado' && (
+          <section className="rounded-2xl hub-glass p-6 md:p-8 space-y-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#2a9d8f]/15 text-[#1d786d] text-[11px] font-bold uppercase tracking-wider mb-2">
+                  <Icon name="hub" className="w-3.5 h-3.5" />
+                  <span>{t('hub.entramado.badge')}</span>
+                </span>
+                <h2 className="text-2xl font-bold text-foreground">{t('hub.entramado.title')}</h2>
+                <p className="text-[13px] text-muted-foreground mt-1 max-w-2xl">
+                  {t('hub.entramado.subtitle')}
+                </p>
+                <p className="text-[12px] font-semibold text-primary mt-2">
+                  {t('hub.entramado.summary', {
+                    hilos: activeWeaves.length,
+                    folders: state.folders.length,
+                  })}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewWeaveOpen(true)}
+                className="px-4 py-2 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
+              >
+                <Icon name="add" className="w-4 h-4" />
+                <span>{t('hub.newHilo')}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {state.folders.map((folder) => {
+                const folderHilos = activeWeaves.filter((w) => w.folderId === folder.id);
+                return (
+                  <div
+                    key={folder.id}
+                    className="rounded-2xl bg-card/85 border border-border p-4 space-y-3"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-2 font-bold text-[14px] text-foreground">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full"
+                          style={{ backgroundColor: folder.color }}
+                        />
+                        <span>{folder.name}</span>
+                      </span>
+                      <span className="text-[11px] font-semibold text-muted-foreground">
+                        {folderHilos.length}
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {folderHilos.map((w) => (
+                        <Link
+                          key={w.id}
+                          to={`/hilo/${w.id}`}
+                          className="block rounded-xl bg-background/80 border border-border/70 px-3 py-2 hover:border-primary/60 transition-colors"
+                        >
+                          <div className="text-[13px] font-semibold text-foreground truncate">
+                            {w.title}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {w.nodes.length} tarjetas · {formatRelativeTime(w.updatedAt)}
+                          </div>
+                        </Link>
+                      ))}
+                      {folderHilos.length === 0 && (
+                        <p className="text-[12px] italic text-muted-foreground">Sin Hilos en esta carpeta</p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Pestaña Plantillas (catálogo completo en Etapa 3c) */}
+        {tab === 'plantillas' && (
+          <section className="rounded-2xl hub-glass p-6 md:p-8 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wider mb-2">
+                  <Icon name="auto_awesome_mosaic" className="w-3.5 h-3.5" />
+                  <span>{t('hub.plantillas.badge')}</span>
+                </span>
+                <h2 className="text-2xl font-bold text-foreground">{t('hub.plantillas.title')}</h2>
+                <p className="text-[13px] text-muted-foreground mt-1 max-w-2xl">
+                  {t('hub.plantillas.subtitle')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNewWeaveOpen(true)}
+                className="px-4 py-2 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
+              >
+                <Icon name="add" className="w-4 h-4" />
+                <span>{t('hub.plantillas.createBlank')}</span>
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* 10. Explorador de Hilos y Carpetas */}
+        {(tab === 'dashboard' || tab === 'all' || tab === 'trash') && (
         <section className="rounded-2xl hub-glass p-4 md:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Icon name="folder_open" className="w-[18px] h-[18px] text-primary" />
               <h2 className="text-lg font-bold text-foreground">
                 {tab === 'trash'
-                  ? 'Trash'
-                  : tab === 'starred'
-                    ? 'Starred Weaves'
-                    : 'Weave list'}
+                  ? 'Papelera'
+                  : starredOnly
+                    ? 'Hilos destacados'
+                    : 'Lista de Hilos'}
               </h2>
               <span className="text-[12px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground font-semibold">
                 {filteredWeaves.length}
@@ -1317,6 +1433,18 @@ export function HubPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => setStarredOnly((v) => !v)}
+                className={`px-3 py-1 rounded-full text-[12px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                  starredOnly
+                    ? 'bg-primary text-white'
+                    : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <Icon name="star" className="w-3.5 h-3.5" />
+                <span>{t('hub.starredOnly')}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setSelectedFolderId('all')}
                 className={`px-3 py-1 rounded-full text-[12px] font-semibold transition-colors ${
                   selectedFolderId === 'all'
@@ -1324,7 +1452,7 @@ export function HubPage() {
                     : 'bg-card border border-border text-muted-foreground hover:text-foreground'
                 }`}
               >
-                All Folders
+                Todas las carpetas
               </button>
               {state.folders.map((fld) => (
                 <div key={fld.id} className="inline-flex items-center group">
@@ -1432,7 +1560,7 @@ export function HubPage() {
                                       type="button"
                                       onClick={() => {
                                         setOpenMenuId(null);
-                                        navigate(`/space/${w.id}`);
+                                        navigate(`/hilo/${w.id}`);
                                       }}
                                       className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
                                     >
@@ -1532,7 +1660,7 @@ export function HubPage() {
                         </form>
                       ) : (
                         <h3
-                          onClick={() => !w.trashed && navigate(`/space/${w.id}`)}
+                          onClick={() => !w.trashed && navigate(`/hilo/${w.id}`)}
                           className="font-bold text-[15px] text-foreground truncate cursor-pointer hover:text-primary"
                         >
                           {w.title}
@@ -1549,7 +1677,7 @@ export function HubPage() {
                       </span>
                       {!w.trashed && (
                         <Link
-                          to={`/space/${w.id}`}
+                          to={`/hilo/${w.id}`}
                           className="px-3 py-1 rounded-full bg-primary/15 text-primary font-semibold hover:bg-primary/25 transition-colors"
                         >
                           Open

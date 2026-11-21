@@ -5,6 +5,8 @@ import { Icon } from '../components/Icon';
 import { InteractiveWorkspace } from '../components/InteractiveWorkspace';
 import { useWorkspace } from '../data/WorkspaceContext';
 import type { WeaveCardNode } from '../data/store';
+import { t } from '../i18n/es';
+import { newId } from '../utils/ids';
 
 export function SpacePage() {
   const { id } = useParams<{ id: string }>();
@@ -64,29 +66,33 @@ export function SpacePage() {
   if (!weave) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center space-y-4">
-        <h1 className="text-2xl font-bold">Weave not found</h1>
+        <h1 className="text-2xl font-bold">{t('space.notFound')}</h1>
         <Link
           to="/hub"
           className="px-5 py-2 rounded-full bg-primary text-[#29170a] text-sm font-semibold"
         >
-          Back to Hub
+          {t('space.backToHub')}
         </Link>
       </div>
     );
   }
 
   const handleNewWeave = () => {
-    const created = createWeave('Untitled Weave', weave.folderId);
+    const created = createWeave(t('space.untitledHilo'), weave.folderId);
     setWeaveMenuOpen(false);
-    navigate(`/space/${created.id}`);
+    navigate(`/hilo/${created.id}`);
   };
 
   const handleSaveToPocket = (node: WeaveCardNode) => {
     addPocketItem({
       title: node.title,
-      note: node.notes || 'Saved from canvas',
-      category: node.tags[0] || 'Card',
+      note: node.notes || t('space.savedFromCanvas'),
+      category: node.tags[0] || t('space.defaultCategory'),
       url: node.url,
+      itemType: 'card',
+      card: { ...node },
+      weaveId: weave.id,
+      weaveTitle: weave.title,
     });
   };
 
@@ -95,7 +101,7 @@ export function SpacePage() {
     if (!target) return;
     const cloned: WeaveCardNode = {
       ...node,
-      id: 'stitched-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+      id: newId('stitched'),
       x: 160 + (target.nodes.length % 4) * 55,
       y: 140 + (target.nodes.length % 3) * 65,
       pinned: false,
@@ -112,7 +118,7 @@ export function SpacePage() {
   const insertPocketItemToCanvas = (title: string, note: string) => {
     const todayIso = new Date().toISOString().slice(0, 10);
     const newNode: WeaveCardNode = {
-      id: 'pkt-' + Date.now(),
+      id: newId('pkt'),
       title,
       notes: note,
       x: 240 + (weave.nodes.length % 4) * 50,
@@ -123,7 +129,7 @@ export function SpacePage() {
       priority: 'Medium',
       startDate: todayIso,
       dueDate: todayIso,
-      tags: ['pocket'],
+      tags: ['bolsillo'],
       kind: 'card',
     };
     updateWeaveNodesAndEdges(
@@ -144,13 +150,13 @@ export function SpacePage() {
           <div className="h-14 px-4 border-b border-border/70 flex items-center justify-between">
             <Link to="/" className="flex items-center gap-2.5 font-bold text-foreground">
               <BrandMark className="w-6 h-6" />
-              <span className="text-[16px] tracking-tight">Mind Weaver</span>
+              <span className="text-[16px] font-extrabold tracking-wide">{t('brand.name')}</span>
             </Link>
             <button
               type="button"
               onClick={() => setSidebarOpen(false)}
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
+              aria-label={t('space.collapseSidebar')}
+              title={t('space.collapseSidebar')}
               className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-black/5"
             >
               <Icon name="dock_to_left" className="w-4 h-4" />
@@ -158,7 +164,7 @@ export function SpacePage() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-3 space-y-3">
-            {/* + New Weave */}
+            {/* + Nuevo Hilo */}
             <button
               type="button"
               onClick={handleNewWeave}
@@ -167,10 +173,10 @@ export function SpacePage() {
               <span className="w-5 h-5 rounded-full bg-primary/15 text-primary flex items-center justify-center">
                 <Icon name="add" className="w-3.5 h-3.5" />
               </span>
-              <span>New Weave</span>
+              <span>{t('space.newHilo')}</span>
             </button>
 
-            {/* Search weaves */}
+            {/* Buscar Hilos */}
             <div className="relative">
               <Icon
                 name="search"
@@ -180,24 +186,24 @@ export function SpacePage() {
                 type="search"
                 value={sidebarSearch}
                 onChange={(e) => setSidebarSearch(e.target.value)}
-                placeholder="Search weaves..."
+                placeholder={t('space.searchHilos')}
                 className="w-full h-9 pl-9 pr-3 rounded-xl bg-white/80 border border-border text-[12px] outline-none focus:border-primary"
               />
             </div>
 
-            {/* Quick Icon Nav Row (Overview, Starred, Trash) */}
+            {/* Accesos rápidos (Panel, Destacados, Papelera) */}
             <div className="flex items-center justify-between gap-1 p-1 rounded-2xl bg-white/70 border border-border/60">
               <Link
                 to="/hub"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-primary/15 text-primary text-[12px] font-semibold"
               >
                 <Icon name="dashboard" className="w-3.5 h-3.5" />
-                <span>Overview</span>
+                <span>{t('space.overview')}</span>
               </Link>
               <button
                 type="button"
                 onClick={() => setSidebarFilter((f) => (f === 'starred' ? 'all' : 'starred'))}
-                title="Filter starred weaves"
+                title={t('space.filterStarred')}
                 className={`w-8 h-8 rounded-xl flex items-center justify-center transition-colors ${
                   sidebarFilter === 'starred'
                     ? 'bg-primary text-[#29170a]'
@@ -207,35 +213,35 @@ export function SpacePage() {
                 <Icon name="star" className="w-4 h-4" />
               </button>
               <Link
-                to="/hub"
-                title="Open Hub & Trash"
+                to="/hub?view=trash"
+                title={t('space.openTrash')}
                 className="w-8 h-8 rounded-xl flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-black/5"
               >
                 <Icon name="delete" className="w-4 h-4" />
               </Link>
             </div>
 
-            {/* ASSETS / My Pocket */}
+            {/* RECURSOS / Bolsillo */}
             <div className="space-y-1.5 pt-1">
               <div className="px-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                Assets
+                {t('space.assets')}
               </div>
               <div className="rounded-2xl bg-white/80 border border-border/70 p-3 space-y-2">
                 <Link
                   to="/hub?view=pocket"
                   className="flex items-center justify-between gap-2 text-[12px] font-semibold text-foreground hover:text-primary transition-colors"
-                  title="Open My Pocket"
+                  title={t('space.openPocket')}
                 >
                   <span className="flex items-center gap-2">
                     <Icon name="bookmarks" className="w-4 h-4 text-primary" />
-                    <span>My Pocket</span>
+                    <span>{t('space.pocket')}</span>
                   </span>
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
                     {state.pocket.length}
                   </span>
                 </Link>
                 {state.pocket.length === 0 ? (
-                  <p className="text-[11px] italic text-muted-foreground">Empty...</p>
+                  <p className="text-[11px] italic text-muted-foreground">{t('space.emptyPocket')}</p>
                 ) : (
                   <div className="space-y-1 max-h-28 overflow-y-auto">
                     {state.pocket.map((item) => (
@@ -243,7 +249,7 @@ export function SpacePage() {
                         key={item.id}
                         type="button"
                         onClick={() => insertPocketItemToCanvas(item.title, item.note)}
-                        title="Click to drop onto canvas"
+                        title={t('space.dropToCanvas')}
                         className="w-full px-2 py-1 rounded-lg bg-background/80 hover:bg-primary/10 text-left text-[11px] truncate text-foreground"
                       >
                         + {item.title}
@@ -254,7 +260,7 @@ export function SpacePage() {
               </div>
             </div>
 
-            {/* FOLDERS */}
+            {/* CARPETAS */}
             <div className="pt-1">
               <button
                 type="button"
@@ -263,7 +269,7 @@ export function SpacePage() {
               >
                 <span className="flex items-center gap-1.5">
                   <Icon name="folder_open" className="w-3.5 h-3.5" />
-                  <span>Folders</span>
+                  <span>{t('space.folders')}</span>
                   <span className="text-[10px] font-normal">{state.folders.length}</span>
                 </span>
                 <Icon name={foldersExpanded ? 'expand_less' : 'expand_more'} className="w-3.5 h-3.5" />
@@ -293,7 +299,7 @@ export function SpacePage() {
               )}
             </div>
 
-            {/* STARRED */}
+            {/* DESTACADOS */}
             <div>
               <button
                 type="button"
@@ -302,7 +308,7 @@ export function SpacePage() {
               >
                 <span className="flex items-center gap-1.5">
                   <Icon name="star_outline" className="w-3.5 h-3.5" />
-                  <span>Starred</span>
+                  <span>{t('space.starred')}</span>
                   <span className="text-[10px] font-normal">{starredWeaves.length}</span>
                 </span>
                 <Icon name={starredExpanded ? 'expand_less' : 'expand_more'} className="w-3.5 h-3.5" />
@@ -313,7 +319,7 @@ export function SpacePage() {
                     <button
                       key={w.id}
                       type="button"
-                      onClick={() => navigate(`/space/${w.id}`)}
+                      onClick={() => navigate(`/hilo/${w.id}`)}
                       className={`w-full px-2 py-1.5 rounded-xl text-left text-[12px] truncate ${
                         w.id === weave.id
                           ? 'bg-primary/15 text-primary font-semibold'
@@ -327,7 +333,7 @@ export function SpacePage() {
               )}
             </div>
 
-            {/* RECENT */}
+            {/* RECIENTES */}
             <div>
               <button
                 type="button"
@@ -336,7 +342,7 @@ export function SpacePage() {
               >
                 <span className="flex items-center gap-1.5">
                   <Icon name="history" className="w-3.5 h-3.5" />
-                  <span>Recent</span>
+                  <span>{t('space.recent')}</span>
                 </span>
                 <Icon name={recentExpanded ? 'expand_less' : 'expand_more'} className="w-3.5 h-3.5" />
               </button>
@@ -346,7 +352,7 @@ export function SpacePage() {
                     <button
                       key={w.id}
                       type="button"
-                      onClick={() => navigate(`/space/${w.id}`)}
+                      onClick={() => navigate(`/hilo/${w.id}`)}
                       className={`w-full px-2 py-1.5 rounded-xl text-left text-[12px] truncate ${
                         w.id === weave.id
                           ? 'bg-primary/15 text-primary font-semibold'
@@ -387,8 +393,8 @@ export function SpacePage() {
                   <button
                     type="button"
                     onClick={() => setSidebarOpen(true)}
-                    aria-label="Open sidebar"
-                    title="Open sidebar"
+                    aria-label={t('space.openSidebar')}
+                    title={t('space.openSidebar')}
                     className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
                   >
                     <Icon name="dock_to_left" className="w-4 h-4" />
@@ -396,8 +402,8 @@ export function SpacePage() {
                 )}
                 <Link
                   to="/hub"
-                  aria-label="Back to Hub"
-                  title="Back to Hub"
+                  aria-label={t('space.backToHub')}
+                  title={t('space.backToHub')}
                   className="w-8 h-8 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
                 >
                   <Icon name="home" className="w-4 h-4" />
@@ -408,13 +414,13 @@ export function SpacePage() {
                     type="text"
                     value={weave.title}
                     onChange={(e) => updateWeave(weave.id, { title: e.target.value })}
-                    aria-label="Weave title"
+                    aria-label={t('space.hiloTitle')}
                     className="w-28 sm:w-36 lg:w-40 px-2 py-1 rounded-full bg-primary/10 text-[12px] font-bold text-foreground outline-none focus:ring-2 focus:ring-primary/40 truncate"
                   />
                   <button
                     type="button"
                     onClick={() => setWeaveMenuOpen((v) => !v)}
-                    aria-label="Switch weave"
+                    aria-label={t('space.switchHilo')}
                     className="w-6 h-6 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground"
                   >
                     <Icon name="expand_more" className="w-3.5 h-3.5" />
@@ -427,7 +433,7 @@ export function SpacePage() {
                           type="button"
                           onClick={() => {
                             setWeaveMenuOpen(false);
-                            navigate(`/space/${w.id}`);
+                            navigate(`/hilo/${w.id}`);
                           }}
                           className={`w-full px-3 py-1.5 rounded-xl text-left truncate ${
                             w.id === weave.id
@@ -444,8 +450,8 @@ export function SpacePage() {
                 <button
                   type="button"
                   onClick={handleNewWeave}
-                  aria-label="New weave"
-                  title="New weave"
+                  aria-label={t('space.newHilo')}
+                  title={t('space.newHilo')}
                   className="w-7 h-7 rounded-full flex items-center justify-center text-foreground hover:bg-black/5"
                 >
                   <Icon name="add" className="w-4 h-4" />
@@ -459,7 +465,7 @@ export function SpacePage() {
                   onChange={(e) => updateWeave(weave.id, { folderId: e.target.value || null })}
                   className="h-7 px-2.5 rounded-full bg-transparent text-[12px] font-medium outline-none max-w-[130px] truncate"
                 >
-                  <option value="">Unfiled</option>
+                  <option value="">{t('space.unfiled')}</option>
                   {state.folders.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.name}
@@ -469,7 +475,7 @@ export function SpacePage() {
                 <button
                   type="button"
                   onClick={() => updateWeave(weave.id, { starred: !weave.starred })}
-                  aria-label="Toggle star"
+                  aria-label={t('space.toggleStar')}
                   className={`w-7 h-7 rounded-full flex items-center justify-center ${
                     weave.starred ? 'bg-primary/15 text-primary' : 'text-muted-foreground hover:bg-black/5'
                   }`}
@@ -482,8 +488,8 @@ export function SpacePage() {
                     setActionsMenuOpen((v) => !v);
                     setExportSubOpen(false);
                   }}
-                  aria-label="Weave options"
-                  title="Import & Export"
+                  aria-label={t('space.options')}
+                  title={t('space.importExport')}
                   className={`w-7 h-7 rounded-full flex items-center justify-center ${
                     actionsMenuOpen ? 'bg-primary/15 text-primary' : 'text-foreground hover:bg-black/5'
                   }`}
@@ -507,8 +513,8 @@ export function SpacePage() {
                       const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
                       const imported: WeaveCardNode[] = [];
                       const mkNode = (title: string, notes: string, idx: number): WeaveCardNode => ({
-                        id: `imp-${Date.now()}-${idx}`,
-                        title: title.slice(0, 100) || `Imported ${idx + 1}`,
+                        id: newId('imp'),
+                        title: title.slice(0, 100) || t('space.importedLabel', { index: idx + 1 }),
                         notes: notes.slice(0, 400),
                         x: 180 + (idx % 4) * 260,
                         y: 140 + Math.floor(idx / 4) * 160,
@@ -518,7 +524,7 @@ export function SpacePage() {
                         priority: 'Medium',
                         startDate: todayIso,
                         dueDate: todayIso,
-                        tags: ['imported'],
+                        tags: ['importado'],
                         kind: 'card',
                         createdAt: Date.now(),
                       });
@@ -578,7 +584,7 @@ export function SpacePage() {
                       className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                     >
                       <Icon name="download" className="w-4 h-4 rotate-180 text-muted-foreground" />
-                      <span>Import files...</span>
+                      <span>{t('space.importFiles')}</span>
                     </button>
 
                     <div className="relative">
@@ -591,7 +597,7 @@ export function SpacePage() {
                       >
                         <span className="flex items-center gap-2.5">
                           <Icon name="download" className="w-4 h-4 text-muted-foreground" />
-                          <span>Export</span>
+                          <span>{t('space.export')}</span>
                         </span>
                         <Icon name="chevron_right" className="w-3.5 h-3.5 text-muted-foreground" />
                       </button>
@@ -814,7 +820,7 @@ export function SpacePage() {
                       className="w-full px-3.5 py-2 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                     >
                       <Icon name={weave.starred ? 'star' : 'star_outline'} className="w-4 h-4 text-primary" />
-                      <span>{weave.starred ? 'Unstar' : 'Star'}</span>
+                      <span>{weave.starred ? 'Quitar destacado' : 'Destacar'}</span>
                     </button>
                   </div>
                 )}
