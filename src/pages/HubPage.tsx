@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
@@ -15,6 +15,8 @@ import {
 } from '../i18n/es';
 import { newId } from '../utils/ids';
 import { isPocketCard, isPocketLienzoBlock } from '../utils/pocketOps';
+
+const LazyPlantillasGallery = React.lazy(() => import('../components/PlantillasGallery'));
 
 type HubTab = 'dashboard' | 'all' | 'entramado' | 'pocket' | 'plantillas' | 'trash';
 type PocketViewMode = 'folders' | 'grid' | 'list' | 'graph';
@@ -68,6 +70,9 @@ export function HubPage() {
     setQuickDraft,
     addPocketItem,
     deletePocketItem,
+    applyLienzoCommand,
+    setCardLabels,
+    setHiloUiPrefs,
     resetAllData,
   } = useWorkspace();
 
@@ -1557,30 +1562,54 @@ export function HubPage() {
           </section>
         )}
 
-        {/* Pestaña Plantillas (catálogo completo en Etapa 3c) */}
+        {/* Pestaña Plantillas (catálogo lazy de 102 plantillas estándar M + diálogo P6) */}
         {tab === 'plantillas' && (
-          <section className="rounded-2xl hub-glass p-6 md:p-8 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-primary/15 text-primary text-[11px] font-bold uppercase tracking-wider mb-2">
-                  <Icon name="auto_awesome_mosaic" className="w-3.5 h-3.5" />
-                  <span>{t('hub.plantillas.badge')}</span>
-                </span>
-                <h2 className="text-2xl font-bold text-foreground">{t('hub.plantillas.title')}</h2>
-                <p className="text-[13px] text-muted-foreground mt-1 max-w-2xl">
-                  {t('hub.plantillas.subtitle')}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNewWeaveOpen(true)}
-                className="px-4 py-2 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
-              >
-                <Icon name="add" className="w-4 h-4" />
-                <span>{t('hub.plantillas.createBlank')}</span>
-              </button>
-            </div>
-          </section>
+          <Suspense
+            fallback={
+              <section className="rounded-2xl hub-glass p-10 text-center text-sm font-medium text-muted-foreground">
+                Cargando catálogo de plantillas...
+              </section>
+            }
+          >
+            <LazyPlantillasGallery
+              mode="hub"
+              activeWeaves={activeWeaves}
+              folders={state.folders}
+              existingCardLabels={state.cardLabels}
+              onCreateBlankHilo={() => setNewWeaveOpen(true)}
+              onCreateHiloFromTemplate={(payload) => {
+                if (payload.addedCardLabels.length > 0) {
+                  setCardLabels((prev) => {
+                    const seen = new Set(prev.map((l) => l.name.toLowerCase()));
+                    const next = [...prev];
+                    for (const lbl of payload.addedCardLabels) {
+                      if (!seen.has(lbl.name.toLowerCase())) {
+                        seen.add(lbl.name.toLowerCase());
+                        next.push(lbl);
+                      }
+                    }
+                    return next;
+                  });
+                }
+                const created = createWeave(
+                  payload.title,
+                  payload.folderId,
+                  payload.nodes,
+                  payload.lienzo,
+                  {
+                    description: payload.description,
+                    lastMode: payload.lastMode,
+                  }
+                );
+                navigate(`/hilo/${created.id}`);
+              }}
+              onInsertIntoExistingHilo={(targetHiloId, cmd) => {
+                applyLienzoCommand(targetHiloId, cmd);
+                setHiloUiPrefs(targetHiloId, { lastMode: 'lienzo' });
+                navigate(`/hilo/${targetHiloId}`);
+              }}
+            />
+          </Suspense>
         )}
 
         {/* 10. Explorador de Hilos y Carpetas */}

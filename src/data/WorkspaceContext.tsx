@@ -16,6 +16,7 @@ import {
   migrateWorkspace,
   type CardLabelDef,
   type DeckPanelItem,
+  type HiloViewMode,
   type HubHabit,
   type HubTask,
   type PocketItem,
@@ -57,7 +58,12 @@ export interface WorkspaceContextValue {
     title: string,
     folderId?: string | null,
     initialNodes?: WeaveCardNode[],
-    initialLienzo?: HiloLienzoState
+    initialLienzo?: HiloLienzoState,
+    options?: {
+      description?: string;
+      lastMode?: HiloViewMode;
+      lastView?: ViewLens;
+    }
   ) => WeaveSpace;
   updateWeave: (id: string, patch: Partial<WeaveSpace>) => void;
   duplicateWeave: (id: string) => WeaveSpace | null;
@@ -171,7 +177,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       title: string,
       folderId: string | null = null,
       initialNodes?: WeaveCardNode[],
-      initialLienzo?: HiloLienzoState
+      initialLienzo?: HiloLienzoState,
+      options?: {
+        description?: string;
+        lastMode?: HiloViewMode;
+        lastView?: ViewLens;
+      }
     ) => {
       const id = newId('wv');
       const now = Date.now();
@@ -198,13 +209,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       const weave: WeaveSpace = {
         id,
         title: title.trim() || 'Hilo sin título',
-        description: 'Espacio visual creado en el Hub de TRAMA',
+        description: options?.description?.trim() || 'Espacio visual creado en el Hub de TRAMA',
         folderId,
         starred: false,
         trashed: false,
         updatedAt: now,
-        lastView: 'mindmap',
-        lastMode: 'vistas',
+        lastView: options?.lastView ?? 'mindmap',
+        lastMode: options?.lastMode ?? 'vistas',
         nodes,
         edges: [],
         strokes: [],

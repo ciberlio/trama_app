@@ -592,6 +592,35 @@ export const ES = {
   'pocket.revertedDrop': 'Inserción revertida',
   'pocket.badge.card': 'Tarjeta',
   'pocket.badge.lienzo': 'Lienzo',
+
+  // Plantillas y Diálogo P6 (Etapa 3c)
+  'templates.searchPlaceholder': 'Buscar entre {count} plantillas...',
+  'templates.allGroups': 'Todas',
+  'templates.group.standard': 'Estándar',
+  'templates.group.specialty': 'Especialidades e industria',
+  'templates.allCategories': 'Todas las categorías',
+  'templates.includesLabel': 'Incluye',
+  'templates.clearFilters': 'Limpiar filtros',
+  'templates.showingCount': 'Mostrando {shown} de {total} plantillas',
+  'templates.empty': 'No encontramos plantillas que coincidan con tu búsqueda.',
+  'templates.createHilo': 'Crear Hilo',
+  'templates.insertInHilo': 'Insertar en Hilo',
+  'templates.insertHere': 'Insertar en el Lienzo',
+  'templates.modalTitle': 'Insertar plantilla en el Lienzo',
+  'templates.modalSubtitle': 'Los bloques se insertan de forma autónoma en el centro de tu vista actual sin modificar las tarjetas de Vistas.',
+  'templates.insertedToast': 'Plantilla insertada: {title}',
+  'templates.p6.title': 'Configurar bloques convertibles',
+  'templates.p6.subtitle': 'Esta plantilla contiene bloques estructurados. Elige cuáles convertir en Tarjetas vivas del Hilo (visibles en Vistas y sincronizadas en el Lienzo):',
+  'templates.p6.hiloTitleLabel': 'Nombre del Hilo',
+  'templates.p6.folderLabel': 'Carpeta',
+  'templates.p6.cardsPreview': '{count} tarjetas',
+  'templates.p6.confirm': 'Crear Hilo',
+  'templates.p6.onlyLienzo': 'Solo en Lienzo (sin tarjetas)',
+  'templates.p6.allLiveNote': 'Los bloques marcados se reemplazarán en el Lienzo por bloques vivos vinculados para evitar duplicados.',
+  'templates.pickHilo.title': 'Insertar plantilla en un Hilo existente',
+  'templates.pickHilo.subtitle': 'Se agregará una copia independiente al Lienzo del Hilo elegido sin alterar sus tarjetas.',
+  'templates.pickHilo.empty': 'Todavía no hay Hilos activos disponibles.',
+  'templates.pickHilo.confirm': 'Insertar y abrir Lienzo',
 } as const;
 
 export type TranslationKey = keyof typeof ES;
@@ -619,6 +648,45 @@ export function getPriorityLabel(priority: NodePriority): string {
 
 export function getViewLabel(view: ViewLens | 'lienzo'): string {
   return VIEW_LABELS_ES[view] ?? view;
+}
+
+export const TEMPLATE_CATEGORY_LABELS_ES: Record<string, string> = {
+  workspaces: 'Espacios de trabajo',
+  'project-management': 'Gestión de proyectos',
+  'strategy-business': 'Estrategia y negocio',
+  'operations-process': 'Operaciones y procesos',
+  'product-design': 'Producto y diseño',
+  'marketing-sales': 'Marketing y ventas',
+  'finance-accounting': 'Finanzas y contabilidad',
+  research: 'Investigación',
+  'meetings-agile': 'Reuniones y ágil',
+  education: 'Educación',
+  brainstorming: 'Lluvia de ideas',
+  'personal-life': 'Personal y vida',
+  legal: 'Legal',
+  'real-estate': 'Bienes raíces',
+  manufacturing: 'Manufactura',
+  'logistics-supply': 'Logística y cadena de suministro',
+  construction: 'Construcción',
+};
+
+export const TEMPLATE_INCLUDE_LABELS_ES: Record<string, string> = {
+  sticky: 'Notas adhesivas',
+  frame: 'Marcos',
+  table: 'Tablas',
+  shape: 'Formas',
+  connector: 'Conectores',
+  hub: 'Base de datos',
+  kanban: 'Kanban',
+  gantt: 'Gantt',
+};
+
+export function getTemplateCategoryLabel(category: string): string {
+  return TEMPLATE_CATEGORY_LABELS_ES[category] ?? category;
+}
+
+export function getTemplateIncludeLabel(include: string): string {
+  return TEMPLATE_INCLUDE_LABELS_ES[include] ?? include;
 }
 
 export function getLienzoTypeLabel(type: LienzoObjectType): string {

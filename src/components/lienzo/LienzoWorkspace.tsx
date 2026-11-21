@@ -1,4 +1,5 @@
 import React, {
+  Suspense,
   forwardRef,
   useCallback,
   useEffect,
@@ -82,6 +83,8 @@ import { type FlushFn, FlushRegistryProvider } from './flushRegistry';
 import { LiveHiloViewWidget } from './LiveHiloViewWidget';
 import { DEFAULT_PROCESS_EDGES, DEFAULT_PROCESS_NODES } from './ProcessChartWidget';
 import { PropertiesPanel } from './PropertiesPanel';
+
+const LazyPlantillasGallery = React.lazy(() => import('../PlantillasGallery'));
 
 export interface PromoteToCardResult {
   cardId: string;
@@ -286,7 +289,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       actionLabel?: string;
       onAction?: () => void;
     } | null>(null);
-    const [templatesStubOpen, setTemplatesStubOpen] = useState(false);
+    const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
     const [isPanning, setIsPanning] = useState(false);
 
     const canvasRef = useRef<HTMLDivElement>(null);
@@ -2169,7 +2172,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                               if (onOpenTemplatesModal) {
                                 onOpenTemplatesModal();
                               } else {
-                                setTemplatesStubOpen(true);
+                                setTemplatesModalOpen(true);
                               }
                             }}
                           >
@@ -2567,43 +2570,43 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
               </div>
             )}
 
-            {/* Explicit Templates Stub Modal (wired to 102 Plantillas in Etapa 3c) */}
-            {templatesStubOpen && (
-              <div
-                className="floating-panel"
-                style={{
-                  insetBlockStart: '50%',
-                  insetInlineStart: '50%',
-                  transform: 'translate(-50%, -50%)',
-                  inlineSize: 340,
-                  padding: 16,
-                  zIndex: 90,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 600 }}>
-                  <span>{t('lienzo.templates.stubTitle')}</span>
-                  <button
-                    type="button"
-                    className="spaces-close-btn"
-                    onClick={() => setTemplatesStubOpen(false)}
-                    aria-label={t('common.close')}
+            {/* Modal lazy de 102 Plantillas (inserción standalone sin tocar hilo.nodes) */}
+            {templatesModalOpen && (
+              <Suspense
+                fallback={
+                  <div
+                    className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+                    onPointerDown={(e) => e.stopPropagation()}
                   >
-                    <X size={14} />
-                  </button>
-                </div>
-                <div className="lienzo-stub-banner">{t('lienzo.templates.stubBody')}</div>
-                <button
-                  type="button"
-                  className="pill-btn-primary"
-                  onClick={() => setTemplatesStubOpen(false)}
-                >
-                  {t('common.close')}
-                </button>
-              </div>
+                    <div className="rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] px-6 py-4 text-sm font-medium text-[#7a6855] shadow-xl">
+                      Cargando catálogo de plantillas...
+                    </div>
+                  </div>
+                }
+              >
+                <LazyPlantillasGallery
+                  mode="lienzo-modal"
+                  viewportCenter={getViewportCenter()}
+                  onInsertStandalone={(built, templateTitle) => {
+                    if (built.objects.length > 0) {
+                      dispatchCommand({
+                        type: 'batch',
+                        commands: [
+                          { type: 'addObjects', objects: built.objects },
+                          ...built.connectors.map((connector) => ({
+                            type: 'addConnector' as const,
+                            connector,
+                          })),
+                        ],
+                      });
+                      setSelectedId(built.objects[0].id);
+                    }
+                    setTemplatesModalOpen(false);
+                    showToast(t('templates.insertedToast', { title: templateTitle }));
+                  }}
+                  onClose={() => setTemplatesModalOpen(false)}
+                />
+              </Suspense>
             )}
           </div>
         </div>
