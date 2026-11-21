@@ -17,6 +17,8 @@ import { newId } from '../utils/ids';
 import { isPocketCard, isPocketLienzoBlock } from '../utils/pocketOps';
 
 const LazyPlantillasGallery = React.lazy(() => import('../components/PlantillasGallery'));
+const LazyEntramadoView = React.lazy(() => import('../components/entramado/EntramadoView'));
+const LazyBackupImportModal = React.lazy(() => import('../components/BackupImportModal'));
 
 type HubTab = 'dashboard' | 'all' | 'entramado' | 'pocket' | 'plantillas' | 'trash';
 type PocketViewMode = 'folders' | 'grid' | 'list' | 'graph';
@@ -73,6 +75,8 @@ export function HubPage() {
     applyLienzoCommand,
     setCardLabels,
     setHiloUiPrefs,
+    updateEntramado,
+    replaceWorkspaceState,
     resetAllData,
   } = useWorkspace();
 
@@ -104,6 +108,7 @@ export function HubPage() {
   const [newWeaveFolder, setNewWeaveFolder] = useState<string>('');
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
+  const [backupModalOpen, setBackupModalOpen] = useState(false);
 
   // Widget states
   const [now, setNow] = useState(() => new Date());
@@ -299,6 +304,15 @@ export function HubPage() {
                 className="w-full h-8 pl-8 pr-3 rounded-full bg-background/80 border border-border text-[12px] outline-none focus:border-primary"
               />
             </div>
+            <button
+              type="button"
+              onClick={() => setBackupModalOpen(true)}
+              title={t('hub.backupImport')}
+              className="h-8 px-3 rounded-full bg-card border border-border text-foreground hover:border-primary/60 text-[12px] font-semibold inline-flex items-center gap-1 shrink-0"
+            >
+              <Icon name="download" className="w-3.5 h-3.5 text-primary" />
+              <span className="hidden sm:inline">{t('hub.backupImport')}</span>
+            </button>
             <button
               type="button"
               onClick={() => setNewWeaveOpen(true)}
@@ -1486,80 +1500,25 @@ export function HubPage() {
           );
         })()}
 
-        {/* Pestaña Entramado (vista panorámica global; lienzo interactivo completo en Etapa 4) */}
+        {/* Pestaña Entramado (lienzo panorámico interactivo lazy — Etapa 4) */}
         {tab === 'entramado' && (
-          <section className="rounded-2xl hub-glass p-6 md:p-8 space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#2a9d8f]/15 text-[#1d786d] text-[11px] font-bold uppercase tracking-wider mb-2">
-                  <Icon name="hub" className="w-3.5 h-3.5" />
-                  <span>{t('hub.entramado.badge')}</span>
-                </span>
-                <h2 className="text-2xl font-bold text-foreground">{t('hub.entramado.title')}</h2>
-                <p className="text-[13px] text-muted-foreground mt-1 max-w-2xl">
-                  {t('hub.entramado.subtitle')}
-                </p>
-                <p className="text-[12px] font-semibold text-primary mt-2">
-                  {t('hub.entramado.summary', {
-                    hilos: activeWeaves.length,
-                    folders: state.folders.length,
-                  })}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNewWeaveOpen(true)}
-                className="px-4 py-2 rounded-full bg-primary text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
-              >
-                <Icon name="add" className="w-4 h-4" />
-                <span>{t('hub.newHilo')}</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {state.folders.map((folder) => {
-                const folderHilos = activeWeaves.filter((w) => w.folderId === folder.id);
-                return (
-                  <div
-                    key={folder.id}
-                    className="rounded-2xl bg-card/85 border border-border p-4 space-y-3"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-2 font-bold text-[14px] text-foreground">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: folder.color }}
-                        />
-                        <span>{folder.name}</span>
-                      </span>
-                      <span className="text-[11px] font-semibold text-muted-foreground">
-                        {folderHilos.length}
-                      </span>
-                    </div>
-                    <div className="space-y-2">
-                      {folderHilos.map((w) => (
-                        <Link
-                          key={w.id}
-                          to={`/hilo/${w.id}`}
-                          className="block rounded-xl bg-background/80 border border-border/70 px-3 py-2 hover:border-primary/60 transition-colors"
-                        >
-                          <div className="text-[13px] font-semibold text-foreground truncate">
-                            {w.title}
-                          </div>
-                          <div className="text-[11px] text-muted-foreground">
-                            {w.nodes.length} tarjetas · {formatRelativeTime(w.updatedAt)}
-                          </div>
-                        </Link>
-                      ))}
-                      {folderHilos.length === 0 && (
-                        <p className="text-[12px] italic text-muted-foreground">Sin Hilos en esta carpeta</p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <Suspense
+            fallback={
+              <section className="rounded-2xl hub-glass p-10 text-center text-sm font-medium text-muted-foreground">
+                Cargando Entramado...
+              </section>
+            }
+          >
+            <LazyEntramadoView
+              weaves={state.weaves}
+              folders={state.folders}
+              entramado={state.entramado}
+              onUpdateEntramado={updateEntramado}
+              onOpenHilo={(hiloId) => navigate(`/hilo/${hiloId}`)}
+              onRestoreHilo={(hiloId) => trashWeave(hiloId, false)}
+              onNewHilo={() => setNewWeaveOpen(true)}
+            />
+          </Suspense>
         )}
 
         {/* Pestaña Plantillas (catálogo lazy de 102 plantillas estándar M + diálogo P6) */}
@@ -2037,6 +1996,31 @@ export function HubPage() {
             </div>
           </form>
         </div>
+      )}
+
+      {/* Modal Respaldo e Importación unificado (P2 / P4 / M5) */}
+      {backupModalOpen && (
+        <Suspense fallback={null}>
+          <LazyBackupImportModal
+            state={state}
+            onReplaceWorkspace={(next) => replaceWorkspaceState(next)}
+            onImportBoardOsHilo={(title, lienzo) => {
+              const created = createWeave(title, state.folders[0]?.id ?? null, [], lienzo, {
+                description: 'Importado desde tablero BoardOS (.json)',
+                lastMode: 'lienzo',
+              });
+              navigate(`/hilo/${created.id}`);
+            }}
+            onImportMindWeaverCardsHilo={(title, nodes) => {
+              const created = createWeave(title, state.folders[0]?.id ?? null, nodes, undefined, {
+                description: 'Importado desde archivo externo de Mind Weaver',
+                lastMode: 'vistas',
+              });
+              navigate(`/hilo/${created.id}`);
+            }}
+            onClose={() => setBackupModalOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

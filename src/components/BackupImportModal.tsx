@@ -1,0 +1,428 @@
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from './Icon';
+import type { WeaveCardNode, WorkspaceState } from '../data/store';
+import { t } from '../i18n/es';
+import type { HiloLienzoState } from '../types/lienzo';
+import {
+  buildTramaBackupPayload,
+  detectJsonImportKind,
+  downloadTextFile,
+  estimateBackupMediaStats,
+  formatBytes,
+  MEDIA_SIZE_WARN_BYTES,
+  parseBoardOsJsonToHilo,
+  parseMindWeaverFileToCards,
+  parseMindWeaverStorageJson,
+  rehydrateTramaBackup,
+  type BackupMediaStats,
+} from '../utils/exporters';
+
+export interface BackupImportModalProps {
+  state: WorkspaceState;
+  onReplaceWorkspace: (next: WorkspaceState) => void;
+  onImportBoardOsHilo: (title: string, lienzo: HiloLienzoState) => void;
+  onImportMindWeaverCardsHilo: (title: string, nodes: WeaveCardNode[]) => void;
+  onClose: () => void;
+}
+
+export function BackupImportModal({
+  state,
+  onReplaceWorkspace,
+  onImportBoardOsHilo,
+  onImportMindWeaverCardsHilo,
+  onClose,
+}: BackupImportModalProps) {
+  const [activeTab, setActiveTab] = useState<'export' | 'import'>('export');
+
+  // Export state (P2 + M5)
+  const [includeMedia, setIncludeMedia] = useState(true);
+  const [excludeVideos, setExcludeVideos] = useState(false);
+  const [mediaStats, setMediaStats] = useState<BackupMediaStats | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  // Import state (P4)
+  const [mwJsonInput, setMwJsonInput] = useState('');
+  const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'warn' | 'err'; text: string } | null>(
+    null
+  );
+  const jsonFileRef = useRef<HTMLInputElement | null>(null);
+  const mwFileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    estimateBackupMediaStats(state).then((stats) => {
+      if (!active) return;
+      setMediaStats(stats);
+      if (stats.totalBytes > MEDIA_SIZE_WARN_BYTES && stats.videoCount > 0) {
+        setExcludeVideos(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [state]);
+
+  const estimatedBytes = mediaStats
+    ? includeMedia
+      ? excludeVideos
+        ? mediaStats.nonVideoBytes
+        : mediaStats.totalBytes
+      : 0
+    : 0;
+  const isOver50Mb = includeMedia && estimatedBytes > MEDIA_SIZE_WARN_BYTES;
+
+  const handleDownloadBackup = async () => {
+    setExporting(true);
+    setStatusMsg(null);
+    try {
+      const payload = await buildTramaBackupPayload(state, {
+        includeMedia,
+        excludeVideos,
+      });
+      const dateStr = new Date().toISOString().slice(0, 10);
+      downloadTextFile(
+        `trama-respaldo-${dateStr}.json`,
+        JSON.stringify(payload, null, 2),
+        'application/json;charset=utf-8'
+      );
+      setStatusMsg({ kind: 'ok', text: t('backup.exportSuccess') });
+    } catch (err) {
+      setStatusMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'No se pudo generar el respaldo.',
+      });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleJsonImportFile = async (file: File) => {
+    setStatusMsg(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as unknown;
+      const kind = detectJsonImportKind(parsed);
+
+      if (kind === 'trama') {
+        const restored = await rehydrateTramaBackup(parsed);
+        onReplaceWorkspace(restored);
+        setStatusMsg({
+          kind: 'ok',
+          text: `Respaldo TRAMA restaurado (${restored.weaves.length} Hilos, ${restored.pocket.length} elementos en Bolsillo).`,
+        });
+        return;
+      }
+
+      if (kind === 'boardos') {
+        const imported = parseBoardOsJsonToHilo(
+          parsed,
+          file.name.replace(/\.json$/i, '') || 'Tablero BoardOS'
+        );
+        onImportBoardOsHilo(imported.title, imported.lienzo);
+        setStatusMsg({
+          kind: 'ok',
+          text: `Tablero BoardOS importado como nuevo Hilo «${imported.title}» (${imported.lienzo.objects.length} objetos).`,
+        });
+        onClose();
+        return;
+      }
+
+      setStatusMsg({
+        kind: 'err',
+        text: 'El archivo JSON no coincide con un respaldo de TRAMA ni con un tablero de BoardOS.',
+      });
+    } catch {
+      setStatusMsg({
+        kind: 'err',
+        text: 'No se pudo leer el archivo JSON. Verifica que el formato sea válido.',
+      });
+    }
+  };
+
+  const handleMindWeaverFile = async (file: File) => {
+    setStatusMsg(null);
+    try {
+      const text = await file.text();
+      const res = parseMindWeaverFileToCards(file.name, text);
+      if (res.nodes.length === 0) {
+        setStatusMsg({
+          kind: 'warn',
+          text: 'No se encontraron tarjetas importables en el archivo seleccionado.',
+        });
+        return;
+      }
+      onImportMindWeaverCardsHilo(res.title, res.nodes);
+      setStatusMsg({
+        kind: 'ok',
+        text: `Hilo «${res.title}» creado con ${res.nodes.length} tarjetas. ${res.fidelityNotice}`,
+      });
+      onClose();
+    } catch {
+      setStatusMsg({
+        kind: 'err',
+        text: 'No se pudo procesar el archivo seleccionado.',
+      });
+    }
+  };
+
+  const handleMigrateMwStorage = () => {
+    setStatusMsg(null);
+    const trimmed = mwJsonInput.trim();
+    if (!trimmed) return;
+    try {
+      const migrated = parseMindWeaverStorageJson(trimmed);
+      onReplaceWorkspace(migrated);
+      setMwJsonInput('');
+      setStatusMsg({
+        kind: 'ok',
+        text: `Espacio de Mind Weaver migrado con fidelidad completa (${migrated.weaves.length} Hilos).`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'JSON de Mind Weaver inválido.',
+      });
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-2xl max-h-[88vh] rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] shadow-2xl overflow-hidden flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-[#e2cfb0] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <Icon name="download" className="w-5 h-5 text-[#ee7c2b]" />
+            <h3 className="text-[16px] font-bold text-[#2f2419]">{t('backup.modalTitle')}</h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('common.close')}
+            className="w-8 h-8 rounded-full hover:bg-[#f4e8d0] flex items-center justify-center text-[#5e4d3c]"
+          >
+            <Icon name="close" className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="px-5 pt-3 flex items-center gap-2 border-b border-[#e2cfb0]/70 shrink-0">
+          {(
+            [
+              ['export', t('backup.tabExport')],
+              ['import', t('backup.tabImport')],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setActiveTab(id);
+                setStatusMsg(null);
+              }}
+              className={`px-4 py-2 text-[12px] font-bold border-b-2 transition-colors ${
+                activeTab === id
+                  ? 'border-[#ee7c2b] text-[#ee7c2b]'
+                  : 'border-transparent text-[#7a6855] hover:text-[#2f2419]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Body */}
+        <div className="p-5 overflow-y-auto space-y-4 flex-1">
+          {statusMsg && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 text-[12px] font-medium border ${
+                statusMsg.kind === 'ok'
+                  ? 'bg-[#2a9d8f]/12 border-[#2a9d8f]/40 text-[#1d786d]'
+                  : statusMsg.kind === 'warn'
+                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                    : 'bg-red-50 border-red-300 text-red-800'
+              }`}
+            >
+              {statusMsg.text}
+            </div>
+          )}
+
+          {activeTab === 'export' ? (
+            <div className="space-y-4">
+              <p className="text-[13px] text-[#5e4d3c] leading-relaxed">
+                {t('backup.exportDesc')}
+              </p>
+
+              <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3">
+                  <div className="text-lg font-extrabold text-[#2f2419]">
+                    {state.weaves.filter((w) => !w.trashed).length}
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#7a6855]">Hilos activos</div>
+                </div>
+                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3">
+                  <div className="text-lg font-extrabold text-[#2f2419]">{state.pocket.length}</div>
+                  <div className="text-[11px] font-semibold text-[#7a6855]">En Bolsillo</div>
+                </div>
+                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3">
+                  <div className="text-lg font-extrabold text-[#2f2419]">
+                    {state.cardLabels.length}
+                  </div>
+                  <div className="text-[11px] font-semibold text-[#7a6855]">Etiquetas</div>
+                </div>
+              </div>
+
+              {/* P2 + M5 Media controls */}
+              <div className="rounded-2xl bg-white border border-[#e2cfb0] p-4 space-y-3">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeMedia}
+                    onChange={(e) => setIncludeMedia(e.target.checked)}
+                    className="accent-[#ee7c2b] w-4 h-4 mt-0.5 shrink-0"
+                  />
+                  <span className="space-y-0.5">
+                    <span className="block text-[13px] font-bold text-[#2f2419]">
+                      {t('backup.includeMedia')}
+                    </span>
+                    <span className="block text-[11px] text-[#7a6855]">
+                      {mediaStats && mediaStats.totalCount > 0
+                        ? t('backup.mediaStats', {
+                            count: mediaStats.totalCount,
+                            size: formatBytes(estimatedBytes),
+                          })
+                        : t('backup.mediaNone')}
+                    </span>
+                  </span>
+                </label>
+
+                {includeMedia && mediaStats && mediaStats.videoCount > 0 && (
+                  <label className="flex items-center gap-2.5 pl-6 cursor-pointer text-[12px] text-[#5e4d3c]">
+                    <input
+                      type="checkbox"
+                      checked={excludeVideos}
+                      onChange={(e) => setExcludeVideos(e.target.checked)}
+                      className="accent-[#2a9d8f] w-4 h-4 shrink-0"
+                    />
+                    <span className="font-semibold">
+                      {t('backup.excludeVideos', {
+                        count: mediaStats.videoCount,
+                        size: formatBytes(mediaStats.videoBytes),
+                      })}
+                    </span>
+                  </label>
+                )}
+
+                {isOver50Mb && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-[12px] text-amber-900 font-medium">
+                    {t('backup.over50Warning', { size: formatBytes(estimatedBytes) })}
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={handleDownloadBackup}
+                className="w-full py-2.5 px-4 rounded-xl bg-[#ee7c2b] hover:opacity-90 text-white text-[13px] font-bold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Icon name="download" className="w-4 h-4" />
+                <span>{exporting ? t('backup.exporting') : t('backup.downloadBtn')}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* 1. TRAMA / BoardOS JSON */}
+              <div className="rounded-2xl bg-white border border-[#e2cfb0] p-4 space-y-2.5">
+                <h4 className="text-[13px] font-bold text-[#2f2419]">
+                  1. {t('backup.importJsonTitle')}
+                </h4>
+                <p className="text-[12px] text-[#7a6855]">{t('backup.importJsonDesc')}</p>
+                <input
+                  ref={jsonFileRef}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleJsonImportFile(f);
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => jsonFileRef.current?.click()}
+                  className="px-4 py-2 rounded-xl bg-[#ee7c2b] hover:opacity-90 text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Icon name="download" className="w-4 h-4 rotate-180" />
+                  <span>{t('backup.importJsonBtn')}</span>
+                </button>
+              </div>
+
+              {/* 2. Mind Weaver files (.md / .opml / .csv) with explicit fidelity notice */}
+              <div className="rounded-2xl bg-white border border-[#e2cfb0] p-4 space-y-2.5">
+                <h4 className="text-[13px] font-bold text-[#2f2419]">
+                  2. {t('backup.importMwFileTitle')}
+                </h4>
+                <p className="text-[11px] font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                  {t('backup.importMwFileNotice')}
+                </p>
+                <input
+                  ref={mwFileRef}
+                  type="file"
+                  accept=".md,.txt,.opml,.xml,.csv"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleMindWeaverFile(f);
+                    e.target.value = '';
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => mwFileRef.current?.click()}
+                  className="px-4 py-2 rounded-xl bg-[#2a9d8f] hover:bg-[#23867a] text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Icon name="description" className="w-4 h-4" />
+                  <span>{t('backup.importMwFileBtn')}</span>
+                </button>
+              </div>
+
+              {/* 3. Full lossless Mind Weaver migration via DevTools mw_workspace_v1 */}
+              <div className="rounded-2xl bg-white border border-[#e2cfb0] p-4 space-y-2.5">
+                <h4 className="text-[13px] font-bold text-[#2f2419]">
+                  3. {t('backup.importMwDevtoolsTitle')}
+                </h4>
+                <p className="text-[11px] text-[#5e4d3c] leading-relaxed">
+                  {t('backup.importMwDevtoolsSteps')}
+                </p>
+                <textarea
+                  value={mwJsonInput}
+                  onChange={(e) => setMwJsonInput(e.target.value)}
+                  rows={3}
+                  placeholder={t('backup.importMwPlaceholder')}
+                  className="w-full rounded-xl bg-[#fffaf2] border border-[#e2cfb0] p-2.5 text-[11px] font-mono text-[#2f2419] outline-none focus:border-[#ee7c2b]"
+                />
+                <button
+                  type="button"
+                  disabled={!mwJsonInput.trim()}
+                  onClick={handleMigrateMwStorage}
+                  className="px-4 py-2 rounded-xl bg-[#f4e8d0] hover:bg-[#e8d7b8] text-[#2f2419] text-[12px] font-bold disabled:opacity-45"
+                >
+                  {t('backup.importMwConfirm')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default BackupImportModal;

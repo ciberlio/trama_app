@@ -17,6 +17,18 @@ import {
   type LienzoObject,
 } from '../types/lienzo';
 import { buildCardFromLienzoObject } from '../utils/chartBinding';
+import {
+  downloadTextFile,
+  exportHiloToCsv,
+  exportHiloToIcs,
+  exportHiloToMarkdown,
+  exportHiloToMermaidFlowchart,
+  exportHiloToMermaidMindmap,
+  exportHiloToOpml,
+  exportHiloToSvg,
+  exportSvgStringToPng,
+  slugifyFilename,
+} from '../utils/exporters';
 import { newId } from '../utils/ids';
 import {
   canInsertPocketItemInVistas,
@@ -885,65 +897,24 @@ export function SpacePage() {
                       {exportSubOpen && (
                         <div className="absolute right-full top-0 mr-1.5 w-56 rounded-2xl bg-white/95 backdrop-blur-xl border border-border shadow-2xl py-1.5 text-[12px] text-foreground">
                           {(() => {
-                            const slug = weave.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'weave';
+                            const slug = slugifyFilename(weave.title, 'hilo');
                             const dl = (name: string, body: string, mime = 'text/plain;charset=utf-8') => {
-                              const blob = new Blob([body], { type: mime });
-                              const url = URL.createObjectURL(blob);
-                              const a = document.createElement('a');
-                              a.href = url;
-                              a.download = name;
-                              a.click();
-                              URL.revokeObjectURL(url);
+                              downloadTextFile(name, body, mime);
                               setExportSubOpen(false);
                               setActionsMenuOpen(false);
                             };
-                            const escHtml = (s: string) =>
-                              s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
                             return (
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    const md = [
-                                      `# ${weave.title}`,
-                                      '',
-                                      ...weave.nodes.map(
-                                        (n) => `## ${n.title}\n- Status: ${n.status} | Priority: ${n.priority} | Due: ${n.dueDate}\n\n${n.notes}\n`
-                                      ),
-                                    ].join('\n');
-                                    dl(`${slug}.md`, md, 'text/markdown;charset=utf-8');
-                                  }}
+                                  onClick={() =>
+                                    dl(`${slug}.md`, exportHiloToMarkdown(weave), 'text/markdown;charset=utf-8')
+                                  }
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="description" className="w-4 h-4 text-muted-foreground" />
                                   <span>Markdown (.md)</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const docHtml = `<html><head><meta charset="utf-8"><title>${escHtml(weave.title)}</title></head><body><h1>${escHtml(weave.title)}</h1>${weave.nodes
-                                      .map((n) => `<h2>${escHtml(n.title)}</h2><p>${escHtml(n.notes)}</p>`)
-                                      .join('')}</body></html>`;
-                                    dl(`${slug}.docx`, docHtml, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-                                  }}
-                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
-                                >
-                                  <Icon name="description" className="w-4 h-4 text-muted-foreground" />
-                                  <span>Word (.docx)</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const pptHtml = `<html><head><meta charset="utf-8"><title>${escHtml(weave.title)}</title></head><body>${weave.nodes
-                                      .map((n, i) => `<section><h1>Slide ${i + 1}: ${escHtml(n.title)}</h1><p>${escHtml(n.notes)}</p></section><hr/>`)
-                                      .join('')}</body></html>`;
-                                    dl(`${slug}.pptx`, pptHtml, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
-                                  }}
-                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
-                                >
-                                  <Icon name="slideshow" className="w-4 h-4 text-muted-foreground" />
-                                  <span>PowerPoint (.pptx)</span>
                                 </button>
                                 <button
                                   type="button"
@@ -955,25 +926,27 @@ export function SpacePage() {
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="picture_as_pdf" className="w-4 h-4 text-muted-foreground" />
-                                  <span>PDF (.pdf)</span>
+                                  <span>Imprimir / PDF (.pdf)</span>
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    const csv = [
-                                      'Title,Description,Status,Priority,StartDate,DueDate,Label,Tags',
-                                      ...weave.nodes.map((n) =>
-                                        [n.title, n.notes, n.status, n.priority, n.startDate, n.dueDate, n.label ?? 'Card', n.tags.join(';')]
-                                          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
-                                          .join(',')
-                                      ),
-                                    ].join('\n');
-                                    dl(`${slug}.csv`, csv, 'text/csv;charset=utf-8');
-                                  }}
+                                  onClick={() =>
+                                    dl(`${slug}.csv`, exportHiloToCsv(weave), 'text/csv;charset=utf-8')
+                                  }
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="table_chart" className="w-4 h-4 text-muted-foreground" />
                                   <span>Hoja de cálculo (.csv)</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    dl(`${slug}.ics`, exportHiloToIcs(weave), 'text/calendar;charset=utf-8')
+                                  }
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
+                                >
+                                  <Icon name="calendar_month" className="w-4 h-4 text-muted-foreground" />
+                                  <span>{t('export.calendarIcs')}</span>
                                 </button>
 
                                 <div className="my-1 border-t border-border/60" />
@@ -981,32 +954,8 @@ export function SpacePage() {
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const canvas = document.createElement('canvas');
-                                    canvas.width = 1400;
-                                    canvas.height = 900;
-                                    const ctx = canvas.getContext('2d');
-                                    if (ctx) {
-                                      ctx.fillStyle = '#f8ecd9';
-                                      ctx.fillRect(0, 0, canvas.width, canvas.height);
-                                      weave.nodes.forEach((n) => {
-                                        ctx.fillStyle = n.color || '#f4e8d0';
-                                        ctx.fillRect(n.x + 80, n.y + 80, n.width ?? 230, 90);
-                                        ctx.strokeStyle = '#d6c3a5';
-                                        ctx.strokeRect(n.x + 80, n.y + 80, n.width ?? 230, 90);
-                                        ctx.fillStyle = '#29170a';
-                                        ctx.font = 'bold 14px sans-serif';
-                                        ctx.fillText(n.title.slice(0, 28), n.x + 92, n.y + 110);
-                                      });
-                                      canvas.toBlob((blob) => {
-                                        if (!blob) return;
-                                        const url = URL.createObjectURL(blob);
-                                        const a = document.createElement('a');
-                                        a.href = url;
-                                        a.download = `${slug}.png`;
-                                        a.click();
-                                        URL.revokeObjectURL(url);
-                                      });
-                                    }
+                                    const { svg, width, height } = exportHiloToSvg(weave);
+                                    exportSvgStringToPng(svg, `${slug}.png`, width, height);
                                     setExportSubOpen(false);
                                     setActionsMenuOpen(false);
                                   }}
@@ -1018,13 +967,8 @@ export function SpacePage() {
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const svgBody = `<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" style="background:#f8ecd9">${weave.nodes
-                                      .map(
-                                        (n) =>
-                                          `<rect x="${n.x + 60}" y="${n.y + 60}" width="${n.width ?? 230}" height="90" rx="16" fill="${n.color || '#f4e8d0'}" stroke="#d6c3a5"/><text x="${n.x + 74}" y="${n.y + 94}" font-family="sans-serif" font-size="14" font-weight="bold" fill="#29170a">${escHtml(n.title)}</text>`
-                                      )
-                                      .join('')}</svg>`;
-                                    dl(`${slug}.svg`, svgBody, 'image/svg+xml;charset=utf-8');
+                                    const { svg } = exportHiloToSvg(weave);
+                                    dl(`${slug}.svg`, svg, 'image/svg+xml;charset=utf-8');
                                   }}
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
@@ -1036,12 +980,9 @@ export function SpacePage() {
 
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    const opml = `<?xml version="1.0" encoding="UTF-8"?><opml version="2.0"><head><title>${escHtml(weave.title)}</title></head><body>${weave.nodes
-                                      .map((n) => `<outline text="${escHtml(n.title)}" _note="${escHtml(n.notes)}"/>`)
-                                      .join('')}</body></opml>`;
-                                    dl(`${slug}.opml`, opml, 'text/xml;charset=utf-8');
-                                  }}
+                                  onClick={() =>
+                                    dl(`${slug}.opml`, exportHiloToOpml(weave), 'text/xml;charset=utf-8')
+                                  }
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="account_tree" className="w-4 h-4 text-muted-foreground" />
@@ -1049,14 +990,9 @@ export function SpacePage() {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    const mmd = [
-                                      'mindmap',
-                                      `  root((${weave.title}))`,
-                                      ...weave.nodes.map((n) => `    ${n.title.replace(/[()[\]]/g, '')}`),
-                                    ].join('\n');
-                                    dl(`${slug}-mindmap.mmd`, mmd);
-                                  }}
+                                  onClick={() =>
+                                    dl(`${slug}-mapa.mmd`, exportHiloToMermaidMindmap(weave))
+                                  }
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="hub" className="w-4 h-4 text-muted-foreground" />
@@ -1064,19 +1000,9 @@ export function SpacePage() {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    const flow = [
-                                      'flowchart LR',
-                                      ...weave.nodes.map(
-                                        (n) => `  ${n.id.replace(/[^a-zA-Z0-9_]/g, '_')}["${n.title.replace(/"/g, "'")}"]`
-                                      ),
-                                      ...weave.edges.map(
-                                        (ed) =>
-                                          `  ${ed.source.replace(/[^a-zA-Z0-9_]/g, '_')} --> ${ed.target.replace(/[^a-zA-Z0-9_]/g, '_')}`
-                                      ),
-                                    ].join('\n');
-                                    dl(`${slug}-flowchart.mmd`, flow);
-                                  }}
+                                  onClick={() =>
+                                    dl(`${slug}-flujo.mmd`, exportHiloToMermaidFlowchart(weave))
+                                  }
                                   className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left"
                                 >
                                   <Icon name="link" className="w-4 h-4 text-muted-foreground" />
