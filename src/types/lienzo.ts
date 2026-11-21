@@ -1,0 +1,255 @@
+export type LienzoObjectType =
+  | 'sticky'
+  | 'text'
+  | 'richtext'
+  | 'markdown'
+  | 'table'
+  | 'code-snippet'
+  | 'shape'
+  | 'frame'
+  | 'swimlanes'
+  | 'matrix'
+  | 'smartart'
+  | 'hierarchy'
+  | 'fishbone'
+  | 'erd'
+  | 'flowchart'
+  | 'process'
+  | 'sequence'
+  | 'venn'
+  | 'timeline'
+  | 'chart'
+  | 'image'
+  | 'spreadsheet'
+  | 'calendar'
+  | 'gantt'
+  | 'kanban'
+  | 'hub'
+  | 'equation'
+  | 'video'
+  | 'webpage'
+  | 'html'
+  | 'pdf'
+  | 'drawing'
+  | 'hilo-view'
+  | 'hilo-card'
+  | 'hilo-ref';
+
+export type HiloViewKind = 'table' | 'kanban' | 'gantt';
+export type HiloKanbanGroupBy = 'status' | 'label';
+export type ChartBindingMode = 'manual' | 'by-status' | 'by-priority' | 'by-label';
+
+export interface ChartBinding {
+  mode: ChartBindingMode;
+  sourceHiloId?: string;
+  originBlockId?: string;
+}
+
+export interface LienzoConnector {
+  id: string;
+  fromId: string;
+  toId: string;
+  label?: string;
+}
+
+export interface LienzoComment {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  createdAt: number;
+  resolved?: boolean;
+}
+
+export interface KanbanColumn {
+  id: string;
+  title: string;
+  cards: { id: string; text: string; tag?: string }[];
+}
+
+export interface GanttTask {
+  id: string;
+  name: string;
+  start: number;
+  duration: number;
+  color?: string;
+  progress?: number;
+}
+
+export type ProcessShape = 'start' | 'process' | 'decision' | 'io' | 'end';
+
+export interface ProcessNode {
+  id: string;
+  label: string;
+  shape: ProcessShape;
+  x: number;
+  y: number;
+}
+
+export interface ProcessEdge {
+  id: string;
+  fromId: string;
+  toId: string;
+  label?: string;
+}
+
+export interface HubRecord {
+  id: string;
+  name: string;
+  status: string;
+  owner: string;
+  priority: string;
+}
+
+export interface CalendarEventItem {
+  id: string;
+  date: string;
+  title: string;
+  color?: string;
+}
+
+export type ChartKind =
+  | 'bar'
+  | 'stacked'
+  | 'line'
+  | 'area'
+  | 'pie'
+  | 'donut'
+  | 'scatter'
+  | 'radar'
+  | 'funnel'
+  | 'gauge';
+
+export interface ChartDatum {
+  label: string;
+  value: number;
+  value2?: number;
+}
+
+export interface LienzoObject {
+  id: string;
+  type: LienzoObjectType;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  title?: string;
+  text?: string;
+  color?: string;
+  textColor?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  borderStyle?: 'solid' | 'dashed' | 'dotted';
+  fontSize?: number;
+  textAlign?: 'left' | 'center' | 'right';
+  fontWeight?: 'normal' | 'bold';
+  opacity?: number;
+  rotation?: number;
+  locked?: boolean;
+  shapeKind?: 'rect' | 'rounded' | 'diamond' | 'ellipse';
+  rows?: string[][];
+  kanbanColumns?: KanbanColumn[];
+  ganttTasks?: GanttTask[];
+  hubRecords?: HubRecord[];
+  url?: string;
+  language?: string;
+  diagramKind?: string;
+  chartKind?: ChartKind;
+  chartData?: ChartDatum[];
+  chartBinding?: ChartBinding;
+  processNodes?: ProcessNode[];
+  processEdges?: ProcessEdge[];
+  calendarEvents?: CalendarEventItem[];
+  hubView?: 'table' | 'board' | 'timeline' | 'dashboard';
+  equationMode?: 'calc' | 'graph';
+  points?: { x: number; y: number }[];
+  // TRAMA live block properties
+  viewKind?: HiloViewKind;
+  sourceHiloId?: string;
+  originBlockId?: string;
+  groupBy?: HiloKanbanGroupBy;
+  columnOrder?: string[];
+  targetCardId?: string;
+  targetHiloId?: string;
+  updatedAt?: number;
+}
+
+export type FocusSpaceMode = 'off' | 'guided' | 'assigned';
+
+export interface FocusSpace {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  color?: string;
+}
+
+export interface LienzoViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface HiloLienzoState {
+  objects: LienzoObject[];
+  connectors: LienzoConnector[];
+  comments: LienzoComment[];
+  spaces: FocusSpace[];
+  spaceMode: FocusSpaceMode;
+  viewport: LienzoViewport;
+}
+
+export function createEmptyLienzoState(): HiloLienzoState {
+  return {
+    objects: [],
+    connectors: [],
+    comments: [],
+    spaces: [],
+    spaceMode: 'off',
+    viewport: { x: 0, y: 0, zoom: 1 },
+  };
+}
+
+export type LienzoCommand =
+  | { type: 'addObjects'; objects: LienzoObject[] }
+  | { type: 'removeObjects'; objects: LienzoObject[] }
+  | { type: 'moveObjects'; ids: string[]; dx: number; dy: number }
+  | { type: 'patchObject'; id: string; before: Partial<LienzoObject>; after: Partial<LienzoObject> }
+  | { type: 'addConnector'; connector: LienzoConnector }
+  | { type: 'removeConnector'; connector: LienzoConnector }
+  | { type: 'addComment'; comment: LienzoComment }
+  | { type: 'removeComment'; comment: LienzoComment }
+  | { type: 'patchComment'; id: string; before: Partial<LienzoComment>; after: Partial<LienzoComment> }
+  | { type: 'addSpace'; space: FocusSpace }
+  | { type: 'removeSpace'; space: FocusSpace }
+  | { type: 'patchSpace'; id: string; before: Partial<FocusSpace>; after: Partial<FocusSpace> }
+  | { type: 'setSpaceMode'; before: FocusSpaceMode; after: FocusSpaceMode }
+  | { type: 'batch'; commands: LienzoCommand[] };
+
+export interface EntramadoPosition {
+  x: number;
+  y: number;
+}
+
+export interface EntramadoConnection {
+  id: string;
+  fromHiloId: string;
+  toHiloId: string;
+  label?: string;
+}
+
+export interface EntramadoState {
+  positions: Record<string, EntramadoPosition>;
+  connections: EntramadoConnection[];
+  viewport: LienzoViewport;
+}
+
+export function createEmptyEntramadoState(): EntramadoState {
+  return {
+    positions: {},
+    connections: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
+  };
+}

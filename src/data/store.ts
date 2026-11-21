@@ -1,6 +1,21 @@
+import {
+  createEmptyEntramadoState,
+  createEmptyLienzoState,
+  type EntramadoState,
+  type HiloLienzoState,
+  type LienzoObject,
+} from '../types/lienzo';
+import { isMediaUri } from './mediaStore';
+import { WORKSPACE_STORAGE_KEY } from './storageAdapter';
+
+export const CURRENT_SCHEMA_VERSION = 1;
+export const FALLBACK_QUOTA_KB = 5120;
+
 export type NodeStatus = 'Backlog' | 'In Progress' | 'Done';
 export type NodePriority = 'Low' | 'Medium' | 'High';
 export type ViewLens = 'mindmap' | 'doc' | 'table' | 'kanban' | 'gantt' | 'calendar' | 'gallery' | 'deck' | 'slide';
+export type DeckSubView = Exclude<ViewLens, 'deck'>;
+export type HiloViewMode = 'vistas' | 'lienzo';
 export type WidgetKind = 'pomodoro' | 'calendar' | 'calculator' | 'checklist';
 
 export const NODE_COLORS = [
@@ -67,13 +82,13 @@ export interface CardLabelDef {
 }
 
 export const DEFAULT_CARD_LABELS: CardLabelDef[] = [
-  { id: 'card', name: 'Card', color: '#8f7868' },
+  { id: 'card', name: 'Tarjeta', color: '#8f7868' },
   { id: 'sistema', name: 'sistema', color: '#8b5cf6' },
   {
     id: 'componente',
     name: 'componente',
     color: '#3b82f6',
-    defaultProperties: [{ name: 'Date', type: 'date' }],
+    defaultProperties: [{ name: 'Fecha', type: 'date' }],
   },
   { id: 'idea', name: 'idea', color: '#eab308' },
   { id: 'elemento', name: 'elemento', color: '#f97316' },
@@ -82,9 +97,22 @@ export const DEFAULT_CARD_LABELS: CardLabelDef[] = [
     id: 'condicionantes',
     name: 'condicionantes',
     color: '#06b6d4',
-    defaultProperties: [{ name: 'Condition', type: 'text' }],
+    defaultProperties: [{ name: 'Condición', type: 'text' }],
   },
   { id: 'tareas-proyecto', name: 'tareas proyecto', color: '#8b5cf6' },
+];
+
+export interface DeckPanelItem {
+  id: string;
+  view: DeckSubView;
+  width: number;
+  height: number;
+}
+
+export const DEFAULT_DECK_PANELS: DeckPanelItem[] = [
+  { id: 'deck-mindmap', view: 'mindmap', width: 380, height: 480 },
+  { id: 'deck-doc', view: 'doc', width: 380, height: 480 },
+  { id: 'deck-kanban', view: 'kanban', width: 380, height: 480 },
 ];
 
 export interface DocTable {
@@ -125,6 +153,9 @@ export interface WeaveCardNode {
   hideHeader?: boolean;
   hideBody?: boolean;
   createdAt?: number;
+  updatedAt?: number;
+  /** Campo invisible usado para vincular tarjetas extraídas de un bloque vivo hilo-view */
+  originBlockId?: string;
   properties?: CardProperty[];
   docTables?: DocTable[];
   checklist?: { id: string; text: string; done: boolean }[];
@@ -159,9 +190,11 @@ export interface WeaveSpace {
   trashed: boolean;
   updatedAt: number;
   lastView: ViewLens;
+  lastMode?: HiloViewMode;
   nodes: WeaveCardNode[];
   edges: WeaveEdge[];
   strokes: WeaveStroke[];
+  lienzo?: HiloLienzoState;
 }
 
 export interface WeaveFolder {
@@ -180,7 +213,7 @@ export interface HubTask {
 export interface HubHabit {
   id: string;
   name: string;
-  days: boolean[]; // 7 days (Mon..Sun)
+  days: boolean[];
 }
 
 export interface PocketItem {
@@ -190,430 +223,631 @@ export interface PocketItem {
   note: string;
   url?: string;
   kind?: 'note' | 'image' | 'pdf' | 'file';
+  itemType?: 'card' | 'lienzo-object' | 'note';
+  card?: WeaveCardNode;
+  lienzoObject?: LienzoObject;
   weaveId?: string;
   weaveTitle?: string;
   createdAt?: number;
 }
 
 export interface WorkspaceState {
+  schemaVersion: number;
   folders: WeaveFolder[];
   weaves: WeaveSpace[];
   tasks: HubTask[];
   habits: HubHabit[];
   quickDraft: string;
   pocket: PocketItem[];
+  cardLabels: CardLabelDef[];
+  hiddenViews: ViewLens[];
+  deckPanels: DeckPanelItem[];
+  entramado: EntramadoState;
 }
 
-const STORAGE_KEY = 'mw_workspace_v1';
-
-const today = new Date();
-const isoOffset = (days: number) => {
-  const d = new Date(today);
+const isoOffset = (days: number, baseDate: Date = new Date()): string => {
+  const d = new Date(baseDate);
   d.setDate(d.getDate() + days);
   return d.toISOString().slice(0, 10);
 };
 
-export const INITIAL_HERO_WEAVE: WeaveSpace = {
-  id: 'demo-welcome',
-  title: 'Welcome to Mind Weaver',
-  description: 'Interactive visual workspace — switch lenses, drag cards, run widgets, or sketch freely.',
-  folderId: 'fld-work',
-  starred: true,
-  trashed: false,
-  updatedAt: Date.now() - 1000 * 60 * 12,
-  lastView: 'mindmap',
-  nodes: [
-    {
-      id: 'n-root',
-      title: '🚀 Welcome To Mind Weaver — Your Visual Second Brain!',
-      notes: 'Organize notes, references, tasks, and live tools on one spatial canvas. Switch between Map, Doc, Table, Board, Gantt, Calendar, and Slides anytime.',
-      x: 350,
-      y: 185,
-      width: 290,
-      color: '#f4e8d0',
-      status: 'In Progress',
-      priority: 'High',
-      startDate: isoOffset(-2),
-      dueDate: isoOffset(3),
-      tags: ['workspace', 'core'],
-      kind: 'card',
-    },
-    {
-      id: 'n-demo',
-      title: 'Mind Weaver Demo',
-      notes: 'Try dragging cards, switching views, or clicking any widget menu below.',
-      x: 350,
-      y: 25,
-      width: 245,
-      color: '#f4e8d0',
-      status: 'In Progress',
-      priority: 'Medium',
-      startDate: isoOffset(0),
-      dueDate: isoOffset(4),
-      tags: ['demo'],
-      kind: 'card',
-    },
-    {
-      id: 'n-drop',
-      title: '📥 Drop Anything, Literally!',
-      notes: 'Collect web links, reading highlights, checklists, and meeting notes in structured cards without switching tabs.',
-      x: 40,
-      y: 300,
-      width: 230,
-      color: '#e87a4e',
-      status: 'Done',
-      priority: 'Medium',
-      startDate: isoOffset(-5),
-      dueDate: isoOffset(-1),
-      tags: ['capture'],
-      kind: 'card',
-    },
-    {
-      id: 'n-lens',
-      title: 'One Dataset, Seven Lenses',
-      notes: 'Every card you place on the mindmap instantly syncs with Doc, Table, Kanban Board, Gantt Timeline, Calendar, and Slides.',
-      x: 350,
-      y: 395,
-      width: 250,
-      color: '#48a788',
-      status: 'In Progress',
-      priority: 'High',
-      startDate: isoOffset(-1),
-      dueDate: isoOffset(4),
-      tags: ['views', 'sync'],
-      kind: 'card',
-    },
-    {
-      id: 'n-start',
-      title: 'Start Weaving For Free!',
-      notes: 'Open the Hub to group weaves into folders, track daily habits, capture quick drafts, and manage your focus sessions.',
-      x: 700,
-      y: 55,
-      width: 240,
-      color: '#417d9a',
-      status: 'Backlog',
-      priority: 'Medium',
-      startDate: isoOffset(1),
-      dueDate: isoOffset(6),
-      tags: ['hub'],
-      kind: 'card',
-    },
-    {
-      id: 'w-calendar',
-      title: 'Calendar',
-      notes: 'Monthly schedule overview',
-      x: 740,
-      y: 225,
-      width: 230,
-      color: '#f4e8d0',
-      status: 'Backlog',
-      priority: 'Low',
-      startDate: isoOffset(0),
-      dueDate: isoOffset(5),
-      tags: ['widget'],
-      kind: 'widget',
-      widgetKind: 'calendar',
-    },
-    {
-      id: 'w-pomodoro',
-      title: 'Pomodoro',
-      notes: '25-minute focus interval timer',
-      x: 35,
-      y: 75,
-      width: 225,
-      color: '#f4e8d0',
-      status: 'In Progress',
-      priority: 'Medium',
-      startDate: isoOffset(0),
-      dueDate: isoOffset(0),
-      tags: ['widget'],
-      kind: 'widget',
-      widgetKind: 'pomodoro',
-    },
-    {
-      id: 'w-calc',
-      title: 'Calculator',
-      notes: 'Quick inline calculations',
-      x: 745,
-      y: 460,
-      width: 220,
-      color: '#f4e8d0',
-      status: 'Done',
-      priority: 'Low',
-      startDate: isoOffset(0),
-      dueDate: isoOffset(1),
-      tags: ['widget'],
-      kind: 'widget',
-      widgetKind: 'calculator',
-    },
-    {
-      id: 'w-checklist',
-      title: 'Focus Checklist',
-      notes: 'Quick actionable items inside your map',
-      x: 35,
-      y: 475,
-      width: 235,
-      color: '#f4e8d0',
-      status: 'In Progress',
-      priority: 'High',
-      startDate: isoOffset(0),
-      dueDate: isoOffset(2),
-      tags: ['widget', 'tasks'],
-      kind: 'widget',
-      widgetKind: 'checklist',
-      checklist: [
-        { id: 'c1', text: 'Switch lens to Board or Table', done: true },
-        { id: 'c2', text: 'Try the freehand draw tool', done: false },
-        { id: 'c3', text: 'Open the Hub dashboard', done: false },
-      ],
-    },
-  ],
-  edges: [
-    { id: 'e-0', source: 'n-root', target: 'n-demo', kind: 'branch', endCap: 'none' },
-    { id: 'e-1', source: 'n-root', target: 'n-drop', kind: 'branch', endCap: 'none' },
-    { id: 'e-2', source: 'n-root', target: 'n-lens', kind: 'branch', endCap: 'none' },
-    { id: 'e-3', source: 'n-root', target: 'n-start', kind: 'branch', endCap: 'none' },
-    { id: 'e-4', source: 'n-lens', target: 'w-checklist', kind: 'branch', endCap: 'none' },
-  ],
-  strokes: [],
-};
+export function createHeroWeave(now: number = Date.now()): WeaveSpace {
+  const baseDate = new Date(now);
+  return {
+    id: 'demo-welcome',
+    title: 'Bienvenido a TRAMA',
+    description: 'Espacio visual conectado: alterna entre Vistas sincronizadas, arrastra tarjetas, usa widgets o abre el Lienzo infinito.',
+    folderId: 'fld-work',
+    starred: true,
+    trashed: false,
+    updatedAt: now - 1000 * 60 * 12,
+    lastView: 'mindmap',
+    lastMode: 'vistas',
+    lienzo: createEmptyLienzoState(),
+    nodes: [
+      {
+        id: 'n-root',
+        title: '🚀 Bienvenido a TRAMA — Tu espacio visual conectado',
+        notes: 'Organiza ideas, referencias, tareas y diagramas en un solo Hilo. Cambia entre Mapa, Documento, Tabla, Tablero, Gantt, Calendario, Galería y Lienzo cuando quieras.',
+        x: 350,
+        y: 185,
+        width: 290,
+        color: '#f4e8d0',
+        status: 'In Progress',
+        priority: 'High',
+        startDate: isoOffset(-2, baseDate),
+        dueDate: isoOffset(3, baseDate),
+        tags: ['espacio', 'nucleo'],
+        kind: 'card',
+      },
+      {
+        id: 'n-demo',
+        title: 'Recorrido rápido de TRAMA',
+        notes: 'Prueba arrastrar tarjetas, cambiar de Vista en la barra superior o probar los widgets interactivos.',
+        x: 350,
+        y: 25,
+        width: 245,
+        color: '#f4e8d0',
+        status: 'In Progress',
+        priority: 'Medium',
+        startDate: isoOffset(0, baseDate),
+        dueDate: isoOffset(4, baseDate),
+        tags: ['demo'],
+        kind: 'card',
+      },
+      {
+        id: 'n-drop',
+        title: '📥 Captura y guarda en tu Bolsillo',
+        notes: 'Reúne enlaces, apuntes, listas de verificación y bloques de Lienzo para reutilizarlos entre cualquier Hilo.',
+        x: 40,
+        y: 300,
+        width: 230,
+        color: '#e87a4e',
+        status: 'Done',
+        priority: 'Medium',
+        startDate: isoOffset(-5, baseDate),
+        dueDate: isoOffset(-1, baseDate),
+        tags: ['captura'],
+        kind: 'card',
+      },
+      {
+        id: 'n-lens',
+        title: 'Una sola base, Vistas sincronizadas',
+        notes: 'Cada tarjeta que editas en el Mapa se actualiza al instante en Documento, Tabla, Tablero, Gantt, Calendario, Galería y bloques vivos del Lienzo.',
+        x: 350,
+        y: 395,
+        width: 250,
+        color: '#48a788',
+        status: 'In Progress',
+        priority: 'High',
+        startDate: isoOffset(-1, baseDate),
+        dueDate: isoOffset(4, baseDate),
+        tags: ['vistas', 'sincronizacion'],
+        kind: 'card',
+      },
+      {
+        id: 'n-start',
+        title: 'Organiza todo desde el Hub',
+        notes: 'Agrupa tus Hilos en Carpetas, visualiza sus relaciones en el Entramado y arranca desde 102 Plantillas.',
+        x: 700,
+        y: 55,
+        width: 240,
+        color: '#417d9a',
+        status: 'Backlog',
+        priority: 'Medium',
+        startDate: isoOffset(1, baseDate),
+        dueDate: isoOffset(6, baseDate),
+        tags: ['hub'],
+        kind: 'card',
+      },
+      {
+        id: 'w-calendar',
+        title: 'Calendario',
+        notes: 'Resumen mensual de entregas',
+        x: 740,
+        y: 225,
+        width: 230,
+        color: '#f4e8d0',
+        status: 'Backlog',
+        priority: 'Low',
+        startDate: isoOffset(0, baseDate),
+        dueDate: isoOffset(5, baseDate),
+        tags: ['widget'],
+        kind: 'widget',
+        widgetKind: 'calendar',
+      },
+      {
+        id: 'w-pomodoro',
+        title: 'Pomodoro',
+        notes: 'Bloque de enfoque de 25 minutos',
+        x: 35,
+        y: 75,
+        width: 225,
+        color: '#f4e8d0',
+        status: 'In Progress',
+        priority: 'Medium',
+        startDate: isoOffset(0, baseDate),
+        dueDate: isoOffset(0, baseDate),
+        tags: ['widget'],
+        kind: 'widget',
+        widgetKind: 'pomodoro',
+      },
+      {
+        id: 'w-calc',
+        title: 'Calculadora',
+        notes: 'Cálculos rápidos en el lienzo',
+        x: 745,
+        y: 460,
+        width: 220,
+        color: '#f4e8d0',
+        status: 'Done',
+        priority: 'Low',
+        startDate: isoOffset(0, baseDate),
+        dueDate: isoOffset(1, baseDate),
+        tags: ['widget'],
+        kind: 'widget',
+        widgetKind: 'calculator',
+      },
+      {
+        id: 'w-checklist',
+        title: 'Lista de enfoque',
+        notes: 'Acciones rápidas dentro de tu mapa',
+        x: 35,
+        y: 475,
+        width: 235,
+        color: '#f4e8d0',
+        status: 'In Progress',
+        priority: 'High',
+        startDate: isoOffset(0, baseDate),
+        dueDate: isoOffset(2, baseDate),
+        tags: ['widget', 'tareas'],
+        kind: 'widget',
+        widgetKind: 'checklist',
+        checklist: [
+          { id: 'c1', text: 'Cambiar de Vista a Tablero o Tabla', done: true },
+          { id: 'c2', text: 'Probar la herramienta de dibujo libre', done: false },
+          { id: 'c3', text: 'Explorar el Hub y las Carpetas', done: false },
+        ],
+      },
+    ],
+    edges: [
+      { id: 'e-0', source: 'n-root', target: 'n-demo', kind: 'branch', endCap: 'none' },
+      { id: 'e-1', source: 'n-root', target: 'n-drop', kind: 'branch', endCap: 'none' },
+      { id: 'e-2', source: 'n-root', target: 'n-lens', kind: 'branch', endCap: 'none' },
+      { id: 'e-3', source: 'n-root', target: 'n-start', kind: 'branch', endCap: 'none' },
+      { id: 'e-4', source: 'n-lens', target: 'w-checklist', kind: 'branch', endCap: 'none' },
+    ],
+    strokes: [],
+  };
+}
 
-export const INITIAL_STATE: WorkspaceState = {
-  folders: [
-    { id: 'fld-work', name: 'Work & Projects', color: '#ee7c2b' },
-    { id: 'fld-study', name: 'Research & Study', color: '#48a788' },
-    { id: 'fld-personal', name: 'Personal Systems', color: '#417d9a' },
-  ],
-  weaves: [
-    INITIAL_HERO_WEAVE,
-    {
-      id: 'wv-launch',
-      title: 'Q2 Product Roadmap',
-      description: 'Milestones, deliverables, and sprint tracking across Table, Kanban, and Gantt lenses.',
-      folderId: 'fld-work',
-      starred: true,
-      trashed: false,
-      updatedAt: Date.now() - 1000 * 60 * 60 * 3,
-      lastView: 'kanban',
-      nodes: [
-        {
-          id: 'l-1',
-          title: 'Core Architecture Spec',
-          notes: 'Finalize data schema and local persistence format.',
-          x: 220,
-          y: 160,
-          color: '#48a788',
-          status: 'Done',
-          priority: 'High',
-          startDate: isoOffset(-7),
-          dueDate: isoOffset(-2),
-          tags: ['spec'],
-          kind: 'card',
-        },
-        {
-          id: 'l-2',
-          title: 'Multi-View Canvas Sync',
-          notes: 'Ensure edits in Table or Board update Mindmap positions and statuses seamlessly.',
-          x: 520,
-          y: 160,
-          color: '#e87a4e',
-          status: 'In Progress',
-          priority: 'High',
-          startDate: isoOffset(-2),
-          dueDate: isoOffset(4),
-          tags: ['frontend'],
-          kind: 'card',
-        },
-        {
-          id: 'l-3',
-          title: 'Release Checklist & Docs',
-          notes: 'Verify responsive layout across 390px, 768px, and 1440px viewports.',
-          x: 370,
-          y: 350,
-          color: '#417d9a',
-          status: 'Backlog',
-          priority: 'Medium',
-          startDate: isoOffset(2),
-          dueDate: isoOffset(8),
-          tags: ['qa'],
-          kind: 'card',
-        },
-      ],
-      edges: [
-        { id: 'le-1', source: 'l-1', target: 'l-2', kind: 'branch', endCap: 'none' },
-        { id: 'le-2', source: 'l-2', target: 'l-3', kind: 'branch', endCap: 'none' },
-      ],
-      strokes: [],
-    },
-    {
-      id: 'wv-research',
-      title: 'Systems Architecture Notes',
-      description: 'Reference library for distributed storage, caching patterns, and design systems.',
-      folderId: 'fld-study',
-      starred: false,
-      trashed: false,
-      updatedAt: Date.now() - 1000 * 60 * 60 * 26,
-      lastView: 'doc',
-      nodes: [
-        {
-          id: 'r-1',
-          title: 'Spatial Memory & Chunking',
-          notes: 'Grouping concepts visually improves recall over linear bullet lists.',
-          x: 240,
-          y: 180,
-          color: '#8a5a8b',
-          status: 'Done',
-          priority: 'Medium',
-          startDate: isoOffset(-4),
-          dueDate: isoOffset(0),
-          tags: ['cognition'],
-          kind: 'card',
-        },
-        {
-          id: 'r-2',
-          title: 'Offline-First Persistence',
-          notes: 'Use deterministic local storage snapshots for instant load and privacy.',
-          x: 540,
-          y: 220,
-          color: '#c9a050',
-          status: 'In Progress',
-          priority: 'High',
-          startDate: isoOffset(0),
-          dueDate: isoOffset(5),
-          tags: ['storage'],
-          kind: 'card',
-        },
-      ],
-      edges: [{ id: 're-1', source: 'r-1', target: 'r-2', kind: 'branch', endCap: 'none' }],
-      strokes: [],
-    },
-    {
-      id: 'wv-weekly',
-      title: 'Weekly Focus & Routines',
-      description: 'Personal planning board with deep work blocks and reading list.',
-      folderId: 'fld-personal',
-      starred: true,
-      trashed: false,
-      updatedAt: Date.now() - 1000 * 60 * 60 * 50,
-      lastView: 'calendar',
-      nodes: [
-        {
-          id: 'p-1',
-          title: 'Deep Work Sprint (90m)',
-          notes: 'Morning block with notifications muted and Pomodoro timer running.',
-          x: 280,
-          y: 190,
-          color: '#5d9b6f',
-          status: 'In Progress',
-          priority: 'High',
-          startDate: isoOffset(0),
-          dueDate: isoOffset(1),
-          tags: ['focus'],
-          kind: 'card',
-        },
-        {
-          id: 'p-2',
-          title: 'Weekend Review',
-          notes: 'Archive completed cards, clear inbox draft, plan next 3 priorities.',
-          x: 560,
-          y: 210,
-          color: '#3b8ea5',
-          status: 'Backlog',
-          priority: 'Low',
-          startDate: isoOffset(3),
-          dueDate: isoOffset(5),
-          tags: ['review'],
-          kind: 'card',
-        },
-      ],
-      edges: [{ id: 'pe-1', source: 'p-1', target: 'p-2', kind: 'branch', endCap: 'none' }],
-      strokes: [],
-    },
-  ],
-  tasks: [
-    { id: 't-1', text: 'Review Q2 Product Roadmap milestones', done: false, due: isoOffset(0) },
-    { id: 't-2', text: 'Organize Systems Architecture reading notes', done: true, due: isoOffset(-1) },
-    { id: 't-3', text: 'Run two 25-min Pomodoro focus sprints', done: false, due: isoOffset(1) },
-    { id: 't-4', text: 'Turn Quick Draft notes into a new Weave', done: false, due: isoOffset(2) },
-  ],
-  habits: [
-    { id: 'h-1', name: 'Morning Planning (10m)', days: [true, true, true, true, false, false, false] },
-    { id: 'h-2', name: 'Deep Work Block', days: [true, true, false, true, true, false, false] },
-    { id: 'h-3', name: 'Evening Inbox Zero', days: [true, false, true, true, false, false, false] },
-  ],
-  quickDraft:
-    'Project Kickoff Ideas\n- Map core user flows on the spatial canvas\n- Track deliverables in Kanban & Gantt views\n- Keep weekly habits visible on the Hub',
-  pocket: [
-    {
-      id: 'pk-1',
-      title: 'Spatial Canvas Best Practices',
-      category: 'Design Reference',
-      note: 'Keep clusters to 5–7 cards per region and link branches with clear directional edges.',
-    },
-    {
-      id: 'pk-2',
-      title: 'Pomodoro 25/5 Cadence',
-      category: 'Productivity',
-      note: 'Four 25-minute intervals followed by a 15-minute reset keeps focus steady.',
-    },
-    {
-      id: 'pk-3',
-      title: 'Multi-Lens Thinking',
-      category: 'Workflow',
-      note: 'Draft visually in Map, sequence tasks in Board, and schedule dates in Gantt.',
-    },
-  ],
-};
+export function createInitialWorkspaceState(now: number = Date.now()): WorkspaceState {
+  const baseDate = new Date(now);
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    folders: [
+      { id: 'fld-work', name: 'Trabajo y Proyectos', color: '#ee7c2b' },
+      { id: 'fld-study', name: 'Investigación y Estudio', color: '#48a788' },
+      { id: 'fld-personal', name: 'Sistemas Personales', color: '#417d9a' },
+    ],
+    weaves: [
+      createHeroWeave(now),
+      {
+        id: 'wv-launch',
+        title: 'Hoja de Ruta Q2',
+        description: 'Hitos, entregables y seguimiento de sprint en Tabla, Tablero y Gantt.',
+        folderId: 'fld-work',
+        starred: true,
+        trashed: false,
+        updatedAt: now - 1000 * 60 * 60 * 3,
+        lastView: 'kanban',
+        lastMode: 'vistas',
+        lienzo: createEmptyLienzoState(),
+        nodes: [
+          {
+            id: 'l-1',
+            title: 'Especificación de arquitectura',
+            notes: 'Definir el modelo de datos y la persistencia local.',
+            x: 220,
+            y: 160,
+            color: '#48a788',
+            status: 'Done',
+            priority: 'High',
+            startDate: isoOffset(-7, baseDate),
+            dueDate: isoOffset(-2, baseDate),
+            tags: ['especificacion'],
+            kind: 'card',
+          },
+          {
+            id: 'l-2',
+            title: 'Sincronización entre Vistas y Lienzo',
+            notes: 'Asegurar que los cambios en Tabla o Tablero se reflejen en el Mapa y los bloques vivos.',
+            x: 520,
+            y: 160,
+            color: '#e87a4e',
+            status: 'In Progress',
+            priority: 'High',
+            startDate: isoOffset(-2, baseDate),
+            dueDate: isoOffset(4, baseDate),
+            tags: ['interfaz'],
+            kind: 'card',
+          },
+          {
+            id: 'l-3',
+            title: 'Lista de verificación de lanzamiento',
+            notes: 'Revisar diseño adaptable, exportación de respaldos y flujos de plantillas.',
+            x: 370,
+            y: 350,
+            color: '#417d9a',
+            status: 'Backlog',
+            priority: 'Medium',
+            startDate: isoOffset(2, baseDate),
+            dueDate: isoOffset(8, baseDate),
+            tags: ['calidad'],
+            kind: 'card',
+          },
+        ],
+        edges: [
+          { id: 'le-1', source: 'l-1', target: 'l-2', kind: 'branch', endCap: 'none' },
+          { id: 'le-2', source: 'l-2', target: 'l-3', kind: 'branch', endCap: 'none' },
+        ],
+        strokes: [],
+      },
+      {
+        id: 'wv-research',
+        title: 'Notas de Arquitectura y Diseño',
+        description: 'Biblioteca de referencia sobre memoria espacial, persistencia local y sistemas visuales.',
+        folderId: 'fld-study',
+        starred: false,
+        trashed: false,
+        updatedAt: now - 1000 * 60 * 60 * 26,
+        lastView: 'doc',
+        lastMode: 'vistas',
+        lienzo: createEmptyLienzoState(),
+        nodes: [
+          {
+            id: 'r-1',
+            title: 'Memoria espacial y agrupamiento',
+            notes: 'Agrupar conceptos visualmente mejora la recuperación frente a listas lineales.',
+            x: 240,
+            y: 180,
+            color: '#8a5a8b',
+            status: 'Done',
+            priority: 'Medium',
+            startDate: isoOffset(-4, baseDate),
+            dueDate: isoOffset(0, baseDate),
+            tags: ['cognicion'],
+            kind: 'card',
+          },
+          {
+            id: 'r-2',
+            title: 'Persistencia local primero',
+            notes: 'Usar almacenamiento determinista local para carga instantánea y privacidad.',
+            x: 540,
+            y: 220,
+            color: '#c9a050',
+            status: 'In Progress',
+            priority: 'High',
+            startDate: isoOffset(0, baseDate),
+            dueDate: isoOffset(5, baseDate),
+            tags: ['almacenamiento'],
+            kind: 'card',
+          },
+        ],
+        edges: [{ id: 're-1', source: 'r-1', target: 'r-2', kind: 'branch', endCap: 'none' }],
+        strokes: [],
+      },
+      {
+        id: 'wv-weekly',
+        title: 'Enfoque Semanal y Rutinas',
+        description: 'Planificación personal con bloques de trabajo profundo y lecturas pendientes.',
+        folderId: 'fld-personal',
+        starred: true,
+        trashed: false,
+        updatedAt: now - 1000 * 60 * 60 * 50,
+        lastView: 'calendar',
+        lastMode: 'vistas',
+        lienzo: createEmptyLienzoState(),
+        nodes: [
+          {
+            id: 'p-1',
+            title: 'Bloque de trabajo profundo (90 min)',
+            notes: 'Sesión matutina sin notificaciones y con temporizador Pomodoro activo.',
+            x: 280,
+            y: 190,
+            color: '#5d9b6f',
+            status: 'In Progress',
+            priority: 'High',
+            startDate: isoOffset(0, baseDate),
+            dueDate: isoOffset(1, baseDate),
+            tags: ['enfoque'],
+            kind: 'card',
+          },
+          {
+            id: 'p-2',
+            title: 'Revisión de fin de semana',
+            notes: 'Archivar tarjetas completadas, vaciar borrador rápido y elegir las 3 prioridades.',
+            x: 560,
+            y: 210,
+            color: '#3b8ea5',
+            status: 'Backlog',
+            priority: 'Low',
+            startDate: isoOffset(3, baseDate),
+            dueDate: isoOffset(5, baseDate),
+            tags: ['revision'],
+            kind: 'card',
+          },
+        ],
+        edges: [{ id: 'pe-1', source: 'p-1', target: 'p-2', kind: 'branch', endCap: 'none' }],
+        strokes: [],
+      },
+    ],
+    tasks: [
+      { id: 't-1', text: 'Revisar hitos de la Hoja de Ruta Q2', done: false, due: isoOffset(0, baseDate) },
+      { id: 't-2', text: 'Ordenar notas de lectura de Arquitectura', done: true, due: isoOffset(-1, baseDate) },
+      { id: 't-3', text: 'Completar dos bloques Pomodoro de 25 min', done: false, due: isoOffset(1, baseDate) },
+      { id: 't-4', text: 'Convertir ideas del Borrador rápido en un Hilo nuevo', done: false, due: isoOffset(2, baseDate) },
+    ],
+    habits: [
+      { id: 'h-1', name: 'Planificación matutina (10 min)', days: [true, true, true, true, false, false, false] },
+      { id: 'h-2', name: 'Bloque de trabajo profundo', days: [true, true, false, true, true, false, false] },
+      { id: 'h-3', name: 'Cierre de pendientes al final del día', days: [true, false, true, true, false, false, false] },
+    ],
+    quickDraft:
+      'Ideas para iniciar un proyecto\n- Mapear flujos clave en el Mapa o el Lienzo\n- Seguir entregables en Tablero y Gantt\n- Mantener visibles los hábitos diarios en el Hub',
+    pocket: [
+      {
+        id: 'pk-1',
+        title: 'Buenas prácticas en lienzos espaciales',
+        category: 'Referencia de diseño',
+        note: 'Mantén grupos de 5 a 7 tarjetas por región y conecta ramas con etiquetas claras.',
+        itemType: 'note',
+      },
+      {
+        id: 'pk-2',
+        title: 'Ritmo Pomodoro 25/5',
+        category: 'Productividad',
+        note: 'Cuatro bloques de 25 minutos seguidos de una pausa de 15 minutos sostienen el foco.',
+        itemType: 'note',
+      },
+      {
+        id: 'pk-3',
+        title: 'Trabajo en dos escalas (Vistas + Lienzo)',
+        category: 'Flujo de trabajo',
+        note: 'Estructura en Mapa y Tablero; diagramas, gráficos y visión panorámica en el Lienzo.',
+        itemType: 'note',
+      },
+    ],
+    cardLabels: DEFAULT_CARD_LABELS.map((l) => ({
+      ...l,
+      defaultProperties: l.defaultProperties ? l.defaultProperties.map((p) => ({ ...p })) : undefined,
+    })),
+    hiddenViews: [],
+    deckPanels: DEFAULT_DECK_PANELS.map((p) => ({ ...p })),
+    entramado: createEmptyEntramadoState(),
+  };
+}
 
-export function loadWorkspace(): WorkspaceState {
+export const INITIAL_HERO_WEAVE: WeaveSpace = createHeroWeave();
+export const INITIAL_STATE: WorkspaceState = createInitialWorkspaceState();
+
+function normalizeLienzo(raw: unknown): HiloLienzoState {
+  const empty = createEmptyLienzoState();
+  if (!raw || typeof raw !== 'object') return empty;
+  const obj = raw as Partial<HiloLienzoState>;
+  const vp = obj.viewport && typeof obj.viewport === 'object' ? obj.viewport : empty.viewport;
+  return {
+    objects: Array.isArray(obj.objects) ? obj.objects : [],
+    connectors: Array.isArray(obj.connectors) ? obj.connectors : [],
+    comments: Array.isArray(obj.comments) ? obj.comments : [],
+    spaces: Array.isArray(obj.spaces) ? obj.spaces : [],
+    spaceMode: obj.spaceMode === 'guided' || obj.spaceMode === 'assigned' ? obj.spaceMode : 'off',
+    viewport: {
+      x: typeof vp.x === 'number' && Number.isFinite(vp.x) ? vp.x : 0,
+      y: typeof vp.y === 'number' && Number.isFinite(vp.y) ? vp.y : 0,
+      zoom: typeof vp.zoom === 'number' && Number.isFinite(vp.zoom) && vp.zoom > 0 ? vp.zoom : 1,
+    },
+  };
+}
+
+function normalizeEntramado(raw: unknown): EntramadoState {
+  const empty = createEmptyEntramadoState();
+  if (!raw || typeof raw !== 'object') return empty;
+  const obj = raw as Partial<EntramadoState>;
+  const vp = obj.viewport && typeof obj.viewport === 'object' ? obj.viewport : empty.viewport;
+  return {
+    positions: obj.positions && typeof obj.positions === 'object' && !Array.isArray(obj.positions) ? obj.positions : {},
+    connections: Array.isArray(obj.connections) ? obj.connections : [],
+    viewport: {
+      x: typeof vp.x === 'number' && Number.isFinite(vp.x) ? vp.x : 0,
+      y: typeof vp.y === 'number' && Number.isFinite(vp.y) ? vp.y : 0,
+      zoom: typeof vp.zoom === 'number' && Number.isFinite(vp.zoom) && vp.zoom > 0 ? vp.zoom : 1,
+    },
+  };
+}
+
+function normalizeWeave(raw: WeaveSpace): WeaveSpace {
+  return {
+    ...raw,
+    lastView: raw.lastView ?? 'mindmap',
+    lastMode: raw.lastMode === 'lienzo' ? 'lienzo' : 'vistas',
+    nodes: Array.isArray(raw.nodes) ? raw.nodes : [],
+    edges: Array.isArray(raw.edges) ? raw.edges : [],
+    strokes: Array.isArray(raw.strokes) ? raw.strokes : [],
+    lienzo: normalizeLienzo(raw.lienzo),
+  };
+}
+
+/**
+ * Migra y valida de forma pura e idempotente cualquier entrada persistida o importada.
+ * Regla A7: distingue estrictamente `null`/`undefined` (arranque limpio -> seed ES)
+ * de un objeto válido con arrays vacíos (respeta `weaves: []`, `folders: []`, `pocket: []`).
+ */
+export function migrateWorkspace(raw: unknown): WorkspaceState {
+  if (raw === null || raw === undefined || typeof raw !== 'object' || Array.isArray(raw)) {
+    return createInitialWorkspaceState();
+  }
+
+  const parsed = raw as Partial<WorkspaceState>;
+  const hasSchemaVersion = typeof parsed.schemaVersion === 'number' && parsed.schemaVersion >= 1;
+  const defaults = createInitialWorkspaceState();
+
+  const folders = Array.isArray(parsed.folders)
+    ? parsed.folders
+    : hasSchemaVersion
+      ? []
+      : defaults.folders;
+
+  const weaves = Array.isArray(parsed.weaves)
+    ? parsed.weaves.map(normalizeWeave)
+    : hasSchemaVersion
+      ? []
+      : defaults.weaves;
+
+  const tasks = Array.isArray(parsed.tasks) ? parsed.tasks : hasSchemaVersion ? [] : defaults.tasks;
+  const habits = Array.isArray(parsed.habits) ? parsed.habits : hasSchemaVersion ? [] : defaults.habits;
+  const quickDraft = typeof parsed.quickDraft === 'string' ? parsed.quickDraft : hasSchemaVersion ? '' : defaults.quickDraft;
+  const pocket = Array.isArray(parsed.pocket) ? parsed.pocket : hasSchemaVersion ? [] : defaults.pocket;
+  const cardLabels = Array.isArray(parsed.cardLabels) && parsed.cardLabels.length > 0
+    ? parsed.cardLabels
+    : defaults.cardLabels;
+  const hiddenViews = Array.isArray(parsed.hiddenViews) ? parsed.hiddenViews : [];
+  const deckPanels = Array.isArray(parsed.deckPanels) ? parsed.deckPanels : defaults.deckPanels;
+  const entramado = normalizeEntramado(parsed.entramado);
+
+  return {
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    folders,
+    weaves,
+    tasks,
+    habits,
+    quickDraft,
+    pocket,
+    cardLabels,
+    hiddenViews,
+    deckPanels,
+    entramado,
+  };
+}
+
+export function loadWorkspace(storageKey: string = WORKSPACE_STORAGE_KEY): WorkspaceState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_STATE;
-    const parsed = JSON.parse(raw) as Partial<WorkspaceState>;
-    return {
-      folders: parsed.folders?.length ? parsed.folders : INITIAL_STATE.folders,
-      weaves: parsed.weaves?.length ? parsed.weaves : INITIAL_STATE.weaves,
-      tasks: parsed.tasks ?? INITIAL_STATE.tasks,
-      habits: parsed.habits ?? INITIAL_STATE.habits,
-      quickDraft: typeof parsed.quickDraft === 'string' ? parsed.quickDraft : INITIAL_STATE.quickDraft,
-      pocket: parsed.pocket?.length ? parsed.pocket : INITIAL_STATE.pocket,
-    };
+    if (typeof localStorage === 'undefined') return createInitialWorkspaceState();
+    const raw = localStorage.getItem(storageKey);
+    if (raw === null) return createInitialWorkspaceState();
+    const parsed: unknown = JSON.parse(raw);
+    return migrateWorkspace(parsed);
   } catch {
-    return INITIAL_STATE;
+    return createInitialWorkspaceState();
   }
 }
 
-export function saveWorkspace(state: WorkspaceState): void {
+export function saveWorkspace(state: WorkspaceState, storageKey: string = WORKSPACE_STORAGE_KEY): boolean {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(storageKey, JSON.stringify(state));
+    return true;
   } catch {
-    // ignore storage quota errors gracefully
+    return false;
   }
 }
 
-export function getStorageStats(state: WorkspaceState) {
-  const bytes = new Blob([JSON.stringify(state)]).size;
+/**
+ * Recolecta todas las URIs `media://` referenciadas activamente por el Lienzo y el Bolsillo
+ * para el recolector de basura de IndexedDB (`trama_media_v1`).
+ */
+export function collectReferencedMediaUris(state: WorkspaceState): Set<string> {
+  const uris = new Set<string>();
+  for (const weave of state.weaves) {
+    const objects = weave.lienzo?.objects ?? [];
+    for (const obj of objects) {
+      if (isMediaUri(obj.url)) {
+        uris.add(obj.url);
+      }
+    }
+  }
+  for (const item of state.pocket) {
+    if (isMediaUri(item.url)) {
+      uris.add(item.url);
+    }
+    if (isMediaUri(item.lienzoObject?.url)) {
+      uris.add(item.lienzoObject.url);
+    }
+  }
+  return uris;
+}
+
+export interface StorageStats {
+  kb: number;
+  quotaKb: number;
+  weaveCount: number;
+  trashedCount: number;
+  folderCount: number;
+  totalCards: number;
+  totalEdges: number;
+  totalLienzoObjects: number;
+}
+
+export function getStorageStats(state: WorkspaceState): StorageStats {
+  const serialized = JSON.stringify(state);
+  const bytes = typeof Blob !== 'undefined' ? new Blob([serialized]).size : serialized.length * 2;
   const activeWeaves = state.weaves.filter((w) => !w.trashed);
   const totalCards = activeWeaves.reduce((sum, w) => sum + w.nodes.length, 0);
   const totalEdges = activeWeaves.reduce((sum, w) => sum + w.edges.length, 0);
+  const totalLienzoObjects = activeWeaves.reduce((sum, w) => sum + (w.lienzo?.objects.length ?? 0), 0);
   return {
     kb: Math.max(1, Math.round((bytes / 1024) * 10) / 10),
-    quotaKb: 5120,
+    quotaKb: FALLBACK_QUOTA_KB,
     weaveCount: activeWeaves.length,
     trashedCount: state.weaves.filter((w) => w.trashed).length,
     folderCount: state.folders.length,
     totalCards,
     totalEdges,
+    totalLienzoObjects,
   };
 }
 
-export function formatRelativeTime(ts: number): string {
-  const diff = Math.max(0, Date.now() - ts);
+export interface DetailedStorageStats extends StorageStats {
+  browserUsageKb: number | null;
+  browserQuotaKb: number;
+  usingBrowserEstimate: boolean;
+}
+
+export async function getDetailedStorageStats(state: WorkspaceState): Promise<DetailedStorageStats> {
+  const base = getStorageStats(state);
+  try {
+    const estimate = await navigator.storage?.estimate?.();
+    if (estimate && typeof estimate.quota === 'number' && estimate.quota > 0) {
+      return {
+        ...base,
+        browserUsageKb: typeof estimate.usage === 'number' ? Math.round((estimate.usage / 1024) * 10) / 10 : null,
+        browserQuotaKb: Math.round(estimate.quota / 1024),
+        usingBrowserEstimate: true,
+      };
+    }
+  } catch {
+    // Fallback to fixed localStorage quota
+  }
+  return {
+    ...base,
+    browserUsageKb: null,
+    browserQuotaKb: FALLBACK_QUOTA_KB,
+    usingBrowserEstimate: false,
+  };
+}
+
+const rtfEs =
+  typeof Intl !== 'undefined' && typeof Intl.RelativeTimeFormat === 'function'
+    ? new Intl.RelativeTimeFormat('es', { numeric: 'auto' })
+    : null;
+
+export function formatRelativeTime(ts: number, now: number = Date.now()): string {
+  const diff = Math.max(0, now - ts);
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return 'Ahora mismo';
+  if (mins < 60) return rtfEs ? rtfEs.format(-mins, 'minute') : `hace ${mins} min`;
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
+  if (hrs < 24) return rtfEs ? rtfEs.format(-hrs, 'hour') : `hace ${hrs} h`;
   const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
+  return rtfEs ? rtfEs.format(-days, 'day') : `hace ${days} d`;
 }

@@ -1,8 +1,20 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  INITIAL_STATE,
+  createEmptyLienzoState,
+  type EntramadoState,
+  type HiloLienzoState,
+  type LienzoCommand,
+} from '../types/lienzo';
+import { newId } from '../utils/ids';
+import { clearAllMedia, gcUnusedMedia } from './mediaStore';
+import { createStorageAdapter, WORKSPACE_STORAGE_KEY } from './storageAdapter';
+import {
+  collectReferencedMediaUris,
+  createInitialWorkspaceState,
   loadWorkspace,
-  saveWorkspace,
+  migrateWorkspace,
+  type CardLabelDef,
+  type DeckPanelItem,
   type HubHabit,
   type HubTask,
   type PocketItem,
@@ -14,10 +26,38 @@ import {
   type WeaveStroke,
   type WorkspaceState,
 } from './store';
+import {
+  addCardsOp,
+  applyLienzoCommandOp,
+  deleteFolderOp,
+  deleteHiloPermanentlyOp,
+  duplicateHiloOp,
+  removeCardsOp,
+  setCardLabelsOp,
+  setDeckPanelsOp,
+  setHiddenViewsOp,
+  setHiloUiPrefsOp,
+  updateCardOp,
+  updateEntramadoOp,
+  updateLienzoOp,
+  updateWeaveNodesAndEdgesOp,
+  type CardPatchOrUpdater,
+  type HiloUiPrefsPatch,
+} from './workspaceOps';
 
-interface WorkspaceContextValue {
+export interface WorkspaceContextValue {
   state: WorkspaceState;
-  createWeave: (title: string, folderId?: string | null, initialNodes?: WeaveCardNode[]) => WeaveSpace;
+  quotaError: boolean;
+  clearQuotaError: () => void;
+  externalChangeDetected: boolean;
+  registerBeforeFlush: (hook: () => void) => () => void;
+  // Hilo lifecycle
+  createWeave: (
+    title: string,
+    folderId?: string | null,
+    initialNodes?: WeaveCardNode[],
+    initialLienzo?: HiloLienzoState
+  ) => WeaveSpace;
   updateWeave: (id: string, patch: Partial<WeaveSpace>) => void;
   duplicateWeave: (id: string) => WeaveSpace | null;
   trashWeave: (id: string, trashed: boolean) => void;
@@ -29,6 +69,20 @@ interface WorkspaceContextValue {
     strokes?: WeaveStroke[],
     lastView?: ViewLens
   ) => void;
+  // Granular card & Lienzo ops
+  updateCard: (hiloId: string, cardId: string, patchOrUpdater: CardPatchOrUpdater) => void;
+  addCards: (hiloId: string, cards: WeaveCardNode[]) => void;
+  removeCards: (hiloId: string, cardIds: string[]) => void;
+  applyLienzoCommand: (hiloId: string, command: LienzoCommand) => void;
+  updateLienzo: (hiloId: string, updater: (prev: HiloLienzoState) => HiloLienzoState) => void;
+  setHiloUiPrefs: (hiloId: string, prefs: HiloUiPrefsPatch) => void;
+  // Unified UI prefs (M3)
+  setCardLabels: (updater: CardLabelDef[] | ((prev: CardLabelDef[]) => CardLabelDef[])) => void;
+  setHiddenViews: (updater: ViewLens[] | ((prev: ViewLens[]) => ViewLens[])) => void;
+  setDeckPanels: (updater: DeckPanelItem[] | ((prev: DeckPanelItem[]) => DeckPanelItem[])) => void;
+  // Entramado
+  updateEntramado: (updater: (prev: EntramadoState) => EntramadoState) => void;
+  // Folders, tasks, habits, draft, pocket
   createFolder: (name: string, color?: string) => WeaveFolder;
   deleteFolder: (id: string) => void;
   addTask: (text: string, due?: string) => void;
@@ -40,6 +94,8 @@ interface WorkspaceContextValue {
   setQuickDraft: (text: string) => void;
   addPocketItem: (item: Omit<PocketItem, 'id'>) => void;
   deletePocketItem: (id: string) => void;
+  // Full replacement & reset
+  replaceWorkspaceState: (raw: unknown) => void;
   resetAllData: () => void;
 }
 
@@ -47,147 +103,254 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<WorkspaceState>(() => loadWorkspace());
+  const [quotaError, setQuotaError] = useState(false);
+  const [externalChangeDetected, setExternalChangeDetected] = useState(false);
+
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const isFirstRenderRef = useRef(true);
+
+  const adapterRef = useRef<ReturnType<typeof createStorageAdapter> | null>(null);
+  if (!adapterRef.current) {
+    adapterRef.current = createStorageAdapter({
+      storageKey: WORKSPACE_STORAGE_KEY,
+      onQuotaExceeded: () => setQuotaError(true),
+      onExternalChange: () => setExternalChangeDetected(true),
+    });
+  }
 
   useEffect(() => {
-    saveWorkspace(state);
+    const adapter = adapterRef.current!;
+    const detach = adapter.attachWindowListeners();
+
+    // GC seguro de IndexedDB al iniciar (margen 24h + lock multi-pestaña)
+    void gcUnusedMedia(collectReferencedMediaUris(stateRef.current)).catch(() => {
+      // Ignorar si IndexedDB no está disponible
+    });
+
+    return () => {
+      adapter.flush();
+      detach();
+      adapter.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isFirstRenderRef.current) {
+      isFirstRenderRef.current = false;
+      return;
+    }
+    const snapshot = state;
+    adapterRef.current?.saveDebounced(() => JSON.stringify(snapshot));
   }, [state]);
 
-  const createWeave = (title: string, folderId: string | null = null, initialNodes?: WeaveCardNode[]) => {
-    const id = 'wv-' + Math.random().toString(36).slice(2, 9);
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const nodes: WeaveCardNode[] = initialNodes ?? [
-      {
-        id: 'n-' + Date.now(),
-        title: title || 'Central Idea',
-        notes: 'Double-click or edit this card to add notes, status, priority, and dates.',
-        x: 360,
-        y: 200,
-        width: 260,
-        color: '#f4e8d0',
-        status: 'In Progress',
-        priority: 'Medium',
-        startDate: todayIso,
-        dueDate: todayIso,
-        tags: ['start'],
-        kind: 'card',
-      },
-    ];
-    const weave: WeaveSpace = {
-      id,
-      title: title.trim() || 'Untitled Weave',
-      description: 'Visual workspace created in Mind Weaver Hub',
-      folderId,
-      starred: false,
-      trashed: false,
-      updatedAt: Date.now(),
-      lastView: 'mindmap',
-      nodes,
-      edges: [],
-      strokes: [],
-    };
-    setState((prev) => ({ ...prev, weaves: [weave, ...prev.weaves] }));
-    return weave;
-  };
+  const clearQuotaError = useCallback(() => setQuotaError(false), []);
 
-  const updateWeave = (id: string, patch: Partial<WeaveSpace>) => {
-    setState((prev) => ({
-      ...prev,
-      weaves: prev.weaves.map((w) => (w.id === id ? { ...w, ...patch, updatedAt: Date.now() } : w)),
-    }));
-  };
+  const registerBeforeFlush = useCallback((hook: () => void) => {
+    return adapterRef.current ? adapterRef.current.registerBeforeFlush(hook) : () => {};
+  }, []);
 
-  const duplicateWeave = (id: string) => {
-    const src = state.weaves.find((w) => w.id === id);
-    if (!src) return null;
-    const copy: WeaveSpace = {
-      ...src,
-      id: 'wv-' + Math.random().toString(36).slice(2, 9),
-      title: `${src.title} (Copy)`,
-      updatedAt: Date.now(),
-      nodes: src.nodes.map((n) => ({ ...n })),
-      edges: src.edges.map((e) => ({ ...e })),
-      strokes: src.strokes.map((s) => ({ ...s })),
-    };
-    setState((prev) => ({ ...prev, weaves: [copy, ...prev.weaves] }));
-    return copy;
-  };
+  const createWeave = useCallback(
+    (
+      title: string,
+      folderId: string | null = null,
+      initialNodes?: WeaveCardNode[],
+      initialLienzo?: HiloLienzoState
+    ) => {
+      const id = newId('wv');
+      const now = Date.now();
+      const todayIso = new Date(now).toISOString().slice(0, 10);
+      const nodes: WeaveCardNode[] = initialNodes ?? [
+        {
+          id: newId('n'),
+          title: title.trim() || 'Idea central',
+          notes: 'Haz doble clic o edita esta tarjeta para agregar notas, estado, prioridad y fechas.',
+          x: 360,
+          y: 200,
+          width: 260,
+          color: '#f4e8d0',
+          status: 'In Progress',
+          priority: 'Medium',
+          startDate: todayIso,
+          dueDate: todayIso,
+          tags: ['inicio'],
+          kind: 'card',
+          createdAt: now,
+          updatedAt: now,
+        },
+      ];
+      const weave: WeaveSpace = {
+        id,
+        title: title.trim() || 'Hilo sin título',
+        description: 'Espacio visual creado en el Hub de TRAMA',
+        folderId,
+        starred: false,
+        trashed: false,
+        updatedAt: now,
+        lastView: 'mindmap',
+        lastMode: 'vistas',
+        nodes,
+        edges: [],
+        strokes: [],
+        lienzo: initialLienzo ?? createEmptyLienzoState(),
+      };
+      setState((prev) => ({ ...prev, weaves: [weave, ...prev.weaves] }));
+      return weave;
+    },
+    []
+  );
 
-  const trashWeave = (id: string, trashed: boolean) => {
-    updateWeave(id, { trashed });
-  };
-
-  const deleteWeavePermanently = (id: string) => {
-    setState((prev) => ({ ...prev, weaves: prev.weaves.filter((w) => w.id !== id) }));
-  };
-
-  const updateWeaveNodesAndEdges = (
-    id: string,
-    nodes: WeaveCardNode[],
-    edges: WeaveEdge[],
-    strokes?: WeaveStroke[],
-    lastView?: ViewLens
-  ) => {
+  const updateWeave = useCallback((id: string, patch: Partial<WeaveSpace>) => {
     setState((prev) => ({
       ...prev,
       weaves: prev.weaves.map((w) =>
-        w.id === id
-          ? {
-              ...w,
-              nodes,
-              edges,
-              strokes: strokes ?? w.strokes,
-              lastView: lastView ?? w.lastView,
-              updatedAt: Date.now(),
-            }
-          : w
+        w.id === id ? { ...w, ...patch, updatedAt: Date.now() } : w
       ),
     }));
-  };
+  }, []);
 
-  const createFolder = (name: string, color = '#ee7c2b') => {
+  const duplicateWeave = useCallback((id: string) => {
+    const result = duplicateHiloOp(stateRef.current, id);
+    if (!result.duplicated) return null;
+    const copy = result.duplicated;
+    setState((prev) => {
+      if (!prev.weaves.some((w) => w.id === id)) return prev;
+      return { ...prev, weaves: [copy, ...prev.weaves] };
+    });
+    return copy;
+  }, []);
+
+  const trashWeave = useCallback((id: string, trashed: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      weaves: prev.weaves.map((w) =>
+        w.id === id ? { ...w, trashed, updatedAt: Date.now() } : w
+      ),
+    }));
+  }, []);
+
+  const deleteWeavePermanently = useCallback((id: string) => {
+    setState((prev) => deleteHiloPermanentlyOp(prev, id));
+  }, []);
+
+  const updateWeaveNodesAndEdges = useCallback(
+    (
+      id: string,
+      nodes: WeaveCardNode[],
+      edges: WeaveEdge[],
+      strokes?: WeaveStroke[],
+      lastView?: ViewLens
+    ) => {
+      setState((prev) =>
+        updateWeaveNodesAndEdgesOp(prev, id, nodes, edges, strokes, lastView)
+      );
+    },
+    []
+  );
+
+  const updateCard = useCallback(
+    (hiloId: string, cardId: string, patchOrUpdater: CardPatchOrUpdater) => {
+      setState((prev) => updateCardOp(prev, hiloId, cardId, patchOrUpdater));
+    },
+    []
+  );
+
+  const addCards = useCallback((hiloId: string, cards: WeaveCardNode[]) => {
+    setState((prev) => addCardsOp(prev, hiloId, cards));
+  }, []);
+
+  const removeCards = useCallback((hiloId: string, cardIds: string[]) => {
+    setState((prev) => removeCardsOp(prev, hiloId, cardIds));
+  }, []);
+
+  const applyLienzoCommand = useCallback((hiloId: string, command: LienzoCommand) => {
+    setState((prev) => applyLienzoCommandOp(prev, hiloId, command));
+  }, []);
+
+  const updateLienzo = useCallback(
+    (hiloId: string, updater: (prev: HiloLienzoState) => HiloLienzoState) => {
+      setState((prev) => updateLienzoOp(prev, hiloId, updater));
+    },
+    []
+  );
+
+  const setHiloUiPrefs = useCallback((hiloId: string, prefs: HiloUiPrefsPatch) => {
+    setState((prev) => setHiloUiPrefsOp(prev, hiloId, prefs));
+  }, []);
+
+  const setCardLabels = useCallback(
+    (updater: CardLabelDef[] | ((prev: CardLabelDef[]) => CardLabelDef[])) => {
+      setState((prev) => setCardLabelsOp(prev, updater));
+    },
+    []
+  );
+
+  const setHiddenViews = useCallback(
+    (updater: ViewLens[] | ((prev: ViewLens[]) => ViewLens[])) => {
+      setState((prev) => setHiddenViewsOp(prev, updater));
+    },
+    []
+  );
+
+  const setDeckPanels = useCallback(
+    (updater: DeckPanelItem[] | ((prev: DeckPanelItem[]) => DeckPanelItem[])) => {
+      setState((prev) => setDeckPanelsOp(prev, updater));
+    },
+    []
+  );
+
+  const updateEntramado = useCallback(
+    (updater: (prev: EntramadoState) => EntramadoState) => {
+      setState((prev) => updateEntramadoOp(prev, updater));
+    },
+    []
+  );
+
+  const createFolder = useCallback((name: string, color = '#ee7c2b') => {
     const folder: WeaveFolder = {
-      id: 'fld-' + Math.random().toString(36).slice(2, 8),
-      name: name.trim() || 'New Folder',
+      id: newId('fld'),
+      name: name.trim() || 'Nueva carpeta',
       color,
     };
     setState((prev) => ({ ...prev, folders: [...prev.folders, folder] }));
     return folder;
-  };
+  }, []);
 
-  const deleteFolder = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      folders: prev.folders.filter((f) => f.id !== id),
-      weaves: prev.weaves.map((w) => (w.folderId === id ? { ...w, folderId: null } : w)),
-    }));
-  };
+  const deleteFolder = useCallback((id: string) => {
+    setState((prev) => deleteFolderOp(prev, id));
+  }, []);
 
-  const addTask = (text: string, due?: string) => {
+  const addTask = useCallback((text: string, due?: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    const t: HubTask = { id: 't-' + Date.now(), text: trimmed, done: false, due };
+    const t: HubTask = { id: newId('t'), text: trimmed, done: false, due };
     setState((prev) => ({ ...prev, tasks: [t, ...prev.tasks] }));
-  };
+  }, []);
 
-  const toggleTask = (id: string) => {
+  const toggleTask = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)),
     }));
-  };
+  }, []);
 
-  const deleteTask = (id: string) => {
+  const deleteTask = useCallback((id: string) => {
     setState((prev) => ({ ...prev, tasks: prev.tasks.filter((t) => t.id !== id) }));
-  };
+  }, []);
 
-  const addHabit = (name: string) => {
+  const addHabit = useCallback((name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    const h: HubHabit = { id: 'h-' + Date.now(), name: trimmed, days: [false, false, false, false, false, false, false] };
+    const h: HubHabit = {
+      id: newId('h'),
+      name: trimmed,
+      days: [false, false, false, false, false, false, false],
+    };
     setState((prev) => ({ ...prev, habits: [...prev.habits, h] }));
-  };
+  }, []);
 
-  const toggleHabitDay = (id: string, dayIdx: number) => {
+  const toggleHabitDay = useCallback((id: string, dayIdx: number) => {
     setState((prev) => ({
       ...prev,
       habits: prev.habits.map((h) =>
@@ -196,55 +359,118 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           : h
       ),
     }));
-  };
+  }, []);
 
-  const deleteHabit = (id: string) => {
+  const deleteHabit = useCallback((id: string) => {
     setState((prev) => ({ ...prev, habits: prev.habits.filter((h) => h.id !== id) }));
-  };
+  }, []);
 
-  const setQuickDraft = (text: string) => {
+  const setQuickDraft = useCallback((text: string) => {
     setState((prev) => ({ ...prev, quickDraft: text }));
-  };
+  }, []);
 
-  const addPocketItem = (item: Omit<PocketItem, 'id'>) => {
+  const addPocketItem = useCallback((item: Omit<PocketItem, 'id'>) => {
     setState((prev) => ({
       ...prev,
-      pocket: [{ ...item, id: 'pk-' + Date.now() }, ...prev.pocket],
+      pocket: [{ ...item, id: newId('pk'), createdAt: item.createdAt ?? Date.now() }, ...prev.pocket],
     }));
-  };
+  }, []);
 
-  const deletePocketItem = (id: string) => {
+  const deletePocketItem = useCallback((id: string) => {
     setState((prev) => ({ ...prev, pocket: prev.pocket.filter((p) => p.id !== id) }));
-  };
+  }, []);
 
-  const resetAllData = () => {
-    setState(INITIAL_STATE);
-  };
+  const replaceWorkspaceState = useCallback((raw: unknown) => {
+    const migrated = migrateWorkspace(raw);
+    setQuotaError(false);
+    setState(migrated);
+  }, []);
+
+  const resetAllData = useCallback(() => {
+    setQuotaError(false);
+    setState(createInitialWorkspaceState());
+    void clearAllMedia().catch(() => {
+      // Ignorar si IndexedDB no está disponible
+    });
+  }, []);
+
+  const value = useMemo<WorkspaceContextValue>(
+    () => ({
+      state,
+      quotaError,
+      clearQuotaError,
+      externalChangeDetected,
+      registerBeforeFlush,
+      createWeave,
+      updateWeave,
+      duplicateWeave,
+      trashWeave,
+      deleteWeavePermanently,
+      updateWeaveNodesAndEdges,
+      updateCard,
+      addCards,
+      removeCards,
+      applyLienzoCommand,
+      updateLienzo,
+      setHiloUiPrefs,
+      setCardLabels,
+      setHiddenViews,
+      setDeckPanels,
+      updateEntramado,
+      createFolder,
+      deleteFolder,
+      addTask,
+      toggleTask,
+      deleteTask,
+      addHabit,
+      toggleHabitDay,
+      deleteHabit,
+      setQuickDraft,
+      addPocketItem,
+      deletePocketItem,
+      replaceWorkspaceState,
+      resetAllData,
+    }),
+    [
+      state,
+      quotaError,
+      clearQuotaError,
+      externalChangeDetected,
+      registerBeforeFlush,
+      createWeave,
+      updateWeave,
+      duplicateWeave,
+      trashWeave,
+      deleteWeavePermanently,
+      updateWeaveNodesAndEdges,
+      updateCard,
+      addCards,
+      removeCards,
+      applyLienzoCommand,
+      updateLienzo,
+      setHiloUiPrefs,
+      setCardLabels,
+      setHiddenViews,
+      setDeckPanels,
+      updateEntramado,
+      createFolder,
+      deleteFolder,
+      addTask,
+      toggleTask,
+      deleteTask,
+      addHabit,
+      toggleHabitDay,
+      deleteHabit,
+      setQuickDraft,
+      addPocketItem,
+      deletePocketItem,
+      replaceWorkspaceState,
+      resetAllData,
+    ]
+  );
 
   return (
-    <WorkspaceContext.Provider
-      value={{
-        state,
-        createWeave,
-        updateWeave,
-        duplicateWeave,
-        trashWeave,
-        deleteWeavePermanently,
-        updateWeaveNodesAndEdges,
-        createFolder,
-        deleteFolder,
-        addTask,
-        toggleTask,
-        deleteTask,
-        addHabit,
-        toggleHabitDay,
-        deleteHabit,
-        setQuickDraft,
-        addPocketItem,
-        deletePocketItem,
-        resetAllData,
-      }}
-    >
+    <WorkspaceContext.Provider value={value}>
       {children}
     </WorkspaceContext.Provider>
   );
