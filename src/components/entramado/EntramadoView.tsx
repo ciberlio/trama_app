@@ -1,9 +1,17 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Icon } from '../Icon';
+import { ConnectorEditorPopover } from '../connectors/ConnectorEditorPopover';
+import { ConnectorSvgLayer, type RenderableConnector } from '../connectors/ConnectorSvgLayer';
 import { formatRelativeTime, type WeaveFolder, type WeaveSpace } from '../../data/store';
 import { useCanvasViewport } from '../../hooks/useCanvasViewport';
+import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../../hooks/useWorkspaceShortcuts';
 import { t } from '../../i18n/es';
-import type { EntramadoConnection, EntramadoPosition, EntramadoState } from '../../types/lienzo';
+import type {
+  ConnectorStyle,
+  EntramadoConnection,
+  EntramadoPosition,
+  EntramadoState,
+} from '../../types/lienzo';
 import { newId } from '../../utils/ids';
 
 export interface EntramadoViewProps {
@@ -117,11 +125,15 @@ export function EntramadoView({
     dy: number;
   } | null>(null);
 
-  // Modo "Conectar Hilos"
+  // Modo "Conectar Hilos" y selección de línea conectora (R2)
   const [connectMode, setConnectMode] = useState(false);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
   const [pendingEdge, setPendingEdge] = useState<{ fromId: string; toId: string } | null>(null);
   const [edgeLabelInput, setEdgeLabelInput] = useState('');
+  const [selectedConnectionId, setSelectedConnectionId] = useState<string | null>(null);
+  const [connectionPopupPos, setConnectionPopupPos] = useState<{ x: number; y: number } | null>(
+    null
+  );
 
   const resolvedPositions = useMemo(() => {
     const map: Record<string, EntramadoPosition> = {};
@@ -329,12 +341,70 @@ export function EntramadoView({
     setEdgeLabelInput('');
   };
 
+  const handlePatchConnection = (connId: string, patch: Partial<ConnectorStyle>) => {
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      connections: prev.connections.map((c) => (c.id === connId ? { ...c, ...patch } : c)),
+    }));
+  };
+
   const handleDeleteConnection = (connId: string) => {
     onUpdateEntramado((prev) => ({
       ...prev,
       connections: prev.connections.filter((c) => c.id !== connId),
     }));
+    setSelectedConnectionId((prev) => (prev === connId ? null : prev));
+    setConnectionPopupPos(null);
   };
+
+  useOutsideMenuDismiss(Boolean(selectedConnectionId), () => {
+    setSelectedConnectionId(null);
+    setConnectionPopupPos(null);
+  });
+
+  useWorkspaceShortcuts({
+    enabled: true,
+    onDelete: () => {
+      if (selectedConnectionId) {
+        handleDeleteConnection(selectedConnectionId);
+      }
+    },
+    onEscape: () => {
+      if (selectedConnectionId) {
+        setSelectedConnectionId(null);
+        setConnectionPopupPos(null);
+        return;
+      }
+      if (pendingEdge) {
+        setPendingEdge(null);
+        setConnectFromId(null);
+        return;
+      }
+      if (connectMode) {
+        setConnectMode(false);
+        setConnectFromId(null);
+      }
+    },
+  });
+
+  const selectedConnection =
+    activeConnections.find((c) => c.id === selectedConnectionId) ?? null;
+
+  const renderableConnections = useMemo<RenderableConnector[]>(() => {
+    const list: RenderableConnector[] = [];
+    for (const conn of activeConnections) {
+      const from = resolvedPositions[conn.fromHiloId];
+      const to = resolvedPositions[conn.toHiloId];
+      if (!from || !to) continue;
+      list.push({
+        id: conn.id,
+        fromRect: { x: from.x, y: from.y, width: NODE_W, height: NODE_H },
+        toRect: { x: to.x, y: to.y, width: NODE_W, height: NODE_H },
+        style: conn,
+      });
+    }
+    return list;
+  }, [activeConnections, resolvedPositions]);
 
   const connectFromTitle = connectFromId
     ? activeWeaves.find((w) => w.id === connectFromId)?.title ?? ''
@@ -526,7 +596,11 @@ export function EntramadoView({
       ) : (
         <div
           ref={containerRef}
-          onPointerDown={handleBackgroundPointerDown}
+          onPointerDown={(e) => {
+            setSelectedConnectionId(null);
+            setConnectionPopupPos(null);
+            handleBackgroundPointerDown(e);
+          }}
           onPointerMove={handleBackgroundPointerMove}
           onPointerUp={handleBackgroundPointerUp}
           onWheel={handleWheel}
@@ -573,87 +647,25 @@ export function EntramadoView({
               </div>
             ))}
 
-            {/* 2. SVG Connections Layer */}
-            <svg
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                width: 1,
-                height: 1,
-                overflow: 'visible',
-                pointerEvents: 'none',
+            {/* 2. Capa compartida de líneas conectoras con paridad Mapa (R2) */}
+            <ConnectorSvgLayer
+              instanceId="entramado"
+              connectors={renderableConnections}
+              selectedId={selectedConnectionId}
+              defaultStyle={{
+                kind: 'arrow',
+                anchor: 'edge',
+                curve: 'curved',
+                strokeStyle: 'solid',
+                strokeWidth: 2.4,
+                endCap: 'arrow',
+                color: '#2a9d8f',
               }}
-            >
-              <defs>
-                <marker
-                  id="entramado-arrow"
-                  markerWidth="10"
-                  markerHeight="8"
-                  refX="8"
-                  refY="4"
-                  orient="auto"
-                >
-                  <polygon points="0 0, 10 4, 0 8" fill="#2a9d8f" />
-                </marker>
-              </defs>
-              {activeConnections.map((conn) => {
-                const from = resolvedPositions[conn.fromHiloId];
-                const to = resolvedPositions[conn.toHiloId];
-                if (!from || !to) return null;
-                const x1 = from.x + NODE_W / 2;
-                const y1 = from.y + NODE_H / 2;
-                const x2 = to.x + NODE_W / 2;
-                const y2 = to.y + NODE_H / 2;
-                const dx = x2 - x1;
-                const c1x = x1 + dx * 0.45;
-                const c2x = x2 - dx * 0.45;
-                const d = `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`;
-                return (
-                  <path
-                    key={conn.id}
-                    d={d}
-                    fill="none"
-                    stroke="#2a9d8f"
-                    strokeWidth={2.4}
-                    strokeOpacity={0.8}
-                    markerEnd="url(#entramado-arrow)"
-                  />
-                );
-              })}
-            </svg>
-
-            {/* 2b. Interactive Connection Labels & Delete Pills */}
-            {activeConnections.map((conn) => {
-              const from = resolvedPositions[conn.fromHiloId];
-              const to = resolvedPositions[conn.toHiloId];
-              if (!from || !to) return null;
-              const mx = (from.x + to.x + NODE_W) / 2;
-              const my = (from.y + to.y + NODE_H) / 2;
-              return (
-                <div
-                  key={`lbl-${conn.id}`}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  style={{
-                    position: 'absolute',
-                    left: mx,
-                    top: my,
-                    transform: 'translate(-50%, -50%)',
-                  }}
-                  className="z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#fffaf2] border border-[#2a9d8f]/60 shadow-sm text-[10px] font-bold text-[#1d786d]"
-                >
-                  <span>{conn.label || 'Relación'}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteConnection(conn.id)}
-                    title={t('entramado.deleteConnection')}
-                    className="w-4 h-4 rounded-full hover:bg-red-500/15 hover:text-red-700 flex items-center justify-center"
-                  >
-                    ×
-                  </button>
-                </div>
-              );
-            })}
+              onSelect={(connId, clientPos) => {
+                setSelectedConnectionId(connId);
+                setConnectionPopupPos(clientPos);
+              }}
+            />
 
             {/* 3. Live Hilo Nodes */}
             {activeWeaves.map((hilo) => {
@@ -744,9 +756,28 @@ export function EntramadoView({
 
           {/* Bottom hint pill */}
           <div className="pointer-events-none absolute bottom-3 left-3 px-3 py-1 rounded-full bg-[#fffaf2]/90 border border-[#e2cfb0] text-[11px] font-medium text-[#7a6855] shadow-sm">
-            Arrastra el fondo para desplazarte · Rueda para zoom · Doble clic en un Hilo para abrirlo
+            Arrastra el fondo para desplazarte · Rueda para zoom · Clic en una línea para editarla · Doble clic en un Hilo para abrirlo
           </div>
         </div>
+      )}
+
+      {/* Editor flotante de propiedades de línea conectora (Paridad Mapa — R2) */}
+      {selectedConnection && connectionPopupPos && (
+        <ConnectorEditorPopover
+          connector={selectedConnection}
+          defaultStyle={{
+            kind: 'arrow',
+            anchor: 'edge',
+            curve: 'curved',
+            strokeStyle: 'solid',
+            strokeWidth: 2.4,
+            endCap: 'arrow',
+            color: '#2a9d8f',
+          }}
+          position={connectionPopupPos}
+          onPatch={(patch) => handlePatchConnection(selectedConnection.id, patch)}
+          onDelete={() => handleDeleteConnection(selectedConnection.id)}
+        />
       )}
     </section>
   );

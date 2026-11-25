@@ -54,11 +54,27 @@ export interface ChartBinding {
   originBlockId?: string;
 }
 
-export interface LienzoConnector {
+export type ConnectorKind = 'arrow' | 'branch';
+export type ConnectorAnchor = 'center' | 'edge';
+export type ConnectorCurve = 'straight' | 'curved' | 'elbow';
+export type ConnectorStrokeStyle = 'solid' | 'dashed' | 'dotted';
+export type ConnectorEndCap = 'none' | 'arrow' | 'circle' | 'tbar' | 'diamond';
+
+export interface ConnectorStyle {
+  label?: string;
+  kind?: ConnectorKind;
+  anchor?: ConnectorAnchor;
+  curve?: ConnectorCurve;
+  strokeStyle?: ConnectorStrokeStyle;
+  strokeWidth?: number;
+  endCap?: ConnectorEndCap;
+  color?: string;
+}
+
+export interface LienzoConnector extends ConnectorStyle {
   id: string;
   fromId: string;
   toId: string;
-  label?: string;
 }
 
 export interface LienzoComment {
@@ -237,6 +253,12 @@ export type LienzoCommand =
   | { type: 'reorderObject'; id: string; fromIndex: number; toIndex: number }
   | { type: 'addConnector'; connector: LienzoConnector }
   | { type: 'removeConnector'; connector: LienzoConnector }
+  | {
+      type: 'patchConnector';
+      id: string;
+      before: Partial<LienzoConnector>;
+      after: Partial<LienzoConnector>;
+    }
   | { type: 'addComment'; comment: LienzoComment }
   | { type: 'removeComment'; comment: LienzoComment }
   | { type: 'patchComment'; id: string; before: Partial<LienzoComment>; after: Partial<LienzoComment> }
@@ -251,11 +273,10 @@ export interface EntramadoPosition {
   y: number;
 }
 
-export interface EntramadoConnection {
+export interface EntramadoConnection extends ConnectorStyle {
   id: string;
   fromHiloId: string;
   toHiloId: string;
-  label?: string;
 }
 
 export interface EntramadoState {

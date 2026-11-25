@@ -69,10 +69,12 @@ import type {
 } from '../../data/store';
 import { t } from '../../i18n/es';
 import type {
+  ConnectorStyle,
   FocusSpace,
   FocusSpaceMode,
   HiloLienzoState,
   LienzoCommand,
+  LienzoConnector,
   LienzoObject,
   LienzoObjectType,
   LienzoViewport,
@@ -81,6 +83,8 @@ import { newId, remapIds } from '../../utils/ids';
 import { resolveDeckSubViews } from '../../utils/liveMiniViews';
 import { isEditableTarget, useOutsideMenuDismiss } from '../../hooks/useWorkspaceShortcuts';
 import { remapDarkColorOr, remapLienzoObjectColors } from '../../utils/paletteRemap';
+import { ConnectorEditorPopover } from '../connectors/ConnectorEditorPopover';
+import { ConnectorSvgLayer, type RenderableConnector } from '../connectors/ConnectorSvgLayer';
 import { CanvasObjectView } from './CanvasObjectView';
 import { type FlushFn, FlushRegistryProvider } from './flushRegistry';
 import { LienzoMinimap } from './LienzoMinimap';
@@ -188,6 +192,8 @@ function describeCommand(cmd: LienzoCommand): string {
       return t('lienzo.cmd.addConnector');
     case 'removeConnector':
       return t('lienzo.cmd.removeConnector');
+    case 'patchConnector':
+      return t('lienzo.cmd.patchConnector');
     case 'addComment':
       return t('lienzo.cmd.addComment');
     case 'removeComment':
@@ -268,6 +274,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     // UI state
     const [tool, setTool] = useState<ToolMode>('select');
     const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedConnectorId, setSelectedConnectorId] = useState<string | null>(null);
+    const [connectorPopupPos, setConnectorPopupPos] = useState<{ x: number; y: number } | null>(null);
     const [connectFromId, setConnectFromId] = useState<string | null>(null);
     const [readOnly, setReadOnly] = useState(false);
     const [focusMode, setFocusMode] = useState(false);
@@ -829,8 +837,43 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         ];
         dispatchCommand(cmds.length === 1 ? cmds[0] : { type: 'batch', commands: cmds });
         setSelectedId((prev) => (prev === id ? null : prev));
+        if (selectedConnectorId && attached.some((c) => c.id === selectedConnectorId)) {
+          setSelectedConnectorId(null);
+          setConnectorPopupPos(null);
+        }
       },
-      [readOnly, flushAll, dispatchCommand]
+      [readOnly, flushAll, dispatchCommand, selectedConnectorId]
+    );
+
+    const handlePatchConnector = useCallback(
+      (id: string, patch: Partial<ConnectorStyle>) => {
+        if (readOnly) return;
+        const current = lienzoRef.current.connectors.find((c) => c.id === id);
+        if (!current) return;
+        const before: Partial<LienzoConnector> = {};
+        let changed = false;
+        for (const key of Object.keys(patch) as (keyof ConnectorStyle)[]) {
+          if (current[key] !== patch[key]) {
+            (before as Record<string, unknown>)[key] = current[key];
+            changed = true;
+          }
+        }
+        if (!changed) return;
+        dispatchCommand({ type: 'patchConnector', id, before, after: patch });
+      },
+      [readOnly, dispatchCommand]
+    );
+
+    const handleDeleteConnector = useCallback(
+      (id: string) => {
+        if (readOnly) return;
+        const target = lienzoRef.current.connectors.find((c) => c.id === id);
+        if (!target) return;
+        dispatchCommand({ type: 'removeConnector', connector: target });
+        setSelectedConnectorId((prev) => (prev === id ? null : prev));
+        setConnectorPopupPos(null);
+      },
+      [readOnly, dispatchCommand]
     );
 
     const handleDuplicateObject = useCallback(
@@ -962,6 +1005,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       }
 
       setSelectedId(id);
+      setSelectedConnectorId(null);
+      setConnectorPopupPos(null);
       if (readOnly || tool === 'pan') return;
 
       const target = lienzoRef.current.objects.find((o) => o.id === id);
@@ -1036,6 +1081,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       }
 
       setSelectedId(null);
+      setSelectedConnectorId(null);
+      setConnectorPopupPos(null);
       setSpacesOpen(false);
       setActiveDrawer(null);
       dragState.current = {
@@ -1252,9 +1299,11 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       return () => el.removeEventListener('wheel', onNativeWheel);
     }, [onViewportCommit]);
 
-    useOutsideMenuDismiss(Boolean(spacesOpen || activeDrawer), () => {
+    useOutsideMenuDismiss(Boolean(spacesOpen || activeDrawer || selectedConnectorId), () => {
       setSpacesOpen(false);
       setActiveDrawer(null);
+      setSelectedConnectorId(null);
+      setConnectorPopupPos(null);
     });
 
     // Keyboard shortcuts with strict editing guards
@@ -1274,10 +1323,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             setTemplatesModalOpen(false);
             return;
           }
-          if (spacesOpen || activeDrawer) {
+          if (spacesOpen || activeDrawer || selectedConnectorId) {
             e.preventDefault();
             setSpacesOpen(false);
             setActiveDrawer(null);
+            setSelectedConnectorId(null);
+            setConnectorPopupPos(null);
             return;
           }
           if (tool !== 'select' || connectFromId) {
@@ -1310,9 +1361,16 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           return;
         }
 
-        if (e.key === 'Delete' && selectedId && !readOnly) {
-          e.preventDefault();
-          handleDeleteObject(selectedId);
+        if (e.key === 'Delete' && !readOnly) {
+          if (selectedConnectorId) {
+            e.preventDefault();
+            handleDeleteConnector(selectedConnectorId);
+            return;
+          }
+          if (selectedId) {
+            e.preventDefault();
+            handleDeleteObject(selectedId);
+          }
         }
       };
 
@@ -1322,7 +1380,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       handleUndo,
       handleRedo,
       handleDeleteObject,
+      handleDeleteConnector,
       selectedId,
+      selectedConnectorId,
       readOnly,
       templatesModalOpen,
       spacesOpen,
@@ -1445,6 +1505,25 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     }, [spaces, spaceTransient]);
 
     const selectedObj = lienzo.objects.find((o) => o.id === selectedId) || null;
+    const selectedConnector =
+      lienzo.connectors.find((c) => c.id === selectedConnectorId) || null;
+
+    const renderableConnectors = useMemo<RenderableConnector[]>(() => {
+      const byId = new Map(renderedObjects.map((o) => [o.id, o]));
+      const list: RenderableConnector[] = [];
+      for (const c of lienzo.connectors) {
+        const from = byId.get(c.fromId);
+        const to = byId.get(c.toId);
+        if (!from || !to) continue;
+        list.push({
+          id: c.id,
+          fromRect: { x: from.x, y: from.y, width: from.width, height: from.height },
+          toRect: { x: to.x, y: to.y, width: to.width, height: to.height },
+          style: c,
+        });
+      }
+      return list;
+    }, [lienzo.connectors, renderedObjects]);
 
     return (
       <FlushRegistryProvider value={flushRegistryValue}>
@@ -1583,41 +1662,30 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
               }}
             >
-              <svg className="editor-svg-layer">
-                <defs>
-                  <marker
-                    id={`lienzo-arrow-${hiloId}`}
-                    markerWidth="8"
-                    markerHeight="8"
-                    refX="7"
-                    refY="4"
-                    orient="auto"
-                  >
-                    <path d="M0,0 L8,4 L0,8 Z" fill="#8a7768" />
-                  </marker>
-                </defs>
-                {lienzo.connectors.map((c) => {
-                  const from = renderedObjects.find((o) => o.id === c.fromId);
-                  const to = renderedObjects.find((o) => o.id === c.toId);
-                  if (!from || !to) return null;
-                  const x1 = from.x + from.width / 2;
-                  const y1 = from.y + from.height / 2;
-                  const x2 = to.x + to.width / 2;
-                  const y2 = to.y + to.height / 2;
-                  return (
-                    <line
-                      key={c.id}
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
-                      stroke="#8a7768"
-                      strokeWidth={2}
-                      markerEnd={`url(#lienzo-arrow-${hiloId})`}
-                    />
-                  );
-                })}
-              </svg>
+              <ConnectorSvgLayer
+                instanceId={`lienzo-${hiloId}`}
+                connectors={renderableConnectors}
+                selectedId={selectedConnectorId}
+                readOnly={readOnly}
+                defaultStyle={{
+                  kind: 'arrow',
+                  anchor: 'edge',
+                  curve: 'curved',
+                  strokeStyle: 'solid',
+                  strokeWidth: 2,
+                  endCap: 'arrow',
+                  color: '#756357',
+                }}
+                onSelect={(connId, clientPos) => {
+                  if (tool === 'erase') {
+                    handleDeleteConnector(connId);
+                    return;
+                  }
+                  setSelectedId(null);
+                  setSelectedConnectorId(connId);
+                  setConnectorPopupPos(clientPos);
+                }}
+              />
 
               {renderedSpaces.map((sp) => {
                 const spaceColor = remapDarkColorOr(sp.color, '#2a9d8f');
@@ -2563,6 +2631,25 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 onArrangeInside={handleArrangeInside}
                 onOpenComments={() => setActiveDrawer('comments')}
                 onClose={() => setSelectedId(null)}
+              />
+            )}
+
+            {/* Connector Properties Editor Popover (Paridad con vista Mapa — R2) */}
+            {selectedConnector && connectorPopupPos && !readOnly && (
+              <ConnectorEditorPopover
+                connector={selectedConnector}
+                defaultStyle={{
+                  kind: 'arrow',
+                  anchor: 'edge',
+                  curve: 'curved',
+                  strokeStyle: 'solid',
+                  strokeWidth: 2,
+                  endCap: 'arrow',
+                  color: '#756357',
+                }}
+                position={connectorPopupPos}
+                onPatch={(patch) => handlePatchConnector(selectedConnector.id, patch)}
+                onDelete={() => handleDeleteConnector(selectedConnector.id)}
               />
             )}
 

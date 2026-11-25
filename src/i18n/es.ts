@@ -297,6 +297,7 @@ export const ES = {
   'lienzo.cmd.reorderObject': 'Cambiar capa',
   'lienzo.cmd.addConnector': 'Agregar conector',
   'lienzo.cmd.removeConnector': 'Eliminar conector',
+  'lienzo.cmd.patchConnector': 'Editar conector',
   'lienzo.cmd.addComment': 'Agregar comentario',
   'lienzo.cmd.removeComment': 'Eliminar comentario',
   'lienzo.cmd.patchComment': 'Editar comentario',

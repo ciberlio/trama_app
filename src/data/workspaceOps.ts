@@ -135,6 +135,13 @@ export function invertLienzoCommand(command: LienzoCommand): LienzoCommand {
       return { type: 'removeConnector', connector: command.connector };
     case 'removeConnector':
       return { type: 'addConnector', connector: command.connector };
+    case 'patchConnector':
+      return {
+        type: 'patchConnector',
+        id: command.id,
+        before: command.after,
+        after: command.before,
+      };
     case 'addComment':
       return { type: 'removeComment', comment: command.comment };
     case 'removeComment':
@@ -224,6 +231,15 @@ export function applyLienzoCommand(
       const next = lienzo.connectors.filter((c) => c.id !== command.connector.id);
       if (next.length === lienzo.connectors.length) return lienzo;
       return { ...lienzo, connectors: next };
+    }
+    case 'patchConnector': {
+      let patched = false;
+      const nextConnectors = lienzo.connectors.map((c) => {
+        if (c.id !== command.id) return c;
+        patched = true;
+        return { ...c, ...command.after };
+      });
+      return patched ? { ...lienzo, connectors: nextConnectors } : lienzo;
     }
     case 'addComment': {
       if (lienzo.comments.some((c) => c.id === command.comment.id)) return lienzo;
