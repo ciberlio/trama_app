@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
 import { Icon } from '../components/Icon';
 import { InteractiveWorkspace, type WorkspaceViewport } from '../components/InteractiveWorkspace';
+import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../hooks/useWorkspaceShortcuts';
 import type {
   LienzoWorkspaceHandle,
   PromoteToCardResult,
@@ -44,9 +45,7 @@ const LazyLienzoWorkspace = React.lazy(
   () => import('../components/lienzo/LienzoWorkspace')
 );
 
-const MORE_VIEWS_IDS: ViewLens[] = ['deck', 'slide'];
-
-const PRIMARY_VIEW_ITEMS: { id: ViewLens; icon: string }[] = [
+const UNIFIED_VIEW_ITEMS: { id: ViewLens; icon: string }[] = [
   { id: 'mindmap', icon: 'hub' },
   { id: 'doc', icon: 'description' },
   { id: 'table', icon: 'table_chart' },
@@ -54,6 +53,8 @@ const PRIMARY_VIEW_ITEMS: { id: ViewLens; icon: string }[] = [
   { id: 'gantt', icon: 'calendar_view_week' },
   { id: 'calendar', icon: 'calendar_month' },
   { id: 'gallery', icon: 'image' },
+  { id: 'deck', icon: 'dashboard' },
+  { id: 'slide', icon: 'slideshow' },
 ];
 
 export function SpacePage() {
@@ -91,6 +92,19 @@ export function SpacePage() {
   const importFileRef = useRef<HTMLInputElement | null>(null);
   const lienzoRef = useRef<LienzoWorkspaceHandle | null>(null);
   const mapViewportsRef = useRef<Record<string, WorkspaceViewport>>({});
+
+  const hasSpaceMenusOpen = weaveMenuOpen || actionsMenuOpen || exportSubOpen;
+  const closeSpaceMenus = () => {
+    setWeaveMenuOpen(false);
+    setActionsMenuOpen(false);
+    setExportSubOpen(false);
+  };
+
+  useOutsideMenuDismiss(hasSpaceMenusOpen, closeSpaceMenus);
+  useWorkspaceShortcuts({
+    enabled: hasSpaceMenusOpen,
+    onEscape: closeSpaceMenus,
+  });
 
   const activeWeaves = useMemo(
     () => state.weaves.filter((w) => !w.trashed),
@@ -319,7 +333,10 @@ export function SpacePage() {
           <Icon name="expand_more" className="w-3.5 h-3.5" />
         </button>
         {weaveMenuOpen && (
-          <div className="absolute left-0 top-10 z-50 w-56 max-h-60 overflow-y-auto rounded-2xl bg-white border border-border shadow-xl p-1.5 text-[12px]">
+          <div
+            data-menu-root
+            className="absolute left-0 top-10 z-50 w-56 max-h-60 overflow-y-auto rounded-2xl bg-white border border-border shadow-xl p-1.5 text-[12px]"
+          >
             {activeWeaves.map((w) => (
               <button
                 key={w.id}
@@ -643,7 +660,7 @@ export function SpacePage() {
               <div className="shrink-0">{topLeftControls}</div>
               <div className="flex items-center gap-1.5 min-w-0 max-w-full">
                 <div className="min-w-0 overflow-x-auto flex items-center gap-1 p-1 rounded-full bg-[rgba(255,243,230,0.88)] backdrop-blur-xl border border-white/60 shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
-                  {PRIMARY_VIEW_ITEMS.filter((v) => !state.hiddenViews.includes(v.id)).map((v) => (
+                  {UNIFIED_VIEW_ITEMS.filter((v) => !state.hiddenViews.includes(v.id)).map((v) => (
                     <button
                       key={v.id}
                       type="button"
@@ -732,7 +749,7 @@ export function SpacePage() {
               mapViewportsRef.current[weave.id] = vp;
             }}
             onViewChange={(nextView) => setHiloUiPrefs(weave.id, { lastView: nextView })}
-            moreViewsIds={MORE_VIEWS_IDS}
+            moreViewsIds={[]}
             lienzoButtonSlot={lienzoTriggerButton}
             cardLabels={state.cardLabels}
             onCardLabelsChange={setCardLabels}
@@ -869,7 +886,10 @@ export function SpacePage() {
                 />
 
                 {actionsMenuOpen && (
-                  <div className="absolute right-0 top-10 z-50 w-52 rounded-2xl bg-white/95 backdrop-blur-xl border border-border shadow-2xl py-1.5 text-[12px] text-foreground">
+                  <div
+                    data-menu-root
+                    className="absolute right-0 top-10 z-50 w-52 rounded-2xl bg-white/95 backdrop-blur-xl border border-border shadow-2xl py-1.5 text-[12px] text-foreground"
+                  >
                     <button
                       type="button"
                       onClick={() => importFileRef.current?.click()}

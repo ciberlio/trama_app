@@ -25,6 +25,13 @@ import {
 } from '../data/store';
 import { CanvasWidgetCard } from './CanvasWidgets';
 import { getPriorityLabel, getStatusLabel, getViewLabel, t } from '../i18n/es';
+import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../hooks/useWorkspaceShortcuts';
+import {
+  collectTablePropertyColumns,
+  isSystemPropertyType,
+  type TablePropertyColDef,
+} from '../utils/cardProperties';
+import { NewTablePropertyForm, TablePropertyCell } from './table/TablePropertyCell';
 
 const APPEARANCE_PALETTE = [
   '#5f6b7a',
@@ -826,6 +833,7 @@ export function InteractiveWorkspace({
     'connections',
   ]);
   const [tableHiddenCols, setTableHiddenCols] = useState<Set<string>>(new Set());
+  const [tableCustomCols, setTableCustomCols] = useState<TablePropertyColDef[]>([]);
   const [tableColsMenuOpen, setTableColsMenuOpen] = useState(false);
   const [tableFilterOpen, setTableFilterOpen] = useState(false);
   const [tableFilterField, setTableFilterField] = useState<'label' | 'status' | 'priority' | 'tag'>('label');
@@ -919,6 +927,113 @@ export function InteractiveWorkspace({
     }
     onChange(nodes, nextEdges, strokes, view);
   };
+
+  const hasAnyMenuOpen =
+    addMenuOpen ||
+    widgetMenuOpen ||
+    optionsOpen ||
+    canvasSearchOpen ||
+    edgeColorOpen ||
+    multiColorOpen ||
+    propMenuOpen ||
+    labelMenuOpen ||
+    viewDockOpen ||
+    moreViewsOpen ||
+    docFilterOpen ||
+    boardSettingsOpen ||
+    boardFilterOpen ||
+    calSettingsOpen ||
+    calFilterOpen ||
+    ganttFilterOpen ||
+    galleryFilterOpen ||
+    gallerySettingsOpen ||
+    gallerySearchOpen ||
+    deckAddOpen ||
+    tableColsMenuOpen ||
+    tableFilterOpen ||
+    floatingSub !== null ||
+    contextMenu !== null;
+
+  const closeAllMenus = () => {
+    setAddMenuOpen(false);
+    setWidgetMenuOpen(false);
+    setOptionsOpen(false);
+    setCanvasSearchOpen(false);
+    setEdgeColorOpen(false);
+    setMultiColorOpen(false);
+    setPropMenuOpen(false);
+    setLabelMenuOpen(false);
+    setViewDockOpen(false);
+    setMoreViewsOpen(false);
+    setDocFilterOpen(false);
+    setBoardSettingsOpen(false);
+    setBoardFilterOpen(false);
+    setCalSettingsOpen(false);
+    setCalFilterOpen(false);
+    setGanttFilterOpen(false);
+    setGalleryFilterOpen(false);
+    setGallerySettingsOpen(false);
+    setGallerySearchOpen(false);
+    setDeckAddOpen(false);
+    setTableColsMenuOpen(false);
+    setTableFilterOpen(false);
+    setFloatingSub(null);
+    setContextMenu(null);
+  };
+
+  useOutsideMenuDismiss(!embeddedView && hasAnyMenuOpen, closeAllMenus);
+
+  useWorkspaceShortcuts({
+    enabled: !embeddedView,
+    onDelete: () => {
+      if (selectedEdgeId) {
+        deleteEdge(selectedEdgeId);
+        return;
+      }
+      if (selectedIds.size > 0) {
+        const nextNodes = nodes.filter((n) => !selectedIds.has(n.id));
+        const nextEdges = edges.filter(
+          (e) => !selectedIds.has(e.source) && !selectedIds.has(e.target)
+        );
+        setSelectedIds(new Set());
+        setSelectedId(null);
+        setSelectedSubtreeIds(new Set());
+        setInspectorOpen(false);
+        onChange(nextNodes, nextEdges, strokes, view);
+        return;
+      }
+      if (selectedId) {
+        setInspectorOpen(false);
+        setSelectedSubtreeIds(new Set());
+        deleteNode(selectedId);
+      }
+    },
+    onEscape: () => {
+      if (hasAnyMenuOpen) {
+        closeAllMenus();
+        return;
+      }
+      if (connectFromId !== null || tool !== 'select') {
+        setConnectFromId(null);
+        setTool('select');
+        return;
+      }
+      if (
+        selectedEdgeId ||
+        selectedId ||
+        selectedIds.size > 0 ||
+        inspectorOpen ||
+        selectedSubtreeIds.size > 0
+      ) {
+        setSelectedEdgeId(null);
+        setEdgePopupPos(null);
+        setSelectedId(null);
+        setSelectedIds(new Set());
+        setSelectedSubtreeIds(new Set());
+        setInspectorOpen(false);
+      }
+    },
+  });
 
   const addCardNode = (kind: 'card' | 'link' | 'widget', widgetKind?: WidgetKind) => {
     const todayIso = new Date().toISOString().slice(0, 10);
@@ -1410,7 +1525,10 @@ export function InteractiveWorkspace({
               </button>
 
               {viewDockOpen && (
-                <div className="absolute left-1/2 -translate-x-1/2 top-5 z-50 w-56 rounded-2xl bg-white/95 backdrop-blur-xl border border-border shadow-2xl p-2 space-y-1 text-[12px]">
+                <div
+                  data-menu-root
+                  className="absolute left-1/2 -translate-x-1/2 top-5 z-50 w-56 rounded-2xl bg-white/95 backdrop-blur-xl border border-border shadow-2xl p-2 space-y-1 text-[12px]"
+                >
                   <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                     Barra de Vistas
                   </div>
@@ -2731,7 +2849,10 @@ export function InteractiveWorkspace({
                         <span>Agregar propiedad</span>
                       </button>
                       {propMenuOpen && (
-                        <div className="absolute right-0 top-8 z-50 w-60 max-h-80 overflow-y-auto rounded-2xl bg-white border border-border shadow-2xl p-2 space-y-2 text-[12px]">
+                        <div
+                          data-menu-root
+                          className="absolute right-0 top-8 z-50 w-60 max-h-80 overflow-y-auto rounded-2xl bg-white border border-border shadow-2xl p-2 space-y-2 text-[12px]"
+                        >
                           <div className="flex items-center gap-1.5 px-2 py-1 rounded-xl border border-primary/50 bg-background/60">
                             <input
                               type="text"
@@ -3815,6 +3936,7 @@ export function InteractiveWorkspace({
               const endCap = activeEdge.endCap ?? (kind === 'branch' ? 'none' : 'arrow');
               return (
                 <div
+                  data-menu-root
                   style={{ left: edgePopupPos.x, top: edgePopupPos.y }}
                   onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
@@ -5184,9 +5306,8 @@ export function InteractiveWorkspace({
         })()}
 
         {view === 'table' && (() => {
-          const customPropNames = Array.from(
-            new Set(nodes.flatMap((n) => (n.properties ?? []).map((p) => p.name)))
-          );
+          const propColDefs = collectTablePropertyColumns(nodes, labels, tableCustomCols);
+          const propColById = new Map(propColDefs.map((p) => [p.id, p]));
           const allColDefs = [
             { id: 'title', label: 'Nombre' },
             { id: 'description', label: 'Descripción' },
@@ -5196,7 +5317,7 @@ export function InteractiveWorkspace({
             { id: 'dueDate', label: 'Vencimiento' },
             { id: 'tags', label: 'Tags' },
             { id: 'connections', label: 'Conexiones' },
-            ...customPropNames.map((pn) => ({ id: `prop:${pn}`, label: pn })),
+            ...propColDefs.map((p) => ({ id: p.id, label: p.name })),
           ];
           const orderedCols = [
             ...tableColOrder
@@ -5285,7 +5406,10 @@ export function InteractiveWorkspace({
                         <span>Filtro</span>
                       </button>
                       {tableFilterOpen && (
-                        <div className="absolute right-0 top-10 z-50 w-72 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]">
+                        <div
+                          data-menu-root
+                          className="absolute right-0 top-10 z-50 w-72 rounded-2xl bg-white border border-border shadow-2xl p-3 space-y-2.5 text-[12px]"
+                        >
                           <div className="flex items-center justify-between">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                               Filtrar tarjetas
@@ -5391,18 +5515,29 @@ export function InteractiveWorkspace({
                         <span>Columnas</span>
                       </button>
                       {tableColsMenuOpen && (
-                        <div className="absolute right-0 top-10 z-50 w-52 max-h-72 overflow-y-auto rounded-2xl bg-white border border-border shadow-2xl p-2 space-y-1 text-[12px]">
+                        <div
+                          data-menu-root
+                          className="absolute right-0 top-10 z-50 w-60 max-h-96 overflow-y-auto rounded-2xl bg-white border border-border shadow-2xl p-2 space-y-1 text-[12px]"
+                        >
                           <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                             Mostrar columnas
                           </div>
                           {orderedCols.map((col) => {
                             const visible = !tableHiddenCols.has(col.id);
+                            const propDef = propColById.get(col.id);
                             return (
                               <label
                                 key={col.id}
                                 className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl hover:bg-primary/5 cursor-pointer"
                               >
-                                <span className="truncate font-medium text-foreground">{col.label}</span>
+                                <span className="flex items-center gap-1.5 min-w-0">
+                                  <span className="truncate font-medium text-foreground">{col.label}</span>
+                                  {propDef && (
+                                    <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold shrink-0">
+                                      Prop.
+                                    </span>
+                                  )}
+                                </span>
                                 <input
                                   type="checkbox"
                                   checked={visible}
@@ -5419,6 +5554,34 @@ export function InteractiveWorkspace({
                               </label>
                             );
                           })}
+                          <NewTablePropertyForm
+                            onCreate={(name, propType) => {
+                              const newCol: TablePropertyColDef = {
+                                id: `prop:${name}`,
+                                name,
+                                type: propType,
+                                options:
+                                  propType === 'select' || propType === 'multiselect'
+                                    ? ['Opción 1', 'Opción 2', 'Opción 3']
+                                    : undefined,
+                                isSystem: isSystemPropertyType(propType),
+                              };
+                              setTableCustomCols((prev) => {
+                                if (prev.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
+                                  return prev;
+                                }
+                                return [...prev, newCol];
+                              });
+                              setTableHiddenCols((prev) => {
+                                const next = new Set(prev);
+                                next.delete(newCol.id);
+                                return next;
+                              });
+                              setTableColOrder((prev) =>
+                                prev.includes(newCol.id) ? prev : [...prev, newCol.id]
+                              );
+                            }}
+                          />
                         </div>
                       )}
                     </div>
@@ -5663,22 +5826,23 @@ export function InteractiveWorkspace({
                                   </td>
                                 );
                               }
-                              const propName = col.id.slice(5);
-                              const prop = (n.properties ?? []).find((p) => p.name === propName);
+                              const propDef = propColById.get(col.id) ?? {
+                                id: col.id,
+                                name: col.id.slice(5),
+                                type: 'text' as const,
+                                isSystem: false,
+                              };
                               return (
-                                <td key={col.id} className="py-2.5 px-3 border-r border-border/40 text-[12px] text-foreground">
-                                  {prop ? (
-                                    prop.type === 'checkbox' ? (
-                                      <span>{prop.value ? '✓ Sí' : '○ No'}</span>
-                                    ) : Array.isArray(prop.value) ? (
-                                      <span>{prop.value.join(', ') || '—'}</span>
-                                    ) : (
-                                      <span>{String(prop.value ?? '—')}</span>
-                                    )
-                                  ) : (
-                                    <span className="text-muted-foreground/40">—</span>
-                                  )}
-                                </td>
+                                <TablePropertyCell
+                                  key={col.id}
+                                  node={n}
+                                  allNodes={nodes}
+                                  edges={edges}
+                                  colDef={propDef}
+                                  onUpdateProperties={(nodeId, nextProps) =>
+                                    updateNode(nodeId, { properties: nextProps })
+                                  }
+                                />
                               );
                             })}
                           </tr>

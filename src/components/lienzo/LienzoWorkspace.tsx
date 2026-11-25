@@ -77,6 +77,7 @@ import type {
   LienzoViewport,
 } from '../../types/lienzo';
 import { newId, remapIds } from '../../utils/ids';
+import { isEditableTarget, useOutsideMenuDismiss } from '../../hooks/useWorkspaceShortcuts';
 import { remapDarkColorOr, remapLienzoObjectColors } from '../../utils/paletteRemap';
 import { CanvasObjectView } from './CanvasObjectView';
 import { type FlushFn, FlushRegistryProvider } from './flushRegistry';
@@ -984,6 +985,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       }
 
       setSelectedId(null);
+      setSpacesOpen(false);
+      setActiveDrawer(null);
       dragState.current = {
         kind: 'pan',
         startX: e.clientX,
@@ -1198,16 +1201,46 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       return () => el.removeEventListener('wheel', onNativeWheel);
     }, [onViewportCommit]);
 
+    useOutsideMenuDismiss(Boolean(spacesOpen || activeDrawer), () => {
+      setSpacesOpen(false);
+      setActiveDrawer(null);
+    });
+
     // Keyboard shortcuts with strict editing guards
     useEffect(() => {
       const onKeyDown = (e: KeyboardEvent) => {
+        if (e.defaultPrevented) return;
         const active = document.activeElement as HTMLElement | null;
-        const isEditingText =
-          active &&
-          (active.tagName === 'INPUT' ||
-            active.tagName === 'TEXTAREA' ||
-            active.tagName === 'SELECT' ||
-            active.isContentEditable);
+        const isEditingText = isEditableTarget(e.target) || isEditableTarget(active);
+
+        if (e.key === 'Escape') {
+          if (isEditingText) {
+            active?.blur();
+            return;
+          }
+          if (templatesModalOpen) {
+            e.preventDefault();
+            setTemplatesModalOpen(false);
+            return;
+          }
+          if (spacesOpen || activeDrawer) {
+            e.preventDefault();
+            setSpacesOpen(false);
+            setActiveDrawer(null);
+            return;
+          }
+          if (tool !== 'select' || connectFromId) {
+            e.preventDefault();
+            setTool('select');
+            setConnectFromId(null);
+            return;
+          }
+          if (selectedId) {
+            e.preventDefault();
+            setSelectedId(null);
+          }
+          return;
+        }
 
         if (isEditingText) return;
 
@@ -1234,7 +1267,18 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
 
       window.addEventListener('keydown', onKeyDown);
       return () => window.removeEventListener('keydown', onKeyDown);
-    }, [handleUndo, handleRedo, handleDeleteObject, selectedId, readOnly]);
+    }, [
+      handleUndo,
+      handleRedo,
+      handleDeleteObject,
+      selectedId,
+      readOnly,
+      templatesModalOpen,
+      spacesOpen,
+      activeDrawer,
+      tool,
+      connectFromId,
+    ]);
 
     // Spaces helpers
     const spaces = lienzo.spaces || [];
@@ -2284,7 +2328,11 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
 
             {/* Spaces Popover */}
             {spacesOpen && (
-              <div className="floating-panel spaces-popover" onPointerDown={(e) => e.stopPropagation()}>
+              <div
+                data-menu-root
+                className="floating-panel spaces-popover"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
                 <div className="spaces-popover-head">
                   <span>{t('lienzo.spaces.title', { count: spaces.length })}</span>
                   <button
@@ -2457,7 +2505,11 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
 
             {/* Comments / History Drawer */}
             {activeDrawer && (
-              <div className="floating-panel side-drawer" onPointerDown={(e) => e.stopPropagation()}>
+              <div
+                data-menu-root
+                className="floating-panel side-drawer"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontWeight: 600 }}>
                   <span>
                     {activeDrawer === 'comments' ? t('lienzo.drawer.comments') : t('lienzo.drawer.history')}

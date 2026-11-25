@@ -10,13 +10,13 @@
   - Inicio limpio con datos seed en español (sin auto-migración desde `localStorage` previo).
   - Bloques `hilo-view` en el Lienzo con mini-vistas ligeras propias (sin embeber el monolito de Vistas).
   - 102 plantillas únicamente en tamaño estándar `M` en v1.
-  - 7 Vistas principales + menú compacto `Más vistas` (`Deck`, `Presentación`) + botón destacado `Lienzo`.
-  - Avance incremental por sub-etapas verificadas (`etapa-0` a `etapa-4`), cada una cerrada con commit limpio y tag Git.
+  - 9 Vistas unificadas en una sola barra principal (`Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck`, `Presentación`) + botón destacado `Lienzo`.
+  - Avance incremental por sub-etapas verificadas (`etapa-0` a `etapa-4`, y ciclo QA `etapa-5a` a `etapa-5e`), cada una cerrada con commit limpio y tag Git.
 
 ### Glosario Oficial
-- **Entramado** *(Nivel Hub)*: Tablero global en el Hub que visualiza, agrupa por Carpetas e interrelaciona Hilos en modo visión/conexión.
+- **Entramado** *(Nivel Hub)*: Tablero global en el Hub que visualiza, agrupa por Carpetas e interrelaciona Hilos y Portales en modo estrictamente de visualización/conexión.
 - **Hilo** *(ex-Weave)*: Proyecto o espacio de trabajo individual con una base de datos común de Tarjetas Operativas (`nodes`).
-- **Vistas** *(ex-Lenses)*: 7 Vistas principales (`Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`) + menú compacto `Más vistas` (`Deck`, `Presentación`).
+- **Vistas** *(ex-Lenses)*: 9 Vistas unificadas en la barra principal (`Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck`, `Presentación`).
 - **Lienzo** *(ex-MacroBoard)*: Botón destacado junto a las Vistas que abre el espacio infinito macro dentro de cada Hilo.
 - **Bolsillo** *(ex-My Pocket)*: Contenedor transversal rápido para guardar y reutilizar tarjetas y objetos entre Hilos y Lienzos.
 - **Plantillas** *(ex-Templates)*: Catálogo de 102 estructuras (tamaño estándar `M` en v1) para crear un **Hilo nuevo** o insertar **standalone** en un Lienzo.
