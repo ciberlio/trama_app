@@ -1,22 +1,35 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import { ConnectorEditorPopover } from '../connectors/ConnectorEditorPopover';
 import { ConnectorSvgLayer, type RenderableConnector } from '../connectors/ConnectorSvgLayer';
-import { formatRelativeTime, type WeaveFolder, type WeaveSpace } from '../../data/store';
+import {
+  DEFAULT_CARD_LABELS,
+  DEFAULT_DECK_PANELS,
+  formatRelativeTime,
+  type CardLabelDef,
+  type DeckPanelItem,
+  type WeaveFolder,
+  type WeaveSpace,
+} from '../../data/store';
 import { useCanvasViewport } from '../../hooks/useCanvasViewport';
 import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../../hooks/useWorkspaceShortcuts';
 import { t } from '../../i18n/es';
 import type {
   ConnectorStyle,
   EntramadoConnection,
+  EntramadoPortal,
+  EntramadoPortalMode,
   EntramadoPosition,
   EntramadoState,
 } from '../../types/lienzo';
 import { newId } from '../../utils/ids';
+import { EntramadoPortalCard, PORTAL_MODE_OPTIONS } from './EntramadoPortalCard';
 
 export interface EntramadoViewProps {
   weaves: WeaveSpace[];
   folders: WeaveFolder[];
+  cardLabels?: CardLabelDef[];
+  deckPanels?: DeckPanelItem[];
   entramado: EntramadoState;
   onUpdateEntramado: (updater: (prev: EntramadoState) => EntramadoState) => void;
   onOpenHilo: (hiloId: string) => void;
@@ -26,6 +39,10 @@ export interface EntramadoViewProps {
 
 const NODE_W = 264;
 const NODE_H = 138;
+const PORTAL_DEFAULT_W = 520;
+const PORTAL_DEFAULT_H = 340;
+const PORTAL_MIN_W = 340;
+const PORTAL_MIN_H = 240;
 const FRAME_PAD_X = 28;
 const FRAME_PAD_TOP = 50;
 const FRAME_PAD_BOTTOM = 26;
@@ -74,6 +91,8 @@ function computeDefaultPositions(
 export function EntramadoView({
   weaves,
   folders,
+  cardLabels = DEFAULT_CARD_LABELS,
+  deckPanels = DEFAULT_DECK_PANELS,
   entramado,
   onUpdateEntramado,
   onOpenHilo,
@@ -83,6 +102,12 @@ export function EntramadoView({
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const activeWeaves = useMemo(() => weaves.filter((w) => !w.trashed), [weaves]);
+  const weaveById = useMemo(() => {
+    const map = new Map<string, WeaveSpace>();
+    for (const w of weaves) map.set(w.id, w);
+    return map;
+  }, [weaves]);
+
   const trashedById = useMemo(() => {
     const map = new Map<string, WeaveSpace>();
     for (const w of weaves) {
@@ -91,13 +116,15 @@ export function EntramadoView({
     return map;
   }, [weaves]);
 
+  const portals = entramado.portals ?? [];
+
   const {
     viewport,
     isPanning,
     handleBackgroundPointerDown,
     handleBackgroundPointerMove,
     handleBackgroundPointerUp,
-    handleWheel,
+    handleNativeWheel,
     zoomBy,
     fitToBounds,
   } = useCanvasViewport({
@@ -107,13 +134,24 @@ export function EntramadoView({
     },
   });
 
+  // C10: Listener nativo de rueda con { passive: false } para evitar scroll simultáneo de la ventana
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      handleNativeWheel(e, el);
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, [handleNativeWheel, activeWeaves.length]);
+
   // Posiciones resueltas (guardadas + fallback automático para Hilos nuevos)
   const defaultPositions = useMemo(
     () => computeDefaultPositions(activeWeaves, folders),
     [activeWeaves, folders]
   );
 
-  // Estado transitorio de arrastre de nodo (commit solo en pointerUp)
+  // Estado transitorio de arrastre de nodo Hilo (commit solo en pointerUp)
   const [dragging, setDragging] = useState<{
     hiloId: string;
     pointerId: number;
@@ -125,7 +163,47 @@ export function EntramadoView({
     dy: number;
   } | null>(null);
 
-  // Modo "Conectar Hilos" y selección de línea conectora (R2)
+  // C11: Estado transitorio de arrastre de cuadro de Carpeta en bloque (commit solo en pointerUp)
+  const [draggingFolder, setDraggingFolder] = useState<{
+    folderId: string;
+    hiloIds: string[];
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    origPositions: Record<string, EntramadoPosition>;
+    dx: number;
+    dy: number;
+  } | null>(null);
+
+  // C12: Estados transitorios de Portales (mover y escalar con commit solo en pointerUp)
+  const [draggingPortal, setDraggingPortal] = useState<{
+    portalId: string;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    origX: number;
+    origY: number;
+    dx: number;
+    dy: number;
+  } | null>(null);
+
+  const [resizingPortal, setResizingPortal] = useState<{
+    portalId: string;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    origW: number;
+    origH: number;
+    dw: number;
+    dh: number;
+  } | null>(null);
+
+  const [selectedPortalId, setSelectedPortalId] = useState<string | null>(null);
+  const [insertPortalOpen, setInsertPortalOpen] = useState(false);
+  const [insertPortalHiloId, setInsertPortalHiloId] = useState<string>('');
+  const [insertPortalMode, setInsertPortalMode] = useState<EntramadoPortalMode>('lienzo');
+
+  // Modo "Conectar Hilos / Portales" y selección de línea conectora (R2)
   const [connectMode, setConnectMode] = useState(false);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
   const [pendingEdge, setPendingEdge] = useState<{ fromId: string; toId: string } | null>(null);
@@ -137,6 +215,7 @@ export function EntramadoView({
 
   const resolvedPositions = useMemo(() => {
     const map: Record<string, EntramadoPosition> = {};
+    const folderDragSet = draggingFolder ? new Set(draggingFolder.hiloIds) : null;
     for (const w of activeWeaves) {
       const base = entramado.positions[w.id] ?? defaultPositions[w.id] ?? { x: 80, y: 90 };
       if (dragging && dragging.hiloId === w.id) {
@@ -144,12 +223,38 @@ export function EntramadoView({
           x: Math.round(base.x + dragging.dx),
           y: Math.round(base.y + dragging.dy),
         };
+      } else if (draggingFolder && folderDragSet?.has(w.id)) {
+        const orig = draggingFolder.origPositions[w.id] ?? base;
+        map[w.id] = {
+          x: Math.round(orig.x + draggingFolder.dx),
+          y: Math.round(orig.y + draggingFolder.dy),
+        };
       } else {
         map[w.id] = base;
       }
     }
     return map;
-  }, [activeWeaves, entramado.positions, defaultPositions, dragging]);
+  }, [activeWeaves, entramado.positions, defaultPositions, dragging, draggingFolder]);
+
+  const resolvedPortals = useMemo<EntramadoPortal[]>(() => {
+    return portals.map((p) => {
+      if (draggingPortal && draggingPortal.portalId === p.id) {
+        return {
+          ...p,
+          x: Math.round(draggingPortal.origX + draggingPortal.dx),
+          y: Math.round(draggingPortal.origY + draggingPortal.dy),
+        };
+      }
+      if (resizingPortal && resizingPortal.portalId === p.id) {
+        return {
+          ...p,
+          width: Math.max(PORTAL_MIN_W, Math.round(resizingPortal.origW + resizingPortal.dw)),
+          height: Math.max(PORTAL_MIN_H, Math.round(resizingPortal.origH + resizingPortal.dh)),
+        };
+      }
+      return p;
+    });
+  }, [portals, draggingPortal, resizingPortal]);
 
   // Marcos dinámicos por carpeta
   const folderFrames = useMemo(() => {
@@ -205,15 +310,33 @@ export function EntramadoView({
     });
   }, [activeWeaves, folders, resolvedPositions]);
 
-  // Conexiones activas vs referencias a Hilos en papelera
-  const activeIdSet = useMemo(() => new Set(activeWeaves.map((w) => w.id)), [activeWeaves]);
+  // Mapa unificado de rectángulos conectables (Hilos activos + Portales)
+  const connectableRects = useMemo(() => {
+    const map = new Map<string, { x: number; y: number; width: number; height: number; title: string }>();
+    for (const w of activeWeaves) {
+      const pos = resolvedPositions[w.id];
+      if (!pos) continue;
+      map.set(w.id, { x: pos.x, y: pos.y, width: NODE_W, height: NODE_H, title: w.title });
+    }
+    for (const p of resolvedPortals) {
+      const targetHilo = weaveById.get(p.hiloId);
+      map.set(p.id, {
+        x: p.x,
+        y: p.y,
+        width: p.width,
+        height: p.height,
+        title: `Portal: ${targetHilo?.title ?? 'Hilo'}`,
+      });
+    }
+    return map;
+  }, [activeWeaves, resolvedPositions, resolvedPortals, weaveById]);
 
   const activeConnections = useMemo(
     () =>
       entramado.connections.filter(
-        (c) => activeIdSet.has(c.fromHiloId) && activeIdSet.has(c.toHiloId)
+        (c) => connectableRects.has(c.fromHiloId) && connectableRects.has(c.toHiloId)
       ),
-    [entramado.connections, activeIdSet]
+    [entramado.connections, connectableRects]
   );
 
   const trashedReferencedHilos = useMemo(() => {
@@ -222,10 +345,13 @@ export function EntramadoView({
       if (trashedById.has(c.fromHiloId)) ids.add(c.fromHiloId);
       if (trashedById.has(c.toHiloId)) ids.add(c.toHiloId);
     }
+    for (const p of portals) {
+      if (trashedById.has(p.hiloId)) ids.add(p.hiloId);
+    }
     return Array.from(ids)
       .map((id) => trashedById.get(id))
       .filter((w): w is WeaveSpace => Boolean(w));
-  }, [entramado.connections, trashedById]);
+  }, [entramado.connections, portals, trashedById]);
 
   const handleFitView = (customPositions?: Record<string, EntramadoPosition>) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -233,7 +359,7 @@ export function EntramadoView({
     const height = rect?.height || 540;
     const posSource = customPositions ?? resolvedPositions;
     const entries = Object.values(posSource);
-    if (entries.length === 0) return;
+    if (entries.length === 0 && resolvedPortals.length === 0) return;
 
     let minX = Infinity;
     let minY = Infinity;
@@ -244,6 +370,12 @@ export function EntramadoView({
       if (p.y - FRAME_PAD_TOP < minY) minY = p.y - FRAME_PAD_TOP;
       if (p.x + NODE_W + FRAME_PAD_X > maxX) maxX = p.x + NODE_W + FRAME_PAD_X;
       if (p.y + NODE_H + FRAME_PAD_BOTTOM > maxY) maxY = p.y + NODE_H + FRAME_PAD_BOTTOM;
+    }
+    for (const portal of resolvedPortals) {
+      if (portal.x < minX) minX = portal.x;
+      if (portal.y < minY) minY = portal.y;
+      if (portal.x + portal.width > maxX) maxX = portal.x + portal.width;
+      if (portal.y + portal.height > maxY) maxY = portal.y + portal.height;
     }
     fitToBounds({ minX, minY, maxX, maxY }, width, height, 48);
   };
@@ -257,19 +389,90 @@ export function EntramadoView({
     handleFitView(nextPositions);
   };
 
+  const getViewportWorldCenter = () => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    const w = rect?.width || 960;
+    const h = rect?.height || 540;
+    return {
+      x: Math.round((w / 2 - viewport.x) / viewport.zoom),
+      y: Math.round((h / 2 - viewport.y) / viewport.zoom),
+    };
+  };
+
+  const handleInsertPortal = (
+    hiloId: string,
+    mode: EntramadoPortalMode = 'lienzo',
+    preferredPos?: { x: number; y: number }
+  ) => {
+    const existingCount = portals.length;
+    const center = preferredPos ?? getViewportWorldCenter();
+    const offset = (existingCount % 5) * 28;
+    const newPortal: EntramadoPortal = {
+      id: newId('portal'),
+      hiloId,
+      mode,
+      x: Math.round(
+        preferredPos
+          ? preferredPos.x + offset
+          : center.x - PORTAL_DEFAULT_W / 2 + offset
+      ),
+      y: Math.round(
+        preferredPos
+          ? preferredPos.y + offset
+          : center.y - PORTAL_DEFAULT_H / 2 + offset
+      ),
+      width: PORTAL_DEFAULT_W,
+      height: PORTAL_DEFAULT_H,
+    };
+
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      portals: [...(prev.portals ?? []), newPortal],
+    }));
+    setSelectedPortalId(newPortal.id);
+    setInsertPortalOpen(false);
+  };
+
+  const handleChangePortalMode = (portalId: string, mode: EntramadoPortalMode) => {
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      portals: (prev.portals ?? []).map((p) => (p.id === portalId ? { ...p, mode } : p)),
+    }));
+  };
+
+  const handleRemovePortal = (portalId: string) => {
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      portals: (prev.portals ?? []).filter((p) => p.id !== portalId),
+      connections: prev.connections.filter(
+        (c) => c.fromHiloId !== portalId && c.toHiloId !== portalId
+      ),
+    }));
+    setSelectedPortalId((prev) => (prev === portalId ? null : prev));
+  };
+
+  const handleConnectClick = (targetId: string) => {
+    if (!connectFromId) {
+      setConnectFromId(targetId);
+    } else if (connectFromId === targetId) {
+      setConnectFromId(null);
+    } else {
+      setPendingEdge({ fromId: connectFromId, toId: targetId });
+      setEdgeLabelInput('');
+    }
+  };
+
+  // Arrastre de tarjeta de Hilo
   const handleNodePointerDown = (e: React.PointerEvent<HTMLDivElement>, hilo: WeaveSpace) => {
     e.stopPropagation();
     if (e.button !== 0) return;
 
+    setSelectedConnectionId(null);
+    setConnectionPopupPos(null);
+    setSelectedPortalId(null);
+
     if (connectMode) {
-      if (!connectFromId) {
-        setConnectFromId(hilo.id);
-      } else if (connectFromId === hilo.id) {
-        setConnectFromId(null);
-      } else {
-        setPendingEdge({ fromId: connectFromId, toId: hilo.id });
-        setEdgeLabelInput('');
-      }
+      handleConnectClick(hilo.id);
       return;
     }
 
@@ -323,6 +526,199 @@ export function EntramadoView({
     }
   };
 
+  // C11: Arrastre de cuadro de Carpeta en bloque (desplaza todos sus Hilos sin cambiar folderId)
+  const handleFolderPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    folderId: string,
+    items: WeaveSpace[]
+  ) => {
+    e.stopPropagation();
+    if (e.button !== 0 || connectMode) return;
+
+    setSelectedConnectionId(null);
+    setConnectionPopupPos(null);
+    setSelectedPortalId(null);
+
+    const origPositions: Record<string, EntramadoPosition> = {};
+    const hiloIds: string[] = [];
+    for (const item of items) {
+      const pos = resolvedPositions[item.id] ?? { x: 80, y: 90 };
+      origPositions[item.id] = { x: pos.x, y: pos.y };
+      hiloIds.push(item.id);
+    }
+
+    setDraggingFolder({
+      folderId,
+      hiloIds,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origPositions,
+      dx: 0,
+      dy: 0,
+    });
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+  };
+
+  const handleFolderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingFolder || draggingFolder.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const dx = (e.clientX - draggingFolder.startClientX) / viewport.zoom;
+    const dy = (e.clientY - draggingFolder.startClientY) / viewport.zoom;
+    setDraggingFolder((cur) => (cur ? { ...cur, dx, dy } : null));
+  };
+
+  const handleFolderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingFolder || draggingFolder.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const moved = Math.abs(draggingFolder.dx) > 2 || Math.abs(draggingFolder.dy) > 2;
+    const { hiloIds, origPositions, dx, dy } = draggingFolder;
+    setDraggingFolder(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+    if (moved) {
+      onUpdateEntramado((prev) => {
+        const nextPositions = { ...prev.positions };
+        for (const hid of hiloIds) {
+          const orig = origPositions[hid];
+          if (orig) {
+            nextPositions[hid] = {
+              x: Math.round(orig.x + dx),
+              y: Math.round(orig.y + dy),
+            };
+          }
+        }
+        return { ...prev, positions: nextPositions };
+      });
+    }
+  };
+
+  // C12: Arrastre y escalado de Portales independientes
+  const handlePortalPointerDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    portal: EntramadoPortal
+  ) => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+
+    setSelectedConnectionId(null);
+    setConnectionPopupPos(null);
+
+    if (connectMode) {
+      handleConnectClick(portal.id);
+      return;
+    }
+
+    setSelectedPortalId(portal.id);
+    setDraggingPortal({
+      portalId: portal.id,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origX: portal.x,
+      origY: portal.y,
+      dx: 0,
+      dy: 0,
+    });
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+  };
+
+  const handlePortalPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingPortal || draggingPortal.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const dx = (e.clientX - draggingPortal.startClientX) / viewport.zoom;
+    const dy = (e.clientY - draggingPortal.startClientY) / viewport.zoom;
+    setDraggingPortal((cur) => (cur ? { ...cur, dx, dy } : null));
+  };
+
+  const handlePortalPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingPortal || draggingPortal.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const moved = Math.abs(draggingPortal.dx) > 2 || Math.abs(draggingPortal.dy) > 2;
+    const { portalId, origX, origY, dx, dy } = draggingPortal;
+    setDraggingPortal(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+    if (moved) {
+      onUpdateEntramado((prev) => ({
+        ...prev,
+        portals: (prev.portals ?? []).map((p) =>
+          p.id === portalId
+            ? { ...p, x: Math.round(origX + dx), y: Math.round(origY + dy) }
+            : p
+        ),
+      }));
+    }
+  };
+
+  const handlePortalResizeDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    portal: EntramadoPortal
+  ) => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    setSelectedPortalId(portal.id);
+    setResizingPortal({
+      portalId: portal.id,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origW: portal.width,
+      origH: portal.height,
+      dw: 0,
+      dh: 0,
+    });
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+  };
+
+  const handlePortalResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizingPortal || resizingPortal.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const dw = (e.clientX - resizingPortal.startClientX) / viewport.zoom;
+    const dh = (e.clientY - resizingPortal.startClientY) / viewport.zoom;
+    setResizingPortal((cur) => (cur ? { ...cur, dw, dh } : null));
+  };
+
+  const handlePortalResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizingPortal || resizingPortal.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const { portalId, origW, origH, dw, dh } = resizingPortal;
+    setResizingPortal(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+    const nextW = Math.max(PORTAL_MIN_W, Math.round(origW + dw));
+    const nextH = Math.max(PORTAL_MIN_H, Math.round(origH + dh));
+    if (nextW !== origW || nextH !== origH) {
+      onUpdateEntramado((prev) => ({
+        ...prev,
+        portals: (prev.portals ?? []).map((p) =>
+          p.id === portalId ? { ...p, width: nextW, height: nextH } : p
+        ),
+      }));
+    }
+  };
+
   const handleConfirmConnection = (e: React.FormEvent) => {
     e.preventDefault();
     if (!pendingEdge) return;
@@ -357,9 +753,10 @@ export function EntramadoView({
     setConnectionPopupPos(null);
   };
 
-  useOutsideMenuDismiss(Boolean(selectedConnectionId), () => {
+  useOutsideMenuDismiss(Boolean(selectedConnectionId || insertPortalOpen), () => {
     setSelectedConnectionId(null);
     setConnectionPopupPos(null);
+    setInsertPortalOpen(false);
   });
 
   useWorkspaceShortcuts({
@@ -367,10 +764,15 @@ export function EntramadoView({
     onDelete: () => {
       if (selectedConnectionId) {
         handleDeleteConnection(selectedConnectionId);
+        return;
+      }
+      if (selectedPortalId) {
+        handleRemovePortal(selectedPortalId);
       }
     },
     onEscape: () => {
-      if (selectedConnectionId) {
+      if (insertPortalOpen || selectedConnectionId) {
+        setInsertPortalOpen(false);
         setSelectedConnectionId(null);
         setConnectionPopupPos(null);
         return;
@@ -383,6 +785,10 @@ export function EntramadoView({
       if (connectMode) {
         setConnectMode(false);
         setConnectFromId(null);
+        return;
+      }
+      if (selectedPortalId) {
+        setSelectedPortalId(null);
       }
     },
   });
@@ -393,22 +799,24 @@ export function EntramadoView({
   const renderableConnections = useMemo<RenderableConnector[]>(() => {
     const list: RenderableConnector[] = [];
     for (const conn of activeConnections) {
-      const from = resolvedPositions[conn.fromHiloId];
-      const to = resolvedPositions[conn.toHiloId];
+      const from = connectableRects.get(conn.fromHiloId);
+      const to = connectableRects.get(conn.toHiloId);
       if (!from || !to) continue;
       list.push({
         id: conn.id,
-        fromRect: { x: from.x, y: from.y, width: NODE_W, height: NODE_H },
-        toRect: { x: to.x, y: to.y, width: NODE_W, height: NODE_H },
+        fromRect: { x: from.x, y: from.y, width: from.width, height: from.height },
+        toRect: { x: to.x, y: to.y, width: to.width, height: to.height },
         style: conn,
       });
     }
     return list;
-  }, [activeConnections, resolvedPositions]);
+  }, [activeConnections, connectableRects]);
 
   const connectFromTitle = connectFromId
-    ? activeWeaves.find((w) => w.id === connectFromId)?.title ?? ''
+    ? connectableRects.get(connectFromId)?.title ?? ''
     : '';
+
+  const effectivePortalHiloId = insertPortalHiloId || activeWeaves[0]?.id || '';
 
   return (
     <section className="rounded-2xl hub-glass p-4 md:p-5 space-y-3">
@@ -434,6 +842,7 @@ export function EntramadoView({
           <button
             type="button"
             onClick={() => {
+              setInsertPortalOpen(false);
               setConnectMode((v) => {
                 if (v) {
                   setConnectFromId(null);
@@ -452,6 +861,90 @@ export function EntramadoView({
             <span>{t('entramado.connectMode')}</span>
           </button>
 
+          {/* C12: Botón Insertar Portal junto a Conectar Hilos */}
+          <div className="relative" data-menu-root>
+            <button
+              type="button"
+              disabled={activeWeaves.length === 0}
+              onClick={() => {
+                if (!insertPortalHiloId && activeWeaves[0]) {
+                  setInsertPortalHiloId(activeWeaves[0].id);
+                }
+                setInsertPortalOpen((v) => !v);
+              }}
+              className={`px-3 py-1.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 border transition-colors disabled:opacity-45 ${
+                insertPortalOpen
+                  ? 'bg-[#ee7c2b] border-[#ee7c2b] text-white shadow-sm'
+                  : 'bg-card border-border text-foreground hover:border-[#ee7c2b]/60'
+              }`}
+            >
+              <Icon name="space_dashboard" className="w-3.5 h-3.5" />
+              <span>{t('entramado.portal.insertBtn')}</span>
+            </button>
+
+            {insertPortalOpen && activeWeaves.length > 0 && (
+              <div
+                data-menu-root
+                className="absolute right-0 top-10 z-50 w-72 rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] shadow-2xl p-3 space-y-2.5 text-[12px]"
+              >
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#7a6855]">
+                  {t('entramado.portal.insertTitle')}
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-[#68594e]">
+                    {t('entramado.portal.hiloLabel')}
+                  </label>
+                  <select
+                    value={effectivePortalHiloId}
+                    onChange={(e) => setInsertPortalHiloId(e.target.value)}
+                    className="w-full h-8 px-2.5 rounded-xl bg-white border border-[#e2cfb0] text-[12px] font-medium outline-none focus:border-[#ee7c2b]"
+                  >
+                    {activeWeaves.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-[#68594e]">
+                    {t('entramado.portal.viewLabel')}
+                  </label>
+                  <select
+                    value={insertPortalMode}
+                    onChange={(e) => setInsertPortalMode(e.target.value as EntramadoPortalMode)}
+                    className="w-full h-8 px-2.5 rounded-xl bg-white border border-[#e2cfb0] text-[12px] font-medium outline-none focus:border-[#ee7c2b]"
+                  >
+                    {PORTAL_MODE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-center justify-end gap-1.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setInsertPortalOpen(false)}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#f4e8d0] text-[#463f39] text-[11.5px] font-semibold"
+                  >
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      effectivePortalHiloId &&
+                      handleInsertPortal(effectivePortalHiloId, insertPortalMode)
+                    }
+                    className="px-3 py-1.5 rounded-xl bg-[#ee7c2b] text-white text-[11.5px] font-semibold hover:opacity-90"
+                  >
+                    {t('entramado.portal.confirmInsert')}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={handleAutoOrganize}
@@ -465,9 +958,7 @@ export function EntramadoView({
           <div className="flex items-center rounded-full bg-card border border-border p-0.5">
             <button
               type="button"
-              onClick={() =>
-                zoomBy(0.85, containerRef.current?.getBoundingClientRect())
-              }
+              onClick={() => zoomBy(0.85, containerRef.current?.getBoundingClientRect())}
               aria-label="Alejar"
               className="w-7 h-7 rounded-full hover:bg-muted flex items-center justify-center text-foreground text-sm font-bold"
             >
@@ -483,9 +974,7 @@ export function EntramadoView({
             </button>
             <button
               type="button"
-              onClick={() =>
-                zoomBy(1.18, containerRef.current?.getBoundingClientRect())
-              }
+              onClick={() => zoomBy(1.18, containerRef.current?.getBoundingClientRect())}
               aria-label="Acercar"
               className="w-7 h-7 rounded-full hover:bg-muted flex items-center justify-center text-foreground text-sm font-bold"
             >
@@ -532,8 +1021,8 @@ export function EntramadoView({
           className="rounded-xl bg-[#fffaf2] border border-[#2a9d8f] px-3.5 py-2.5 flex flex-wrap items-center gap-2 shadow-sm"
         >
           <span className="text-[12px] font-bold text-[#2f2419]">
-            {activeWeaves.find((w) => w.id === pendingEdge.fromId)?.title} →{' '}
-            {activeWeaves.find((w) => w.id === pendingEdge.toId)?.title}
+            {connectableRects.get(pendingEdge.fromId)?.title} →{' '}
+            {connectableRects.get(pendingEdge.toId)?.title}
           </span>
           <input
             type="text"
@@ -565,7 +1054,7 @@ export function EntramadoView({
       {/* Trashed referenced Hilos notice ("En papelera · Restaurar") */}
       {trashedReferencedHilos.length > 0 && (
         <div className="rounded-xl bg-amber-50 border border-amber-300/80 px-3.5 py-2 flex flex-wrap items-center gap-2 text-[12px] text-amber-950">
-          <span className="font-semibold">Conexiones con Hilos en papelera:</span>
+          <span className="font-semibold">Referencias a Hilos en papelera:</span>
           {trashedReferencedHilos.map((tw) => (
             <button
               key={tw.id}
@@ -581,7 +1070,7 @@ export function EntramadoView({
       )}
 
       {/* Interactive Panoramic Canvas */}
-      {activeWeaves.length === 0 ? (
+      {activeWeaves.length === 0 && resolvedPortals.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-12 text-center space-y-3 bg-card/60">
           <Icon name="hub" className="w-8 h-8 text-muted-foreground mx-auto" />
           <p className="text-[14px] font-semibold text-foreground">{t('entramado.empty')}</p>
@@ -599,12 +1088,13 @@ export function EntramadoView({
           onPointerDown={(e) => {
             setSelectedConnectionId(null);
             setConnectionPopupPos(null);
+            setSelectedPortalId(null);
+            setInsertPortalOpen(false);
             handleBackgroundPointerDown(e);
           }}
           onPointerMove={handleBackgroundPointerMove}
           onPointerUp={handleBackgroundPointerUp}
-          onWheel={handleWheel}
-          className={`relative h-[64vh] min-h-[480px] rounded-2xl border border-[#e2cfb0] bg-[#f2e1c1] canvas-grid-dots overflow-hidden select-none touch-none ${
+          className={`relative h-[64vh] min-h-[480px] rounded-2xl border border-[#e2cfb0] bg-[#f2e1c1] canvas-grid-dots overflow-hidden overscroll-contain select-none touch-none ${
             isPanning ? 'cursor-grabbing' : connectMode ? 'cursor-crosshair' : 'cursor-grab'
           }`}
         >
@@ -617,35 +1107,51 @@ export function EntramadoView({
               transformOrigin: '0 0',
             }}
           >
-            {/* 1. Folder Frames */}
-            {folderFrames.map((frame) => (
-              <div
-                key={frame.id}
-                style={{
-                  position: 'absolute',
-                  left: frame.x,
-                  top: frame.y,
-                  width: frame.width,
-                  height: frame.height,
-                  borderColor: `${frame.color}66`,
-                  backgroundColor: `${frame.color}14`,
-                }}
-                className="rounded-3xl border-2 border-dashed pointer-events-none"
-              >
-                <div className="px-4 py-2.5 flex items-center justify-between">
-                  <span className="inline-flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-wider text-[#2f2419]">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full"
-                      style={{ backgroundColor: frame.color }}
-                    />
-                    <span>{frame.name}</span>
-                  </span>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#fffaf2]/90 text-[#7a6855] border border-[#e2cfb0]">
-                    {frame.items.length}
-                  </span>
+            {/* 1. Folder Frames (C11: barra superior arrastrable en bloque) */}
+            {folderFrames.map((frame) => {
+              const isDraggingThisFolder = draggingFolder?.folderId === frame.id;
+              return (
+                <div
+                  key={frame.id}
+                  style={{
+                    position: 'absolute',
+                    left: frame.x,
+                    top: frame.y,
+                    width: frame.width,
+                    height: frame.height,
+                    borderColor: isDraggingThisFolder ? frame.color : `${frame.color}66`,
+                    backgroundColor: `${frame.color}14`,
+                  }}
+                  className="rounded-3xl border-2 border-dashed pointer-events-none"
+                >
+                  <div
+                    title={t('entramado.dragFolderHint')}
+                    onPointerDown={(e) => handleFolderPointerDown(e, frame.id, frame.items)}
+                    onPointerMove={handleFolderPointerMove}
+                    onPointerUp={handleFolderPointerUp}
+                    onPointerCancel={handleFolderPointerUp}
+                    className={`pointer-events-auto px-4 py-2.5 flex items-center justify-between rounded-t-3xl transition-colors ${
+                      connectMode
+                        ? 'cursor-default'
+                        : isDraggingThisFolder
+                          ? 'cursor-grabbing bg-black/5'
+                          : 'cursor-grab hover:bg-black/[0.03]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2 text-[12px] font-extrabold uppercase tracking-wider text-[#2f2419]">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full"
+                        style={{ backgroundColor: frame.color }}
+                      />
+                      <span>{frame.name}</span>
+                    </span>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#fffaf2]/90 text-[#7a6855] border border-[#e2cfb0]">
+                      {frame.items.length}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
 
             {/* 2. Capa compartida de líneas conectoras con paridad Mapa (R2) */}
             <ConnectorSvgLayer
@@ -662,6 +1168,7 @@ export function EntramadoView({
                 color: '#2a9d8f',
               }}
               onSelect={(connId, clientPos) => {
+                setSelectedPortalId(null);
                 setSelectedConnectionId(connId);
                 setConnectionPopupPos(clientPos);
               }}
@@ -704,7 +1211,7 @@ export function EntramadoView({
                   }`}
                 >
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-1.5">
                       <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#7a6855] truncate">
                         <span
                           className="w-2 h-2 rounded-full shrink-0"
@@ -712,15 +1219,31 @@ export function EntramadoView({
                         />
                         <span className="truncate">{folder?.name ?? t('entramado.unfiled')}</span>
                       </span>
-                      <button
-                        type="button"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => onOpenHilo(hilo.id)}
-                        title={t('entramado.openHint')}
-                        className="px-2 py-0.5 rounded-full bg-[#ee7c2b]/12 text-[#c45b12] hover:bg-[#ee7c2b]/22 text-[10px] font-bold shrink-0"
-                      >
-                        Abrir →
-                      </button>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() =>
+                            handleInsertPortal(hilo.id, 'lienzo', {
+                              x: pos.x + NODE_W + 42,
+                              y: pos.y,
+                            })
+                          }
+                          title={t('entramado.portal.quickHint')}
+                          className="px-2 py-0.5 rounded-full bg-[#2a9d8f]/14 text-[#1d786d] hover:bg-[#2a9d8f]/24 text-[10px] font-bold"
+                        >
+                          + {t('entramado.portal.quickBtn')}
+                        </button>
+                        <button
+                          type="button"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={() => onOpenHilo(hilo.id)}
+                          title={t('entramado.openHint')}
+                          className="px-2 py-0.5 rounded-full bg-[#ee7c2b]/12 text-[#c45b12] hover:bg-[#ee7c2b]/22 text-[10px] font-bold"
+                        >
+                          Abrir →
+                        </button>
+                      </div>
                     </div>
                     <h3 className="font-bold text-[14px] text-[#2f2419] truncate">
                       {hilo.title}
@@ -734,9 +1257,7 @@ export function EntramadoView({
                         {t('entramado.cardsCount', { count: totalCards })} ·{' '}
                         {t('entramado.lienzoCount', { count: lienzoObjs })}
                       </span>
-                      <span className="text-[#2a9d8f] font-bold">
-                        {pct}%
-                      </span>
+                      <span className="text-[#2a9d8f] font-bold">{pct}%</span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-[#e9d9bc] overflow-hidden">
                       <div
@@ -752,11 +1273,38 @@ export function EntramadoView({
                 </div>
               );
             })}
+
+            {/* 4. C12: Portales independientes de Lienzo / Vistas (solo visualización) */}
+            {resolvedPortals.map((portal) => (
+              <EntramadoPortalCard
+                key={portal.id}
+                portal={portal}
+                hilo={weaveById.get(portal.hiloId)}
+                allWeaves={weaves}
+                folders={folders}
+                cardLabels={cardLabels}
+                deckPanels={deckPanels}
+                selected={selectedPortalId === portal.id}
+                isConnectSource={connectFromId === portal.id}
+                connectMode={connectMode}
+                isDragging={draggingPortal?.portalId === portal.id}
+                onCardPointerDown={handlePortalPointerDown}
+                onCardPointerMove={handlePortalPointerMove}
+                onCardPointerUp={handlePortalPointerUp}
+                onResizePointerDown={handlePortalResizeDown}
+                onResizePointerMove={handlePortalResizeMove}
+                onResizePointerUp={handlePortalResizeUp}
+                onChangeMode={handleChangePortalMode}
+                onRemove={handleRemovePortal}
+                onOpenHilo={onOpenHilo}
+                onRestoreHilo={onRestoreHilo}
+              />
+            ))}
           </div>
 
           {/* Bottom hint pill */}
           <div className="pointer-events-none absolute bottom-3 left-3 px-3 py-1 rounded-full bg-[#fffaf2]/90 border border-[#e2cfb0] text-[11px] font-medium text-[#7a6855] shadow-sm">
-            Arrastra el fondo para desplazarte · Rueda para zoom · Clic en una línea para editarla · Doble clic en un Hilo para abrirlo
+            Arrastra el fondo para desplazarte · Rueda para zoom · Arrastra carpetas o portales · Supr borra conexión/portal seleccionado
           </div>
         </div>
       )}

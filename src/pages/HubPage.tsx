@@ -1512,6 +1512,8 @@ export function HubPage() {
             <LazyEntramadoView
               weaves={state.weaves}
               folders={state.folders}
+              cardLabels={state.cardLabels}
+              deckPanels={state.deckPanels}
               entramado={state.entramado}
               onUpdateEntramado={updateEntramado}
               onOpenHilo={(hiloId) => navigate(`/hilo/${hiloId}`)}

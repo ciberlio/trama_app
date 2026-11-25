@@ -205,4 +205,101 @@ describe('exporters & importers (Etapa 4)', () => {
     expect(exportHiloToIcs(weave)).toContain('DTEND;VALUE=DATE:20260605');
     expect(exportHiloToSvg(weave).svg).toContain('<svg');
   });
+
+  it('preserves entramado portals and ConnectorStyle properties across TRAMA backup round-trip (Etapa 5e)', async () => {
+    const base = createInitialWorkspaceState();
+    const hiloId = base.weaves[0].id;
+    base.weaves[0].lienzo = {
+      ...createEmptyLienzoState(),
+      connectors: [
+        {
+          id: 'lc-1',
+          fromId: 'a',
+          toId: 'b',
+          label: 'Flujo crítico',
+          kind: 'arrow',
+          anchor: 'edge',
+          curve: 'elbow',
+          strokeStyle: 'dashed',
+          strokeWidth: 4,
+          endCap: 'diamond',
+          color: '#ee7c2b',
+        },
+      ],
+    };
+    base.entramado = {
+      positions: { [hiloId]: { x: 120, y: 140 } },
+      portals: [
+        {
+          id: 'portal-1',
+          hiloId,
+          mode: 'lienzo',
+          x: 420,
+          y: 160,
+          width: 540,
+          height: 360,
+        },
+        {
+          id: 'portal-2',
+          hiloId,
+          mode: 'mindmap',
+          x: 980,
+          y: 160,
+          width: 500,
+          height: 320,
+        },
+      ],
+      connections: [
+        {
+          id: 'ec-1',
+          fromHiloId: hiloId,
+          toHiloId: 'portal-1',
+          label: 'Vista expandida',
+          kind: 'branch',
+          anchor: 'center',
+          curve: 'curved',
+          strokeStyle: 'dotted',
+          strokeWidth: 3,
+          endCap: 'circle',
+          color: '#2a9d8f',
+        },
+      ],
+      viewport: { x: 10, y: 20, zoom: 0.9 },
+    };
+
+    const backup = {
+      format: 'trama-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      includesMedia: false,
+      workspace: base,
+    };
+
+    const restored = await rehydrateTramaBackup(backup);
+    expect(restored.entramado.portals).toHaveLength(2);
+    expect(restored.entramado.portals?.[0]).toMatchObject({
+      id: 'portal-1',
+      hiloId,
+      mode: 'lienzo',
+      width: 540,
+      height: 360,
+    });
+    expect(restored.entramado.portals?.[1].mode).toBe('mindmap');
+    expect(restored.entramado.connections[0]).toMatchObject({
+      id: 'ec-1',
+      fromHiloId: hiloId,
+      toHiloId: 'portal-1',
+      kind: 'branch',
+      strokeStyle: 'dotted',
+      endCap: 'circle',
+      strokeWidth: 3,
+    });
+    expect(restored.weaves[0].lienzo?.connectors[0]).toMatchObject({
+      id: 'lc-1',
+      curve: 'elbow',
+      strokeStyle: 'dashed',
+      endCap: 'diamond',
+      strokeWidth: 4,
+    });
+  });
 });

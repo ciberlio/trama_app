@@ -279,9 +279,31 @@ export interface EntramadoConnection extends ConnectorStyle {
   toHiloId: string;
 }
 
+export type EntramadoPortalMode =
+  | 'lienzo'
+  | 'mindmap'
+  | 'doc'
+  | 'table'
+  | 'kanban'
+  | 'gantt'
+  | 'calendar'
+  | 'gallery'
+  | 'deck';
+
+export interface EntramadoPortal {
+  id: string;
+  hiloId: string;
+  mode: EntramadoPortalMode;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface EntramadoState {
   positions: Record<string, EntramadoPosition>;
   connections: EntramadoConnection[];
+  portals?: EntramadoPortal[];
   viewport: LienzoViewport;
 }
 
@@ -289,6 +311,7 @@ export function createEmptyEntramadoState(): EntramadoState {
   return {
     positions: {},
     connections: [],
+    portals: [],
     viewport: { x: 0, y: 0, zoom: 1 },
   };
 }

@@ -119,10 +119,11 @@ export function useCanvasViewport({
     [onCommit]
   );
 
-  const handleWheel = useCallback(
-    (e: React.WheelEvent<HTMLElement>) => {
+  const applyWheelEvent = useCallback(
+    (e: WheelEvent | React.WheelEvent<HTMLElement>, targetEl: HTMLElement) => {
       e.preventDefault();
-      const rect = e.currentTarget.getBoundingClientRect();
+      e.stopPropagation();
+      const rect = targetEl.getBoundingClientRect();
       const vp = viewportRef.current;
 
       if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
@@ -146,6 +147,20 @@ export function useCanvasViewport({
       }
     },
     [clampZoom, scheduleCommit]
+  );
+
+  const handleWheel = useCallback(
+    (e: React.WheelEvent<HTMLElement>) => {
+      applyWheelEvent(e, e.currentTarget);
+    },
+    [applyWheelEvent]
+  );
+
+  const handleNativeWheel = useCallback(
+    (e: WheelEvent, targetEl: HTMLElement) => {
+      applyWheelEvent(e, targetEl);
+    },
+    [applyWheelEvent]
   );
 
   const zoomBy = useCallback(
@@ -194,6 +209,7 @@ export function useCanvasViewport({
     handleBackgroundPointerMove,
     handleBackgroundPointerUp,
     handleWheel,
+    handleNativeWheel,
     zoomBy,
     resetViewport,
     fitToBounds,

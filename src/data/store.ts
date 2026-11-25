@@ -658,6 +658,7 @@ function normalizeEntramado(raw: unknown): EntramadoState {
   return {
     positions: obj.positions && typeof obj.positions === 'object' && !Array.isArray(obj.positions) ? obj.positions : {},
     connections: Array.isArray(obj.connections) ? obj.connections : [],
+    portals: Array.isArray(obj.portals) ? obj.portals : [],
     viewport: {
       x: typeof vp.x === 'number' && Number.isFinite(vp.x) ? vp.x : 0,
       y: typeof vp.y === 'number' && Number.isFinite(vp.y) ? vp.y : 0,
