@@ -5,6 +5,13 @@ import { useMediaUrl } from '../../hooks/useMediaUrl';
 import { getLienzoTypeLabel, t } from '../../i18n/es';
 import type { LienzoObject } from '../../types/lienzo';
 import { remapDarkColor, remapDarkColorOr } from '../../utils/paletteRemap';
+import {
+  buildMatrixResizePatch,
+  clampSwimlaneHeaderSize,
+  DEFAULT_MATRIX_2X2_TITLES,
+  getDefaultSwimlaneHeaderSize,
+  getMatrixSize,
+} from '../../utils/lienzoEnhancements';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { ChartWidget } from './ChartWidget';
 import { DiagramWidget } from './DiagramWidget';
@@ -423,6 +430,250 @@ const DraftTextarea: React.FC<{
       onChange={(e) => setDraft(e.target.value)}
       onBlur={flush}
     />
+  );
+};
+
+const SwimlanesBody: React.FC<{
+  obj: LienzoObject;
+  readOnly: boolean;
+  onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
+}> = ({ obj, readOnly, onUpdate }) => {
+  const lanes = obj.rows?.[0] || [
+    'Carril 1 — Entrada',
+    'Carril 2 — Desarrollo',
+    'Carril 3 — Revisión',
+  ];
+  const orientation = obj.swimlaneOrientation || 'horizontal';
+  const committedHeaderSize = clampSwimlaneHeaderSize(
+    obj.swimlaneHeaderSize ?? getDefaultSwimlaneHeaderSize(orientation),
+    orientation
+  );
+
+  const [dragHeaderSize, setDragHeaderSize] = useState<number | null>(null);
+  const splitterRef = useRef<{
+    pointerId: number;
+    startClient: number;
+    origSize: number;
+    lastSize: number;
+    scale: number;
+  } | null>(null);
+
+  const activeHeaderSize = dragHeaderSize ?? committedHeaderSize;
+
+  const updateLane = (idx: number, val: string) => {
+    onUpdate(obj.id, { rows: [lanes.map((l, i) => (i === idx ? val : l))] });
+  };
+
+  const addLane = () => {
+    onUpdate(obj.id, { rows: [[...lanes, `Carril ${lanes.length + 1}`]] });
+  };
+
+  const removeLane = () => {
+    if (lanes.length <= 1) return;
+    onUpdate(obj.id, { rows: [lanes.slice(0, -1)] });
+  };
+
+  const setOrientation = (next: 'horizontal' | 'vertical') => {
+    if (next === orientation) return;
+    onUpdate(obj.id, {
+      swimlaneOrientation: next,
+      swimlaneHeaderSize: getDefaultSwimlaneHeaderSize(next),
+    });
+  };
+
+  const handleSplitterDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (readOnly || e.button !== 0) return;
+    e.stopPropagation();
+    const parent = e.currentTarget.parentElement;
+    let scale = 1;
+    if (parent && parent.offsetWidth > 0) {
+      const rect = parent.getBoundingClientRect();
+      if (rect.width > 0) scale = rect.width / parent.offsetWidth;
+    }
+    splitterRef.current = {
+      pointerId: e.pointerId,
+      startClient: orientation === 'vertical' ? e.clientY : e.clientX,
+      origSize: committedHeaderSize,
+      lastSize: committedHeaderSize,
+      scale: scale || 1,
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+  };
+
+  const handleSplitterMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = splitterRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const curClient = orientation === 'vertical' ? e.clientY : e.clientX;
+    const delta = (curClient - st.startClient) / st.scale;
+    const nextSize = clampSwimlaneHeaderSize(st.origSize + delta, orientation);
+    st.lastSize = nextSize;
+    setDragHeaderSize(nextSize);
+  };
+
+  const handleSplitterUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = splitterRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    splitterRef.current = null;
+    setDragHeaderSize(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+    if (st.lastSize !== committedHeaderSize) {
+      onUpdate(obj.id, { swimlaneHeaderSize: st.lastSize });
+    }
+  };
+
+  const isVertical = orientation === 'vertical';
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}>
+      {!readOnly && (
+        <div
+          style={{
+            display: 'flex',
+            gap: 4,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div style={{ display: 'flex', gap: 4 }}>
+            <button type="button" className="icon-btn-sm" onClick={addLane}>
+              {t('lienzo.obj.addLane')}
+            </button>
+            <button
+              type="button"
+              className="icon-btn-sm"
+              onClick={removeLane}
+              disabled={lanes.length <= 1}
+            >
+              {t('lienzo.obj.removeLane')}
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: 3 }}>
+            <button
+              type="button"
+              className="icon-btn-sm"
+              style={
+                !isVertical
+                  ? {
+                      background: 'var(--action-primary-bg)',
+                      color: 'var(--action-primary-text)',
+                      borderColor: 'var(--action-primary-bg)',
+                    }
+                  : undefined
+              }
+              onClick={() => setOrientation('horizontal')}
+            >
+              {t('lienzo.swimlanes.horizontal')}
+            </button>
+            <button
+              type="button"
+              className="icon-btn-sm"
+              style={
+                isVertical
+                  ? {
+                      background: 'var(--action-primary-bg)',
+                      color: 'var(--action-primary-text)',
+                      borderColor: 'var(--action-primary-bg)',
+                    }
+                  : undefined
+              }
+              onClick={() => setOrientation('vertical')}
+            >
+              {t('lienzo.swimlanes.vertical')}
+            </button>
+          </div>
+        </div>
+      )}
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: isVertical ? 'row' : 'column',
+          gap: 6,
+        }}
+      >
+        {lanes.map((lane, i) => (
+          <div
+            key={i}
+            style={{
+              flex: 1,
+              minWidth: isVertical ? 96 : 0,
+              minHeight: isVertical ? 0 : 42,
+              display: 'flex',
+              flexDirection: isVertical ? 'column' : 'row',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 6,
+              overflow: 'hidden',
+              background: 'rgba(255, 250, 242, 0.58)',
+            }}
+          >
+            <div
+              style={{
+                position: 'relative',
+                flexShrink: 0,
+                width: isVertical ? '100%' : activeHeaderSize,
+                height: isVertical ? activeHeaderSize : '100%',
+                padding: '6px 8px',
+                background: 'var(--bg-surface-2)',
+                borderRight: isVertical ? undefined : '1px solid var(--border-subtle)',
+                borderBottom: isVertical ? '1px solid var(--border-subtle)' : undefined,
+                display: 'flex',
+                alignItems: 'stretch',
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <DraftTextarea
+                objId={obj.id}
+                committedValue={lane}
+                readOnly={readOnly}
+                placeholder={`Carril ${i + 1}`}
+                onCommit={(_id, val) => updateLane(i, val)}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  border: 'none',
+                  background: 'transparent',
+                  resize: 'none',
+                  outline: 'none',
+                  color: 'var(--text-primary)',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                  lineHeight: 1.35,
+                  whiteSpace: 'pre-wrap',
+                  overflowWrap: 'break-word',
+                  wordBreak: 'break-word',
+                  overflowY: 'auto',
+                  textAlign: isVertical ? 'center' : 'left',
+                }}
+              />
+              {!readOnly && (
+                <div
+                  className={`swimlane-splitter ${isVertical ? 'vertical' : 'horizontal'}`}
+                  title={t('lienzo.swimlanes.resizeHeaderHint')}
+                  onPointerDown={handleSplitterDown}
+                  onPointerMove={handleSplitterMove}
+                  onPointerUp={handleSplitterUp}
+                  onPointerCancel={handleSplitterUp}
+                />
+              )}
+            </div>
+            <div style={{ flex: 1, pointerEvents: 'none' }} />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -1025,102 +1276,108 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
           </div>
         )}
 
-        {obj.type === 'swimlanes' && (() => {
-          const lanes = obj.rows?.[0] || ['Carril 1 — Entrada', 'Carril 2 — Desarrollo', 'Carril 3 — Revisión'];
-          const updateLane = (idx: number, val: string) => {
-            onUpdate(obj.id, { rows: [lanes.map((l, i) => (i === idx ? val : l))] });
+        {obj.type === 'swimlanes' && (
+          <SwimlanesBody obj={obj} readOnly={effectiveReadOnly} onUpdate={onUpdate} />
+        )}
+
+        {obj.type === 'matrix' && (() => {
+          const size = getMatrixSize(obj);
+          const cellCount = size * size;
+          const storedTitles = obj.rows?.[0] || DEFAULT_MATRIX_2X2_TITLES;
+          const storedBodies = obj.rows?.[1] || ['', '', '', ''];
+          const visibleTitles = Array.from({ length: cellCount }, (_, i) => {
+            const existing = storedTitles[i];
+            if (existing !== undefined) return existing;
+            return DEFAULT_MATRIX_2X2_TITLES[i] ?? `Cuadrante ${i + 1}`;
+          });
+          const updateTitle = (idx: number, val: string) => {
+            const totalLen = Math.max(storedTitles.length, cellCount);
+            const nextTitles = Array.from({ length: totalLen }, (_, i) =>
+              i === idx ? val : storedTitles[i] ?? DEFAULT_MATRIX_2X2_TITLES[i] ?? `Cuadrante ${i + 1}`
+            );
+            const nextBodies = Array.from({ length: totalLen }, (_, i) => storedBodies[i] ?? '');
+            onUpdate(obj.id, { rows: [nextTitles, nextBodies] });
           };
-          const addLane = () => {
-            onUpdate(obj.id, { rows: [[...lanes, `Carril ${lanes.length + 1}`]] });
-          };
-          const removeLane = () => {
-            if (lanes.length <= 1) return;
-            onUpdate(obj.id, { rows: [lanes.slice(0, -1)] });
+          const updateBody = (idx: number, val: string) => {
+            const totalLen = Math.max(storedTitles.length, cellCount);
+            const nextTitles = Array.from(
+              { length: totalLen },
+              (_, i) => storedTitles[i] ?? DEFAULT_MATRIX_2X2_TITLES[i] ?? `Cuadrante ${i + 1}`
+            );
+            const nextBodies = Array.from({ length: totalLen }, (_, i) =>
+              i === idx ? val : storedBodies[i] ?? ''
+            );
+            onUpdate(obj.id, { rows: [nextTitles, nextBodies] });
           };
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}>
               {!effectiveReadOnly && (
-                <div style={{ display: 'flex', gap: 4 }} onPointerDown={(e) => e.stopPropagation()}>
-                  <button type="button" className="icon-btn-sm" onClick={addLane}>
-                    {t('lienzo.obj.addLane')}
+                <div
+                  style={{ display: 'flex', justifyContent: 'flex-end', gap: 4 }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    style={
+                      size === 2
+                        ? {
+                            background: 'var(--action-primary-bg)',
+                            color: 'var(--action-primary-text)',
+                            borderColor: 'var(--action-primary-bg)',
+                          }
+                        : undefined
+                    }
+                    onClick={() => size !== 2 && onUpdate(obj.id, buildMatrixResizePatch(obj, 2))}
+                  >
+                    2×2
                   </button>
-                  <button type="button" className="icon-btn-sm" onClick={removeLane} disabled={lanes.length <= 1}>
-                    {t('lienzo.obj.removeLane')}
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    style={
+                      size === 3
+                        ? {
+                            background: 'var(--action-primary-bg)',
+                            color: 'var(--action-primary-text)',
+                            borderColor: 'var(--action-primary-bg)',
+                          }
+                        : undefined
+                    }
+                    onClick={() => size !== 3 && onUpdate(obj.id, buildMatrixResizePatch(obj, 3))}
+                  >
+                    3×3
                   </button>
                 </div>
               )}
-              {lanes.map((lane, i) => (
-                <div
-                  key={i}
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: 6,
-                    overflow: 'hidden',
-                    background: 'rgba(255, 250, 242, 0.58)',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: 120,
-                      padding: '6px 8px',
-                      background: 'var(--bg-surface-2)',
-                      borderRight: '1px solid var(--border-subtle)',
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                  >
+              <div
+                className="matrix-grid"
+                style={{
+                  flex: 1,
+                  minHeight: 0,
+                  gridTemplateColumns: `repeat(${size}, 1fr)`,
+                  gridTemplateRows: `repeat(${size}, 1fr)`,
+                }}
+              >
+                {visibleTitles.map((q, i) => (
+                  <div key={i} className="matrix-cell" onPointerDown={(e) => e.stopPropagation()}>
                     <input
                       type="text"
                       className="matrix-cell-title"
-                      value={lane}
+                      value={q}
                       readOnly={effectiveReadOnly}
-                      onChange={(e) => updateLane(i, e.target.value)}
+                      onChange={(e) => updateTitle(i, e.target.value)}
+                    />
+                    <textarea
+                      className="matrix-cell-body"
+                      value={storedBodies[i] || ''}
+                      readOnly={effectiveReadOnly}
+                      placeholder={t('lienzo.obj.matrixPlaceholder')}
+                      onChange={(e) => updateBody(i, e.target.value)}
                     />
                   </div>
-                  <div style={{ flex: 1, pointerEvents: 'none' }} />
-                </div>
-              ))}
-            </div>
-          );
-        })()}
-
-        {obj.type === 'matrix' && (() => {
-          const titles = obj.rows?.[0] || [
-            'Alto impacto / Bajo esfuerzo',
-            'Alto impacto / Alto esfuerzo',
-            'Bajo impacto / Bajo esfuerzo',
-            'Bajo impacto / Alto esfuerzo',
-          ];
-          const bodies = obj.rows?.[1] || ['', '', '', ''];
-          const updateTitle = (idx: number, val: string) => {
-            const nextTitles = titles.map((ti, i) => (i === idx ? val : ti));
-            onUpdate(obj.id, { rows: [nextTitles, bodies] });
-          };
-          const updateBody = (idx: number, val: string) => {
-            const nextBodies = titles.map((_, i) => (i === idx ? val : bodies[i] || ''));
-            onUpdate(obj.id, { rows: [titles, nextBodies] });
-          };
-          return (
-            <div className="matrix-grid">
-              {titles.map((q, i) => (
-                <div key={i} className="matrix-cell" onPointerDown={(e) => e.stopPropagation()}>
-                  <input
-                    type="text"
-                    className="matrix-cell-title"
-                    value={q}
-                    readOnly={effectiveReadOnly}
-                    onChange={(e) => updateTitle(i, e.target.value)}
-                  />
-                  <textarea
-                    className="matrix-cell-body"
-                    value={bodies[i] || ''}
-                    readOnly={effectiveReadOnly}
-                    placeholder={t('lienzo.obj.matrixPlaceholder')}
-                    onChange={(e) => updateBody(i, e.target.value)}
-                  />
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           );
         })()}

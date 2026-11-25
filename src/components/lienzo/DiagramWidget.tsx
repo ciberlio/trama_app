@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { t } from '../../i18n/es';
-import type { LienzoObject } from '../../types/lienzo';
+import type { FlowchartArrowDir, LienzoObject } from '../../types/lienzo';
+import { toggleFlowchartArrowAt } from '../../utils/lienzoEnhancements';
 
 interface DiagramWidgetProps {
   obj: LienzoObject;
@@ -91,7 +92,19 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
 
   if (obj.type === 'flowchart') {
     const steps = obj.rows?.[0] || ['Paso uno', 'Paso dos', 'Paso tres'];
-    const setSteps = (next: string[]) => onUpdate(obj.id, { rows: [next] });
+    const arrowDirs = obj.flowchartArrowDirs;
+    const setSteps = (next: string[]) => {
+      const nextDirs: FlowchartArrowDir[] | undefined = arrowDirs
+        ? Array.from({ length: Math.max(0, next.length - 1) }, (_, idx) => arrowDirs[idx] ?? 'right')
+        : undefined;
+      onUpdate(obj.id, nextDirs ? { rows: [next], flowchartArrowDirs: nextDirs } : { rows: [next] });
+    };
+    const handleToggleArrow = (idx: number) => {
+      if (readOnly) return;
+      onUpdate(obj.id, {
+        flowchartArrowDirs: toggleFlowchartArrowAt(arrowDirs, steps.length, idx),
+      });
+    };
     return (
       <div
         style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: 6 }}
@@ -127,39 +140,64 @@ export const DiagramWidget: React.FC<DiagramWidgetProps> = ({ obj, readOnly, onU
             overflowX: 'auto',
           }}
         >
-          {steps.map((s, i) => (
-            <React.Fragment key={i}>
-              <div
-                style={{
-                  flex: '1 1 110px',
-                  minWidth: 96,
-                  minHeight: 68,
-                  padding: '8px 10px',
-                  background: '#f8efe0',
-                  border: '1.5px solid #3b7a9e',
-                  borderRadius: 8,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <input
-                  type="text"
-                  className="matrix-cell-title"
-                  style={{ color: '#463f39', textAlign: 'center', fontSize: 11.5 }}
-                  value={s}
-                  readOnly={readOnly}
-                  onChange={(e) => setSteps(steps.map((x, idx) => (idx === i ? e.target.value : x)))}
-                />
-              </div>
-              {i < steps.length - 1 && (
-                <svg width="20" height="14" viewBox="0 0 20 14" style={{ flexShrink: 0 }}>
-                  <line x1="0" y1="7" x2="14" y2="7" stroke="#8a7768" strokeWidth="1.6" />
-                  <polygon points="13,3 20,7 13,11" fill="#8a7768" />
-                </svg>
-              )}
-            </React.Fragment>
-          ))}
+          {steps.map((s, i) => {
+            const dir: FlowchartArrowDir = arrowDirs?.[i] ?? 'right';
+            return (
+              <React.Fragment key={i}>
+                <div
+                  style={{
+                    flex: '1 1 110px',
+                    minWidth: 96,
+                    minHeight: 68,
+                    padding: '8px 10px',
+                    background: '#f8efe0',
+                    border: '1.5px solid #3b7a9e',
+                    borderRadius: 8,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <input
+                    type="text"
+                    className="matrix-cell-title"
+                    style={{ color: '#463f39', textAlign: 'center', fontSize: 11.5 }}
+                    value={s}
+                    readOnly={readOnly}
+                    onChange={(e) => setSteps(steps.map((x, idx) => (idx === i ? e.target.value : x)))}
+                  />
+                </div>
+                {i < steps.length - 1 && (
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    className="flowchart-arrow-btn"
+                    title={t('lienzo.diagram.toggleArrowDir')}
+                    aria-label={t('lienzo.diagram.toggleArrowDir')}
+                    onClick={() => handleToggleArrow(i)}
+                  >
+                    <svg width="24" height="16" viewBox="0 0 24 16" style={{ display: 'block' }}>
+                      <line
+                        x1={dir === 'left' || dir === 'both' ? 7 : 2}
+                        y1="8"
+                        x2={dir === 'right' || dir === 'both' ? 17 : 22}
+                        y2="8"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                      {(dir === 'right' || dir === 'both') && (
+                        <polygon points="16,4 23,8 16,12" fill="currentColor" />
+                      )}
+                      {(dir === 'left' || dir === 'both') && (
+                        <polygon points="8,4 1,8 8,12" fill="currentColor" />
+                      )}
+                    </svg>
+                  </button>
+                )}
+              </React.Fragment>
+            );
+          })}
         </div>
       </div>
     );

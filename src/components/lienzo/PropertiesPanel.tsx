@@ -34,6 +34,12 @@ import type {
   LienzoObjectType,
 } from '../../types/lienzo';
 import { DESERT_DUNE_SWATCHES, remapDarkColorOr } from '../../utils/paletteRemap';
+import {
+  buildMatrixResizePatch,
+  clampSwimlaneHeaderSize,
+  getDefaultSwimlaneHeaderSize,
+  getMatrixSize,
+} from '../../utils/lienzoEnhancements';
 
 const NON_PROMOTABLE_TYPES = new Set<LienzoObjectType>([
   'hilo-view',
@@ -525,45 +531,127 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               <span>{t('lienzo.props.row')}</span>
             </button>
           </div>
-          {obj.type === 'matrix' && (
-            <div className="tool-grid-2" style={{ marginTop: 4 }}>
-              <button
-                type="button"
-                className="icon-btn-sm"
-                onClick={() =>
-                  onUpdate(obj.id, {
-                    title: 'Matriz FODA',
-                    rows: [
-                      ['Fortalezas', 'Debilidades', 'Oportunidades', 'Amenazas'],
-                      obj.rows?.[1] || ['', '', '', ''],
-                    ],
-                  })
-                }
-              >
-                {t('lienzo.props.swotPreset')}
-              </button>
-              <button
-                type="button"
-                className="icon-btn-sm"
-                onClick={() =>
-                  onUpdate(obj.id, {
-                    title: 'Matriz 2×2',
-                    rows: [
-                      [
-                        'Alto impacto / Bajo esfuerzo',
-                        'Alto impacto / Alto esfuerzo',
-                        'Bajo impacto / Bajo esfuerzo',
-                        'Bajo impacto / Alto esfuerzo',
-                      ],
-                      obj.rows?.[1] || ['', '', '', ''],
-                    ],
-                  })
-                }
-              >
-                {t('lienzo.props.impactEffort')}
-              </button>
-            </div>
-          )}
+          {obj.type === 'swimlanes' && (() => {
+            const orient = obj.swimlaneOrientation || 'horizontal';
+            const headerSize = clampSwimlaneHeaderSize(
+              obj.swimlaneHeaderSize ?? getDefaultSwimlaneHeaderSize(orient),
+              orient
+            );
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                <div className="sub-label">{t('lienzo.swimlanes.orientation')}</div>
+                <div className="tool-grid-2">
+                  <button
+                    type="button"
+                    className={`tool-btn ${orient === 'horizontal' ? 'active' : ''}`}
+                    onClick={() =>
+                      onUpdate(obj.id, {
+                        swimlaneOrientation: 'horizontal',
+                        swimlaneHeaderSize: getDefaultSwimlaneHeaderSize('horizontal'),
+                      })
+                    }
+                  >
+                    {t('lienzo.swimlanes.horizontal')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`tool-btn ${orient === 'vertical' ? 'active' : ''}`}
+                    onClick={() =>
+                      onUpdate(obj.id, {
+                        swimlaneOrientation: 'vertical',
+                        swimlaneHeaderSize: getDefaultSwimlaneHeaderSize('vertical'),
+                      })
+                    }
+                  >
+                    {t('lienzo.swimlanes.vertical')}
+                  </button>
+                </div>
+                <div className="sub-label">
+                  {orient === 'vertical'
+                    ? t('lienzo.swimlanes.headerHeight')
+                    : t('lienzo.swimlanes.headerWidth')}
+                </div>
+                <input
+                  type="number"
+                  min={orient === 'vertical' ? 36 : 64}
+                  max={orient === 'vertical' ? 180 : 320}
+                  className="board-title-input"
+                  value={headerSize}
+                  onChange={(e) => {
+                    const num = Number(e.target.value);
+                    if (Number.isFinite(num)) {
+                      onUpdate(obj.id, {
+                        swimlaneHeaderSize: clampSwimlaneHeaderSize(num, orient),
+                      });
+                    }
+                  }}
+                />
+              </div>
+            );
+          })()}
+          {obj.type === 'matrix' && (() => {
+            const curSize = getMatrixSize(obj);
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                <div className="sub-label">{t('lienzo.matrix.format')}</div>
+                <div className="tool-grid-2">
+                  <button
+                    type="button"
+                    className={`tool-btn ${curSize === 2 ? 'active' : ''}`}
+                    onClick={() => curSize !== 2 && onUpdate(obj.id, buildMatrixResizePatch(obj, 2))}
+                  >
+                    {t('lienzo.matrix.2x2')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`tool-btn ${curSize === 3 ? 'active' : ''}`}
+                    onClick={() => curSize !== 3 && onUpdate(obj.id, buildMatrixResizePatch(obj, 3))}
+                  >
+                    {t('lienzo.matrix.3x3')}
+                  </button>
+                </div>
+                <div className="tool-grid-2">
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    onClick={() =>
+                      onUpdate(obj.id, {
+                        title: 'Matriz FODA',
+                        matrixSize: 2,
+                        rows: [
+                          ['Fortalezas', 'Debilidades', 'Oportunidades', 'Amenazas'],
+                          obj.rows?.[1] || ['', '', '', ''],
+                        ],
+                      })
+                    }
+                  >
+                    {t('lienzo.props.swotPreset')}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    onClick={() =>
+                      onUpdate(obj.id, {
+                        title: 'Matriz 2×2',
+                        matrixSize: 2,
+                        rows: [
+                          [
+                            'Alto impacto / Bajo esfuerzo',
+                            'Alto impacto / Alto esfuerzo',
+                            'Bajo impacto / Bajo esfuerzo',
+                            'Bajo impacto / Alto esfuerzo',
+                          ],
+                          obj.rows?.[1] || ['', '', '', ''],
+                        ],
+                      })
+                    }
+                  >
+                    {t('lienzo.props.impactEffort')}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 

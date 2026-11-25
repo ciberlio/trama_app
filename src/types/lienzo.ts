@@ -126,6 +126,9 @@ export interface ChartDatum {
   value2?: number;
 }
 
+export type FlowchartArrowDir = 'right' | 'left' | 'both';
+export type SwimlaneOrientation = 'horizontal' | 'vertical';
+
 export interface LienzoObject {
   id: string;
   type: LienzoObjectType;
@@ -148,6 +151,10 @@ export interface LienzoObject {
   locked?: boolean;
   shapeKind?: 'rect' | 'rounded' | 'diamond' | 'ellipse';
   rows?: string[][];
+  swimlaneOrientation?: SwimlaneOrientation;
+  swimlaneHeaderSize?: number;
+  matrixSize?: 2 | 3;
+  flowchartArrowDirs?: FlowchartArrowDir[];
   kanbanColumns?: KanbanColumn[];
   ganttTasks?: GanttTask[];
   hubRecords?: HubRecord[];

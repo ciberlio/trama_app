@@ -81,6 +81,7 @@ import { isEditableTarget, useOutsideMenuDismiss } from '../../hooks/useWorkspac
 import { remapDarkColorOr, remapLienzoObjectColors } from '../../utils/paletteRemap';
 import { CanvasObjectView } from './CanvasObjectView';
 import { type FlushFn, FlushRegistryProvider } from './flushRegistry';
+import { LienzoMinimap } from './LienzoMinimap';
 import { LiveHiloViewWidget } from './LiveHiloViewWidget';
 import { DEFAULT_PROCESS_EDGES, DEFAULT_PROCESS_NODES } from './ProcessChartWidget';
 import { PropertiesPanel } from './PropertiesPanel';
@@ -292,6 +293,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     } | null>(null);
     const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
     const [isPanning, setIsPanning] = useState(false);
+    const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({
+      width: 960,
+      height: 600,
+    });
 
     const canvasRef = useRef<HTMLDivElement>(null);
     const wheelCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -355,6 +360,25 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       if (!onRegisterBeforeFlush) return;
       return onRegisterBeforeFlush(flushAll);
     }, [onRegisterBeforeFlush, flushAll]);
+
+    useEffect(() => {
+      const el = canvasRef.current;
+      if (!el) return;
+      const updateSize = () => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          setCanvasSize({ width: Math.round(rect.width), height: Math.round(rect.height) });
+        }
+      };
+      updateSize();
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(updateSize);
+        ro.observe(el);
+        return () => ro.disconnect();
+      }
+      window.addEventListener('resize', updateSize);
+      return () => window.removeEventListener('resize', updateSize);
+    }, []);
 
     useEffect(() => {
       return () => {
@@ -600,7 +624,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         smartart: {
           width: 460,
           height: 150,
-          title: 'SmartArt',
+          title: 'Diagrama',
           rows: [['Descubrir', 'Diseñar', 'Construir', 'Lanzar']],
         },
         hierarchy: { width: 420, height: 230, title: 'Jerarquía y árboles' },
@@ -1670,7 +1694,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
 
             {/* Left Sidebar (hidden in Focus mode) */}
             {!focusMode && (
-              <aside className="floating-panel left-sidebar" onPointerDown={(e) => e.stopPropagation()}>
+              <aside
+                className={`floating-panel left-sidebar ${showOverview ? '' : 'overview-collapsed'}`}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
                 <div className="left-sidebar-head">
                   {onNavigateBack ? (
                     <button type="button" className="back-dash-link" onClick={onNavigateBack}>
@@ -2253,38 +2280,18 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             {/* Bottom Left: Overview Minimap & Zoom Bar */}
             <div className="bottom-left-stack" onPointerDown={(e) => e.stopPropagation()}>
               {!focusMode && (
-                <div className="floating-panel overview-card">
-                  <div className="overview-head">
-                    <span>{t('lienzo.overview.title')}</span>
-                    <button
-                      type="button"
-                      style={{ background: 'transparent', border: 'none', padding: 0 }}
-                      onClick={() => setShowOverview((v) => !v)}
-                      aria-label={t('lienzo.overview.toggle')}
-                    >
-                      {showOverview ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    </button>
-                  </div>
-                  {showOverview && (
-                    <div className="overview-box">
-                      {renderedObjects.map((o) => (
-                        <div
-                          key={o.id}
-                          style={{
-                            position: 'absolute',
-                            left: Math.max(2, Math.min(180, o.x * 0.12 + 20)),
-                            top: Math.max(2, Math.min(76, o.y * 0.1 + 10)),
-                            width: Math.max(6, o.width * 0.12),
-                            height: Math.max(4, o.height * 0.1),
-                            background: remapDarkColorOr(o.color, '#ee7c2b'),
-                            opacity: 0.85,
-                            borderRadius: 2,
-                          }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <LienzoMinimap
+                  objects={renderedObjects}
+                  viewport={viewport}
+                  canvasSize={canvasSize}
+                  showOverview={showOverview}
+                  onToggleOverview={() => setShowOverview((v) => !v)}
+                  onViewportPreview={(nextVp) => {
+                    viewportRef.current = nextVp;
+                    setViewport(nextVp);
+                  }}
+                  onViewportCommit={commitViewport}
+                />
               )}
 
               <div className="floating-panel zoom-bar">

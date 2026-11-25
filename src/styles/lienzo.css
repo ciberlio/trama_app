@@ -276,13 +276,17 @@
       inset-block-start: 14px;
       inset-inline-start: 14px;
       inline-size: 232px;
-      max-block-size: calc(100% - 180px);
+      max-block-size: calc(100% - 208px);
       overflow-y: auto;
       overscroll-behavior: contain;
       padding: 10px;
       display: flex;
       flex-direction: column;
       gap: 8px;
+    }
+
+    & .left-sidebar.overview-collapsed {
+      max-block-size: calc(100% - 118px);
     }
 
     & .left-sidebar-head {
@@ -441,8 +445,8 @@
 
     & .overview-card {
       position: static;
-      inline-size: 210px;
-      padding: 8px;
+      inline-size: 196px;
+      padding: 7px 8px;
     }
 
     & .overview-head {
@@ -452,17 +456,28 @@
       font-size: 11px;
       font-weight: 600;
       color: var(--text-secondary);
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
 
     & .overview-box {
       position: relative;
-      inline-size: 100%;
-      block-size: 92px;
+      inline-size: 180px;
+      block-size: 78px;
       background: var(--canvas-bg);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       overflow: hidden;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    & .overview-viewport-rect {
+      position: absolute;
+      border: 1.5px solid var(--action-primary-bg);
+      background: rgba(238, 124, 43, 0.16);
+      border-radius: 2px;
+      pointer-events: none;
+      box-sizing: border-box;
     }
 
     & .zoom-bar {
@@ -1141,6 +1156,52 @@
       resize: none;
       outline: none;
       padding: 2px;
+    }
+
+    & .swimlane-splitter {
+      position: absolute;
+      z-index: 4;
+      background: transparent;
+      transition: background-color 0.15s ease;
+    }
+
+    & .swimlane-splitter.horizontal {
+      top: 0;
+      bottom: 0;
+      right: -3px;
+      width: 7px;
+      cursor: ew-resize;
+    }
+
+    & .swimlane-splitter.vertical {
+      left: 0;
+      right: 0;
+      bottom: -3px;
+      height: 7px;
+      cursor: ns-resize;
+    }
+
+    & .swimlane-splitter:hover {
+      background: rgba(238, 124, 43, 0.45);
+    }
+
+    & .flowchart-arrow-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 2px;
+      border-radius: var(--radius-xs);
+      border: 1px solid transparent;
+      background: transparent;
+      color: #8a7768;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    & .flowchart-arrow-btn:not(:disabled):hover {
+      background: var(--bg-surface-2);
+      border-color: var(--border-strong);
+      color: var(--action-primary-bg);
     }
 
     & .obj-resize-handle {
