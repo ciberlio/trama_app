@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import type {
   CardLabelDef,
+  DeckPanelItem,
   NodePriority,
   NodeStatus,
   ViewLens,
@@ -8,8 +9,15 @@ import type {
   WeaveFolder,
   WeaveSpace,
 } from '../../data/store';
-import { getPriorityLabel, getStatusLabel, t } from '../../i18n/es';
-import type { LienzoObject } from '../../types/lienzo';
+import { getPriorityLabel, getStatusLabel, getViewLabel, t } from '../../i18n/es';
+import type { DeckLivePanelKind, LienzoObject } from '../../types/lienzo';
+import { DECK_LIVE_PANEL_OPTIONS, resolveDeckSubViews } from '../../utils/liveMiniViews';
+import {
+  LiveMiniCalendarView,
+  LiveMiniDocView,
+  LiveMiniGalleryView,
+  LiveMiniMapView,
+} from './LiveHiloMiniViews';
 
 export interface LiveHiloViewWidgetProps {
   obj: LienzoObject;
@@ -17,8 +25,11 @@ export interface LiveHiloViewWidgetProps {
   allWeaves: WeaveSpace[];
   folders: WeaveFolder[];
   cardLabels: CardLabelDef[];
+  deckPanels?: DeckPanelItem[];
   readOnly: boolean;
+  compact?: boolean;
   onUpdateCard: (hiloId: string, cardId: string, patch: Partial<WeaveCardNode>) => void;
+  onUpdateObject?: (id: string, patch: Partial<LienzoObject>) => void;
   onOpenFullView: (view: ViewLens) => void;
   onNavigateToHilo: (hiloId: string) => void;
   onRestoreHilo: (hiloId: string) => void;
@@ -45,8 +56,11 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
   allWeaves,
   folders,
   cardLabels,
+  deckPanels,
   readOnly,
+  compact = false,
   onUpdateCard,
+  onUpdateObject,
   onOpenFullView,
   onNavigateToHilo,
   onRestoreHilo,
@@ -321,10 +335,11 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
     );
   }
 
-  // --- 3. HILO-VIEW (Mini-Tabla, Mini-Kanban, Mini-Gantt sincronizados en vivo) ---
+  // --- 3. HILO-VIEW (Mini-vistas ligeras sincronizadas en vivo) ---
   const viewKind = obj.viewKind || 'table';
 
-  const headerBar = (targetFullView: ViewLens, extraBadge?: string) => (
+  const headerBar = (targetFullView: ViewLens, extraBadge?: string) =>
+    compact ? null : (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         <span
@@ -368,6 +383,146 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
       </button>
     </div>
   );
+
+  // 3d. Mini-Documento
+  if (viewKind === 'doc') {
+    return (
+      <div
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {headerBar('doc')}
+        <LiveMiniDocView
+          cards={filteredCards}
+          hiloId={sourceHilo.id}
+          labelByKey={labelByKey}
+          readOnly={readOnly}
+          onUpdateCard={onUpdateCard}
+        />
+      </div>
+    );
+  }
+
+  // 3e. Mini-Calendario
+  if (viewKind === 'calendar') {
+    return (
+      <div
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {headerBar('calendar')}
+        <LiveMiniCalendarView cards={filteredCards} labelByKey={labelByKey} />
+      </div>
+    );
+  }
+
+  // 3f. Mini-Galería
+  if (viewKind === 'gallery') {
+    return (
+      <div
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {headerBar('gallery')}
+        <LiveMiniGalleryView cards={filteredCards} labelByKey={labelByKey} />
+      </div>
+    );
+  }
+
+  // 3g. Mini-Mapa ligero solo visualización
+  if (viewKind === 'mindmap') {
+    return (
+      <div
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {headerBar('mindmap')}
+        <LiveMiniMapView cards={filteredCards} edges={sourceHilo.edges} />
+      </div>
+    );
+  }
+
+  // 3h. Mini-Deck configurable (2-3 mini-vistas lado a lado)
+  if (viewKind === 'deck') {
+    const subViews = resolveDeckSubViews(obj.deckSubViews, deckPanels);
+    const updatePanelAt = (idx: number, nextView: DeckLivePanelKind) => {
+      if (readOnly || !onUpdateObject) return;
+      const next = subViews.map((v, i) => (i === idx ? nextView : v));
+      onUpdateObject(obj.id, { deckSubViews: next });
+    };
+
+    return (
+      <div
+        style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        {headerBar('deck', `${subViews.length} paneles`)}
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            display: 'grid',
+            gridTemplateColumns: `repeat(${subViews.length}, minmax(160px, 1fr))`,
+            gap: 6,
+            overflowX: 'auto',
+          }}
+        >
+          {subViews.map((panelKind, idx) => (
+            <div
+              key={`${panelKind}-${idx}`}
+              style={{
+                minHeight: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+                padding: 6,
+                borderRadius: 8,
+                background: 'var(--bg-surface-2)',
+                border: '1px solid var(--border-subtle)',
+                overflow: 'hidden',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+                {!readOnly && onUpdateObject ? (
+                  <select
+                    className="dash-select"
+                    style={{ padding: '2px 5px', fontSize: 10.5, width: '100%' }}
+                    value={panelKind}
+                    onChange={(e) => updatePanelAt(idx, e.target.value as DeckLivePanelKind)}
+                  >
+                    {DECK_LIVE_PANEL_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {getViewLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {getViewLabel(panelKind)}
+                  </span>
+                )}
+              </div>
+              <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
+                <LiveHiloViewWidget
+                  obj={{ ...obj, viewKind: panelKind }}
+                  hilo={hilo}
+                  allWeaves={allWeaves}
+                  folders={folders}
+                  cardLabels={cardLabels}
+                  readOnly={readOnly}
+                  compact
+                  onUpdateCard={onUpdateCard}
+                  onOpenFullView={onOpenFullView}
+                  onNavigateToHilo={onNavigateToHilo}
+                  onRestoreHilo={onRestoreHilo}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   // 3a. Mini-Tabla
   if (viewKind === 'table') {

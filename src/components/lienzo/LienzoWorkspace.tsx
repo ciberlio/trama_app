@@ -61,6 +61,7 @@ import {
 import { invertLienzoCommand } from '../../data/workspaceOps';
 import type {
   CardLabelDef,
+  DeckPanelItem,
   ViewLens,
   WeaveCardNode,
   WeaveFolder,
@@ -77,6 +78,7 @@ import type {
   LienzoViewport,
 } from '../../types/lienzo';
 import { newId, remapIds } from '../../utils/ids';
+import { resolveDeckSubViews } from '../../utils/liveMiniViews';
 import { isEditableTarget, useOutsideMenuDismiss } from '../../hooks/useWorkspaceShortcuts';
 import { remapDarkColorOr, remapLienzoObjectColors } from '../../utils/paletteRemap';
 import { CanvasObjectView } from './CanvasObjectView';
@@ -125,6 +127,7 @@ export interface LienzoWorkspaceProps {
   allWeaves?: WeaveSpace[];
   folders?: WeaveFolder[];
   cardLabels?: CardLabelDef[];
+  deckPanels?: DeckPanelItem[];
   onUpdateCard?: (hiloId: string, cardId: string, patch: Partial<WeaveCardNode>) => void;
   onOpenFullView?: (view: ViewLens) => void;
   onNavigateToHilo?: (hiloId: string) => void;
@@ -223,6 +226,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       allWeaves,
       folders,
       cardLabels,
+      deckPanels,
       onUpdateCard,
       onOpenFullView,
       onNavigateToHilo,
@@ -466,8 +470,29 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           allWeaves={allWeaves ?? [hilo]}
           folders={folders ?? []}
           cardLabels={cardLabels ?? []}
+          deckPanels={deckPanels}
           readOnly={readOnly || Boolean(obj.locked)}
           onUpdateCard={onUpdateCard}
+          onUpdateObject={(id, patch) => {
+            const current = lienzoRef.current.objects.find((o) => o.id === id);
+            if (!current) return;
+            const before: Partial<LienzoObject> = {};
+            let changed = false;
+            for (const key of Object.keys(patch) as (keyof LienzoObject)[]) {
+              if (current[key] !== patch[key]) {
+                (before as Record<string, unknown>)[key] = current[key];
+                changed = true;
+              }
+            }
+            if (!changed) return;
+            const cmd: LienzoCommand = { type: 'patchObject', id, before, after: patch };
+            onCommand(cmd);
+            const nextUndo = [...undoStackRef.current.slice(-49), cmd];
+            undoStackRef.current = nextUndo;
+            redoStackRef.current = [];
+            setUndoStack(nextUndo);
+            setRedoStack([]);
+          }}
           onOpenFullView={(v) => onOpenFullView?.(v)}
           onNavigateToHilo={(targetId) => onNavigateToHilo?.(targetId)}
           onRestoreHilo={(targetId) => onRestoreHilo?.(targetId)}
@@ -479,8 +504,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       allWeaves,
       folders,
       cardLabels,
+      deckPanels,
       readOnly,
       onUpdateCard,
+      onCommand,
       onOpenFullView,
       onNavigateToHilo,
       onRestoreHilo,
@@ -1846,6 +1873,71 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                         >
                           <GanttChart size={13} />
                           <span>{t('lienzo.add.liveGantt')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill"
+                          onClick={() =>
+                            addObject('hilo-view', {
+                              title: t('lienzo.add.liveDoc'),
+                              viewKind: 'doc',
+                              sourceHiloId: hilo.id,
+                              width: 440,
+                              height: 310,
+                            })
+                          }
+                        >
+                          <FileText size={13} />
+                          <span>{t('lienzo.add.liveDoc')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill"
+                          onClick={() =>
+                            addObject('hilo-view', {
+                              title: t('lienzo.add.liveCalendar'),
+                              viewKind: 'calendar',
+                              sourceHiloId: hilo.id,
+                              width: 490,
+                              height: 320,
+                            })
+                          }
+                        >
+                          <Calendar size={13} />
+                          <span>{t('lienzo.add.liveCalendar')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill"
+                          onClick={() =>
+                            addObject('hilo-view', {
+                              title: t('lienzo.add.liveGallery'),
+                              viewKind: 'gallery',
+                              sourceHiloId: hilo.id,
+                              width: 500,
+                              height: 310,
+                            })
+                          }
+                        >
+                          <ImageIcon size={13} />
+                          <span>{t('lienzo.add.liveGallery')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill"
+                          onClick={() =>
+                            addObject('hilo-view', {
+                              title: t('lienzo.add.liveDeck'),
+                              viewKind: 'deck',
+                              deckSubViews: resolveDeckSubViews(undefined, deckPanels),
+                              sourceHiloId: hilo.id,
+                              width: 680,
+                              height: 340,
+                            })
+                          }
+                        >
+                          <LayoutGrid size={13} />
+                          <span>{t('lienzo.add.liveDeck')}</span>
                         </button>
                         <button
                           type="button"

@@ -25,14 +25,16 @@ import {
 } from 'lucide-react';
 import { isMediaUri } from '../../data/mediaStore';
 import type { WeaveCardNode, WeaveSpace } from '../../data/store';
-import { getLienzoTypeLabel, t } from '../../i18n/es';
+import { getLienzoTypeLabel, getViewLabel, t } from '../../i18n/es';
 import type {
   ChartBindingMode,
+  DeckLivePanelKind,
   HiloKanbanGroupBy,
   HiloViewKind,
   LienzoObject,
   LienzoObjectType,
 } from '../../types/lienzo';
+import { DECK_LIVE_PANEL_OPTIONS, resolveDeckSubViews } from '../../utils/liveMiniViews';
 import { DESERT_DUNE_SWATCHES, remapDarkColorOr } from '../../utils/paletteRemap';
 import {
   buildMatrixResizePatch,
@@ -285,11 +287,24 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
             className="dash-select"
             style={{ width: '100%' }}
             value={obj.viewKind || 'table'}
-            onChange={(e) => onUpdate(obj.id, { viewKind: e.target.value as HiloViewKind })}
+            onChange={(e) => {
+              const nextKind = e.target.value as HiloViewKind;
+              onUpdate(obj.id, {
+                viewKind: nextKind,
+                ...(nextKind === 'deck' && !obj.deckSubViews
+                  ? { deckSubViews: resolveDeckSubViews() }
+                  : {}),
+              });
+            }}
           >
-            <option value="table">{t('lienzo.plan.hubView.table')}</option>
-            <option value="kanban">{t('lienzo.plan.hubView.board')}</option>
-            <option value="gantt">Gantt</option>
+            <option value="table">{getViewLabel('table')}</option>
+            <option value="kanban">{getViewLabel('kanban')}</option>
+            <option value="gantt">{getViewLabel('gantt')}</option>
+            <option value="doc">{getViewLabel('doc')}</option>
+            <option value="calendar">{getViewLabel('calendar')}</option>
+            <option value="gallery">{getViewLabel('gallery')}</option>
+            <option value="deck">{getViewLabel('deck')}</option>
+            <option value="mindmap">{getViewLabel('mindmap')}</option>
           </select>
           {(obj.viewKind || 'table') === 'kanban' && (
             <>
@@ -305,6 +320,56 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               </select>
             </>
           )}
+          {obj.viewKind === 'deck' && (() => {
+            const subViews = resolveDeckSubViews(obj.deckSubViews);
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span className="sub-label" style={{ margin: 0 }}>
+                    {t('lienzo.props.deckPanels')}
+                  </span>
+                  <div style={{ display: 'flex', gap: 3 }}>
+                    <button
+                      type="button"
+                      className="icon-btn-sm"
+                      disabled={subViews.length >= 3}
+                      onClick={() => onUpdate(obj.id, { deckSubViews: [...subViews, 'table'] })}
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn-sm"
+                      disabled={subViews.length <= 2}
+                      onClick={() => onUpdate(obj.id, { deckSubViews: subViews.slice(0, -1) })}
+                    >
+                      −
+                    </button>
+                  </div>
+                </div>
+                {subViews.map((pv, idx) => (
+                  <select
+                    key={idx}
+                    className="dash-select"
+                    style={{ width: '100%', padding: '3px 6px', fontSize: 11 }}
+                    value={pv}
+                    onChange={(e) => {
+                      const next = subViews.map((cur, i) =>
+                        i === idx ? (e.target.value as DeckLivePanelKind) : cur
+                      );
+                      onUpdate(obj.id, { deckSubViews: next });
+                    }}
+                  >
+                    {DECK_LIVE_PANEL_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        Panel {idx + 1}: {getViewLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                ))}
+              </div>
+            );
+          })()}
         </div>
       )}
 

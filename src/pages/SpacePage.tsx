@@ -726,6 +726,7 @@ export function SpacePage() {
                   allWeaves={state.weaves}
                   folders={state.folders}
                   cardLabels={state.cardLabels}
+                  deckPanels={state.deckPanels}
                   onUpdateCard={updateCard}
                   onOpenFullView={(v) => switchMode('vistas', v)}
                   onNavigateToHilo={navigateToHilo}

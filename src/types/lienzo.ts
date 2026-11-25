@@ -35,7 +35,16 @@ export type LienzoObjectType =
   | 'hilo-card'
   | 'hilo-ref';
 
-export type HiloViewKind = 'table' | 'kanban' | 'gantt';
+export type HiloViewKind =
+  | 'table'
+  | 'kanban'
+  | 'gantt'
+  | 'doc'
+  | 'calendar'
+  | 'gallery'
+  | 'deck'
+  | 'mindmap';
+export type DeckLivePanelKind = Exclude<HiloViewKind, 'deck'>;
 export type HiloKanbanGroupBy = 'status' | 'label';
 export type ChartBindingMode = 'manual' | 'by-status' | 'by-priority' | 'by-label';
 
@@ -172,6 +181,7 @@ export interface LienzoObject {
   points?: { x: number; y: number }[];
   // TRAMA live block properties
   viewKind?: HiloViewKind;
+  deckSubViews?: DeckLivePanelKind[];
   sourceHiloId?: string;
   originBlockId?: string;
   groupBy?: HiloKanbanGroupBy;
