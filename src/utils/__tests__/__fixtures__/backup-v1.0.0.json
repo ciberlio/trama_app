@@ -1,0 +1,821 @@
+{
+  "format": "trama-backup",
+  "version": 1,
+  "exportedAt": "2026-11-26T20:00:00.000Z",
+  "includesMedia": false,
+  "workspace": {
+    "schemaVersion": 1,
+    "folders": [
+      {
+        "id": "fld-work",
+        "name": "Trabajo y Proyectos",
+        "color": "#ee7c2b"
+      },
+      {
+        "id": "fld-study",
+        "name": "Investigación y Estudio",
+        "color": "#48a788"
+      },
+      {
+        "id": "fld-personal",
+        "name": "Sistemas Personales",
+        "color": "#417d9a"
+      }
+    ],
+    "weaves": [
+      {
+        "id": "demo-welcome",
+        "title": "Bienvenido a TRAMA",
+        "description": "Espacio visual conectado: alterna entre Vistas sincronizadas, arrastra tarjetas, usa widgets o abre el Lienzo infinito.",
+        "folderId": "fld-work",
+        "starred": true,
+        "trashed": false,
+        "updatedAt": 1795732957698,
+        "lastView": "mindmap",
+        "lastMode": "vistas",
+        "lienzo": {
+          "objects": [
+            {
+              "id": "obj-v1-sticky",
+              "type": "sticky",
+              "x": 120,
+              "y": 140,
+              "width": 240,
+              "height": 160,
+              "color": "#f4e8d0",
+              "title": "Hito v1.0.0",
+              "content": "Consolidación final del espacio visual."
+            },
+            {
+              "id": "obj-v1-live-map",
+              "type": "hilo-view",
+              "x": 420,
+              "y": 120,
+              "width": 460,
+              "height": 300,
+              "hiloId": "demo-welcome",
+              "viewKind": "mindmap"
+            }
+          ],
+          "connectors": [
+            {
+              "id": "conn-v1-1",
+              "fromId": "obj-v1-sticky",
+              "toId": "obj-v1-live-map",
+              "color": "#2a9d8f",
+              "strokeStyle": "solid",
+              "endHead": "arrow",
+              "routing": "curved"
+            }
+          ],
+          "comments": [
+            {
+              "id": "cmt-lienzo-1",
+              "author": "Diseño",
+              "text": "Bloque Mapa vivo validado con zoom y paneo interno.",
+              "createdAt": 1764193000000,
+              "resolved": false,
+              "x": 430,
+              "y": 130,
+              "anchor": {
+                "kind": "object",
+                "targetId": "obj-v1-live-map",
+                "offsetX": 12,
+                "offsetY": 12
+              },
+              "replies": []
+            }
+          ],
+          "spaces": [],
+          "spaceMode": "off",
+          "viewport": {
+            "x": 0,
+            "y": 0,
+            "zoom": 1
+          }
+        },
+        "nodes": [
+          {
+            "id": "n-root",
+            "title": "🚀 Bienvenido a TRAMA — Tu espacio visual conectado",
+            "notes": "Organiza ideas, referencias, tareas y diagramas en un solo Hilo. Cambia entre Mapa, Documento, Tabla, Tablero, Gantt, Calendario, Galería y Lienzo cuando quieras.",
+            "x": 350,
+            "y": 185,
+            "width": 290,
+            "color": "#f4e8d0",
+            "status": "In Progress",
+            "priority": "High",
+            "startDate": "2026-11-24",
+            "dueDate": "2026-11-29",
+            "tags": [
+              "espacio",
+              "nucleo"
+            ],
+            "kind": "card"
+          },
+          {
+            "id": "n-demo",
+            "title": "Recorrido rápido de TRAMA",
+            "notes": "Prueba arrastrar tarjetas, cambiar de Vista en la barra superior o probar los widgets interactivos.",
+            "x": 350,
+            "y": 25,
+            "width": 245,
+            "color": "#f4e8d0",
+            "status": "In Progress",
+            "priority": "Medium",
+            "startDate": "2026-11-26",
+            "dueDate": "2026-11-30",
+            "tags": [
+              "demo"
+            ],
+            "kind": "card"
+          },
+          {
+            "id": "n-drop",
+            "title": "📥 Captura y guarda en tu Bolsillo",
+            "notes": "Reúne enlaces, apuntes, listas de verificación y bloques de Lienzo para reutilizarlos entre cualquier Hilo.",
+            "x": 40,
+            "y": 300,
+            "width": 230,
+            "color": "#e87a4e",
+            "status": "Done",
+            "priority": "Medium",
+            "startDate": "2026-11-21",
+            "dueDate": "2026-11-25",
+            "tags": [
+              "captura"
+            ],
+            "kind": "card"
+          },
+          {
+            "id": "n-lens",
+            "title": "Una sola base, Vistas sincronizadas",
+            "notes": "Cada tarjeta que editas en el Mapa se actualiza al instante en Documento, Tabla, Tablero, Gantt, Calendario, Galería y bloques vivos del Lienzo.",
+            "x": 350,
+            "y": 395,
+            "width": 250,
+            "color": "#48a788",
+            "status": "In Progress",
+            "priority": "High",
+            "startDate": "2026-11-25",
+            "dueDate": "2026-11-30",
+            "tags": [
+              "vistas",
+              "sincronizacion"
+            ],
+            "kind": "card"
+          },
+          {
+            "id": "n-start",
+            "title": "Organiza todo desde el Hub",
+            "notes": "Agrupa tus Hilos en Carpetas, visualiza sus relaciones en el Entramado y arranca desde 102 Plantillas.",
+            "x": 700,
+            "y": 55,
+            "width": 240,
+            "color": "#417d9a",
+            "status": "Backlog",
+            "priority": "Medium",
+            "startDate": "2026-11-27",
+            "dueDate": "2026-12-02",
+            "tags": [
+              "hub"
+            ],
+            "kind": "card"
+          },
+          {
+            "id": "w-calendar",
+            "title": "Calendario",
+            "notes": "Resumen mensual de entregas",
+            "x": 740,
+            "y": 225,
+            "width": 230,
+            "color": "#f4e8d0",
+            "status": "Backlog",
+            "priority": "Low",
+            "startDate": "2026-11-26",
+            "dueDate": "2026-12-01",
+            "tags": [
+              "widget"
+            ],
+            "kind": "widget",
+            "widgetKind": "calendar"
+          },
+          {
+            "id": "w-pomodoro",
+            "title": "Pomodoro",
+            "notes": "Bloque de enfoque de 25 minutos",
+            "x": 35,
+            "y": 75,
+            "width": 225,
+            "color": "#f4e8d0",
+            "status": "In Progress",
+            "priority": "Medium",
+            "startDate": "2026-11-26",
+            "dueDate": "2026-11-26",
+            "tags": [
+              "widget"
+            ],
+            "kind": "widget",
+            "widgetKind": "pomodoro"
+          },
+          {
+            "id": "w-calc",
+            "title": "Calculadora",
+            "notes": "Cálculos rápidos en el lienzo",
+            "x": 745,
+            "y": 460,
+            "width": 220,
+            "color": "#f4e8d0",
+            "status": "Done",
+            "priority": "Low",
+            "startDate": "2026-11-26",
+            "dueDate": "2026-11-27",
+            "tags": [
+              "widget"
+            ],
+            "kind": "widget",
+            "widgetKind": "calculator"
+          },
+          {
+            "id": "w-checklist",
+            "title": "Lista de enfoque",
+            "notes": "Acciones rápidas dentro de tu mapa",
+            "x": 35,
+            "y": 475,
+            "width": 235,
+            "color": "#f4e8d0",
+            "status": "In Progress",
+            "priority": "High",
+            "startDate": "2026-11-26",
+            "dueDate": "2026-11-28",
+            "tags": [
+              "widget",
+              "tareas"
+            ],
+            "kind": "widget",
+            "widgetKind": "checklist",
+            "checklist": [
+              {
+                "id": "c1",
+                "text": "Cambiar de Vista a Tablero o Tabla",
+                "done": true
+              },
+              {
+                "id": "c2",
+                "text": "Probar la herramienta de dibujo libre",
+                "done": false
+              },
+              {
+                "id": "c3",
+                "text": "Explorar el Hub y las Carpetas",
+                "done": false
+              }
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "id": "e-0",
+            "source": "n-root",
+            "target": "n-demo",
+            "kind": "branch",
+            "endCap": "none"
+          },
+          {
+            "id": "e-1",
+            "source": "n-root",
+            "target": "n-drop",
+            "kind": "branch",
+            "endCap": "none"
+          },
+          {
+            "id": "e-2",
+            "source": "n-root",
+            "target": "n-lens",
+            "kind": "branch",
+            "endCap": "none"
+          },
+          {
+            "id": "e-3",
+            "source": "n-root",
+            "target": "n-start",
+            "kind": "branch",
+            "endCap": "none"
+          },
+          {
+            "id": "e-4",
+            "source": "n-lens",
+            "target": "w-checklist",
+            "kind": "branch",
+            "endCap": "none"
+          }
+        ],
+        "strokes": [],
+        "comments": [
+          {
+            "id": "cmt-hilo-1",
+            "author": "Equipo TRAMA",
+            "text": "Revisar alcance antes del lanzamiento v1.0.0",
+            "createdAt": 1764192000000,
+            "resolved": false,
+            "x": 320,
+            "y": 180,
+            "anchor": {
+              "kind": "card",
+              "targetId": "n-root",
+              "offsetX": 16,
+              "offsetY": -8
+            },
+            "replies": [
+              {
+                "id": "rep-hilo-1",
+                "author": "Revisión",
+                "text": "Confirmado para v1.0.0.",
+                "createdAt": 1764192600000
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "wv-launch",
+        "title": "Hoja de Ruta Q2",
+        "description": "Hitos, entregables y seguimiento de sprint en Tabla, Tablero y Gantt.",
+        "folderId": "fld-work",
+        "starred": true,
+        "trashed": false,
+        "updatedAt": 1795722877698,
+        "lastView": "kanban",
+        "lastMode": "vistas",
+        "lienzo": {
+          "objects": [],
+          "connectors": [],
+          "comments": [],
+          "spaces": [],
+          "spaceMode": "off",
+          "viewport": {
+            "x": 0,
+            "y": 0,
+            "zoom": 1
+          }
+        },
+        "nodes": [
+          {
+            "id": "l-1",
+            "title": "Especificación de arquitectura",
+            "notes": "Definir el modelo de datos y la persistencia local.",
+            "x": 220,
+            "y": 160,
+            "color": "#48a788",
+            "status": "Done",
+            "priority": "High",
+            "startDate": "2026-11-19",
+            "dueDate": "2026-11-24",
+            "tags": [
+              "especificacion"
+            ],
+            "kind": "card"
+          },
+          {
+            "id": "l-2",
+            "title": "Sincronización entre Vistas y Lienzo",
+            "notes": "Asegurar que los cambios en Tabla o Tablero se reflejen en el Mapa y los bloques vivos.",
+            "x": 520,
+            "y": 160,
+            "color": "#e87a4e",
+            "status": "In Progress",
+            "priority": "High",
+            "startDate": "2026-11-24",
+            "dueDate": "2026-11-30",
+            "tags": [
+              "interfaz"
+            ],
+            "kind": "card"
+          },
+          {
+            "id": "l-3",
+            "title": "Lista de verificación de lanzamiento",
+            "notes": "Revisar diseño adaptable, exportación de respaldos y flujos de plantillas.",
+            "x": 370,
+            "y": 350,
+            "color": "#417d9a",
+            "status": "Backlog",
+            "priority": "Medium",
+            "startDate": "2026-11-28",
+            "dueDate": "2026-12-04",
+            "tags": [
+              "calidad"
+            ],
+            "kind": "card"
+          }
+        ],
+        "edges": [
+          {
+            "id": "le-1",
+            "source": "l-1",
+            "target": "l-2",
+            "kind": "branch",
+            "endCap": "none"
+          },
+          {
+            "id": "le-2",
+            "source": "l-2",
+            "target": "l-3",
+            "kind": "branch",
+            "endCap": "none"
+          }
+        ],
+        "strokes": []
+      },
+      {
+        "id": "wv-research",
+        "title": "Notas de Arquitectura y Diseño",
+        "description": "Biblioteca de referencia sobre memoria espacial, persistencia local y sistemas visuales.",
+        "folderId": "fld-study",
+        "starred": false,
+        "trashed": false,
+        "updatedAt": 1795640077698,
+        "lastView": "doc",
+        "lastMode": "vistas",
+        "lienzo": {
+          "objects": [],
+          "connectors": [],
+          "comments": [],
+          "spaces": [],
+          "spaceMode": "off",
+          "viewport": {
+            "x": 0,
+            "y": 0,
+            "zoom": 1
+          }
+        },
+        "nodes": [
+          {
+            "id": "r-1",
+            "title": "Memoria espacial y agrupamiento",
+            "notes": "Agrupar conceptos visualmente mejora la recuperación frente a listas lineales.",
+            "x": 240,
+            "y": 180,
+            "color": "#8a5a8b",
+            "status": "Done",
+            "priority": "Medium",
+            "startDate": "2026-11-22",
+            "dueDate": "2026-11-26",
+            "tags": [
+              "cognicion"
+            ],
+            "kind": "card"
+          },
+          {
+            "id": "r-2",
+            "title": "Persistencia local primero",
+            "notes": "Usar almacenamiento determinista local para carga instantánea y privacidad.",
+            "x": 540,
+            "y": 220,
+            "color": "#c9a050",
+            "status": "In Progress",
+            "priority": "High",
+            "startDate": "2026-11-26",
+            "dueDate": "2026-12-01",
+            "tags": [
+              "almacenamiento"
+            ],
+            "kind": "card"
+          }
+        ],
+        "edges": [
+          {
+            "id": "re-1",
+            "source": "r-1",
+            "target": "r-2",
+            "kind": "branch",
+            "endCap": "none"
+          }
+        ],
+        "strokes": []
+      },
+      {
+        "id": "wv-weekly",
+        "title": "Enfoque Semanal y Rutinas",
+        "description": "Planificación personal con bloques de trabajo profundo y lecturas pendientes.",
+        "folderId": "fld-personal",
+        "starred": true,
+        "trashed": false,
+        "updatedAt": 1795553677698,
+        "lastView": "calendar",
+        "lastMode": "vistas",
+        "lienzo": {
+          "objects": [],
+          "connectors": [],
+          "comments": [],
+          "spaces": [],
+          "spaceMode": "off",
+          "viewport": {
+            "x": 0,
+            "y": 0,
+            "zoom": 1
+          }
+        },
+        "nodes": [
+          {
+            "id": "p-1",
+            "title": "Bloque de trabajo profundo (90 min)",
+            "notes": "Sesión matutina sin notificaciones y con temporizador Pomodoro activo.",
+            "x": 280,
+            "y": 190,
+            "color": "#5d9b6f",
+            "status": "In Progress",
+            "priority": "High",
+            "startDate": "2026-11-26",
+            "dueDate": "2026-11-27",
+            "tags": [
+              "enfoque"
+            ],
+            "kind": "card"
+          },
+          {
+            "id": "p-2",
+            "title": "Revisión de fin de semana",
+            "notes": "Archivar tarjetas completadas, vaciar borrador rápido y elegir las 3 prioridades.",
+            "x": 560,
+            "y": 210,
+            "color": "#3b8ea5",
+            "status": "Backlog",
+            "priority": "Low",
+            "startDate": "2026-11-29",
+            "dueDate": "2026-12-01",
+            "tags": [
+              "revision"
+            ],
+            "kind": "card"
+          }
+        ],
+        "edges": [
+          {
+            "id": "pe-1",
+            "source": "p-1",
+            "target": "p-2",
+            "kind": "branch",
+            "endCap": "none"
+          }
+        ],
+        "strokes": []
+      }
+    ],
+    "tasks": [
+      {
+        "id": "t-1",
+        "text": "Revisar hitos de la Hoja de Ruta Q2",
+        "done": false,
+        "due": "2026-11-26"
+      },
+      {
+        "id": "t-2",
+        "text": "Ordenar notas de lectura de Arquitectura",
+        "done": true,
+        "due": "2026-11-25"
+      },
+      {
+        "id": "t-3",
+        "text": "Completar dos bloques Pomodoro de 25 min",
+        "done": false,
+        "due": "2026-11-27"
+      },
+      {
+        "id": "t-4",
+        "text": "Convertir ideas del Borrador rápido en un Hilo nuevo",
+        "done": false,
+        "due": "2026-11-28"
+      }
+    ],
+    "habits": [
+      {
+        "id": "h-1",
+        "name": "Planificación matutina (10 min)",
+        "days": [
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "id": "h-2",
+        "name": "Bloque de trabajo profundo",
+        "days": [
+          true,
+          true,
+          false,
+          true,
+          true,
+          false,
+          false
+        ]
+      },
+      {
+        "id": "h-3",
+        "name": "Cierre de pendientes al final del día",
+        "days": [
+          true,
+          false,
+          true,
+          true,
+          false,
+          false,
+          false
+        ]
+      }
+    ],
+    "quickDraft": "Ideas para iniciar un proyecto\n- Mapear flujos clave en el Mapa o el Lienzo\n- Seguir entregables en Tablero y Gantt\n- Mantener visibles los hábitos diarios en el Hub",
+    "pocket": [
+      {
+        "id": "pk-1",
+        "title": "Buenas prácticas en lienzos espaciales",
+        "category": "Referencia de diseño",
+        "note": "Mantén grupos de 5 a 7 tarjetas por región y conecta ramas con etiquetas claras.",
+        "itemType": "note"
+      },
+      {
+        "id": "pk-2",
+        "title": "Ritmo Pomodoro 25/5",
+        "category": "Productividad",
+        "note": "Cuatro bloques de 25 minutos seguidos de una pausa de 15 minutos sostienen el foco.",
+        "itemType": "note"
+      },
+      {
+        "id": "pk-3",
+        "title": "Trabajo en dos escalas (Vistas + Lienzo)",
+        "category": "Flujo de trabajo",
+        "note": "Estructura en Mapa y Tablero; diagramas, gráficos y visión panorámica en el Lienzo.",
+        "itemType": "note"
+      },
+      {
+        "id": "pkt-v1-card",
+        "title": "Tarjeta reutilizable v1",
+        "note": "Guardada en Bolsillo para contrato v1.0.0",
+        "category": "Referencia",
+        "itemType": "card",
+        "card": {
+          "id": "n-demo",
+          "title": "Recorrido rápido de TRAMA",
+          "notes": "Prueba arrastrar tarjetas, cambiar de Vista en la barra superior o probar los widgets interactivos.",
+          "x": 350,
+          "y": 25,
+          "width": 245,
+          "color": "#f4e8d0",
+          "status": "In Progress",
+          "priority": "Medium",
+          "startDate": "2026-11-26",
+          "dueDate": "2026-11-30",
+          "tags": [
+            "demo"
+          ],
+          "kind": "card"
+        }
+      }
+    ],
+    "cardLabels": [
+      {
+        "id": "card",
+        "name": "Tarjeta",
+        "color": "#8f7868"
+      },
+      {
+        "id": "sistema",
+        "name": "sistema",
+        "color": "#8b5cf6"
+      },
+      {
+        "id": "componente",
+        "name": "componente",
+        "color": "#3b82f6",
+        "defaultProperties": [
+          {
+            "name": "Fecha",
+            "type": "date"
+          }
+        ]
+      },
+      {
+        "id": "idea",
+        "name": "idea",
+        "color": "#eab308"
+      },
+      {
+        "id": "elemento",
+        "name": "elemento",
+        "color": "#f97316"
+      },
+      {
+        "id": "categoria",
+        "name": "categoria",
+        "color": "#10b981"
+      },
+      {
+        "id": "condicionantes",
+        "name": "condicionantes",
+        "color": "#06b6d4",
+        "defaultProperties": [
+          {
+            "name": "Condición",
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "id": "tareas-proyecto",
+        "name": "tareas proyecto",
+        "color": "#8b5cf6"
+      }
+    ],
+    "hiddenViews": [],
+    "deckPanels": [
+      {
+        "id": "deck-mindmap",
+        "view": "mindmap",
+        "width": 380,
+        "height": 480
+      },
+      {
+        "id": "deck-doc",
+        "view": "doc",
+        "width": 380,
+        "height": 480
+      },
+      {
+        "id": "deck-kanban",
+        "view": "kanban",
+        "width": 380,
+        "height": 480
+      }
+    ],
+    "entramado": {
+      "positions": {
+        "demo-welcome": {
+          "x": 100,
+          "y": 120
+        },
+        "wv-launch": {
+          "x": 520,
+          "y": 160
+        }
+      },
+      "connections": [
+        {
+          "id": "econn-v1-1",
+          "fromId": "demo-welcome",
+          "toId": "wv-launch",
+          "label": "Relación principal",
+          "color": "#ee7c2b",
+          "strokeStyle": "solid",
+          "endHead": "arrow",
+          "routing": "curved"
+        }
+      ],
+      "portals": [
+        {
+          "id": "portal-v1-1",
+          "hiloId": "demo-welcome",
+          "viewKind": "mindmap",
+          "x": 260,
+          "y": 420,
+          "width": 360,
+          "height": 240
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-ent-1",
+          "author": "Producto",
+          "text": "Portal estático en Entramado verificado.",
+          "createdAt": 1764194000000,
+          "resolved": false,
+          "x": 280,
+          "y": 430,
+          "anchor": {
+            "kind": "portal",
+            "targetId": "portal-v1-1",
+            "offsetX": 10,
+            "offsetY": 10
+          },
+          "replies": [
+            {
+              "id": "rep-ent-1",
+              "author": "QA",
+              "text": "OK.",
+              "createdAt": 1764194500000
+            }
+          ]
+        }
+      ],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    }
+  }
+}

@@ -8,6 +8,7 @@ import {
 } from '../types/lienzo';
 import { isMediaUri } from './mediaStore';
 import { WORKSPACE_STORAGE_KEY } from './storageAdapter';
+import { CORRUPT_BACKUP_KEY, quarantineCorruptSnapshot } from '../utils/emergencyBackup';
 
 export const CURRENT_SCHEMA_VERSION = 1;
 export const FALLBACK_QUOTA_KB = 5120;
@@ -670,9 +671,24 @@ function normalizeEntramado(raw: unknown): EntramadoState {
   };
 }
 
+function isValidWeaveRecord(raw: unknown): raw is WeaveSpace {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const candidate = raw as { id?: unknown };
+  return typeof candidate.id === 'string' && candidate.id.trim().length > 0;
+}
+
 function normalizeWeave(raw: WeaveSpace): WeaveSpace {
   return {
     ...raw,
+    title: typeof raw.title === 'string' && raw.title.trim() ? raw.title : 'Hilo sin título',
+    description: typeof raw.description === 'string' ? raw.description : '',
+    folderId: typeof raw.folderId === 'string' ? raw.folderId : null,
+    starred: Boolean(raw.starred),
+    trashed: Boolean(raw.trashed),
+    updatedAt:
+      typeof raw.updatedAt === 'number' && Number.isFinite(raw.updatedAt)
+        ? raw.updatedAt
+        : Date.now(),
     lastView: raw.lastView ?? 'mindmap',
     lastMode: raw.lastMode === 'lienzo' ? 'lienzo' : 'vistas',
     nodes: Array.isArray(raw.nodes) ? raw.nodes : [],
@@ -683,14 +699,20 @@ function normalizeWeave(raw: WeaveSpace): WeaveSpace {
   };
 }
 
+export interface MigrateWorkspaceReport {
+  state: WorkspaceState;
+  droppedWeavesCount: number;
+}
+
 /**
- * Migra y valida de forma pura e idempotente cualquier entrada persistida o importada.
+ * Migra y valida de forma pura e idempotente cualquier entrada persistida o importada,
+ * reportando si se descartaron elementos inválidos en `weaves` (M8).
  * Regla A7: distingue estrictamente `null`/`undefined` (arranque limpio -> seed ES)
  * de un objeto válido con arrays vacíos (respeta `weaves: []`, `folders: []`, `pocket: []`).
  */
-export function migrateWorkspace(raw: unknown): WorkspaceState {
+export function migrateWorkspaceWithReport(raw: unknown): MigrateWorkspaceReport {
   if (raw === null || raw === undefined || typeof raw !== 'object' || Array.isArray(raw)) {
-    return createInitialWorkspaceState();
+    return { state: createInitialWorkspaceState(), droppedWeavesCount: 0 };
   }
 
   const parsed = raw as Partial<WorkspaceState>;
@@ -703,11 +725,24 @@ export function migrateWorkspace(raw: unknown): WorkspaceState {
       ? []
       : defaults.folders;
 
-  const weaves = Array.isArray(parsed.weaves)
-    ? parsed.weaves.map(normalizeWeave)
-    : hasSchemaVersion
-      ? []
-      : defaults.weaves;
+  let droppedWeavesCount = 0;
+  let weaves: WeaveSpace[];
+  if (Array.isArray(parsed.weaves)) {
+    weaves = [];
+    for (const entry of parsed.weaves) {
+      if (!isValidWeaveRecord(entry)) {
+        droppedWeavesCount += 1;
+        continue;
+      }
+      try {
+        weaves.push(normalizeWeave(entry));
+      } catch {
+        droppedWeavesCount += 1;
+      }
+    }
+  } else {
+    weaves = hasSchemaVersion ? [] : defaults.weaves;
+  }
 
   const tasks = Array.isArray(parsed.tasks) ? parsed.tasks : hasSchemaVersion ? [] : defaults.tasks;
   const habits = Array.isArray(parsed.habits) ? parsed.habits : hasSchemaVersion ? [] : defaults.habits;
@@ -721,30 +756,117 @@ export function migrateWorkspace(raw: unknown): WorkspaceState {
   const entramado = normalizeEntramado(parsed.entramado);
 
   return {
-    schemaVersion: CURRENT_SCHEMA_VERSION,
-    folders,
-    weaves,
-    tasks,
-    habits,
-    quickDraft,
-    pocket,
-    cardLabels,
-    hiddenViews,
-    deckPanels,
-    entramado,
+    state: {
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      folders,
+      weaves,
+      tasks,
+      habits,
+      quickDraft,
+      pocket,
+      cardLabels,
+      hiddenViews,
+      deckPanels,
+      entramado,
+    },
+    droppedWeavesCount,
   };
 }
 
-export function loadWorkspace(storageKey: string = WORKSPACE_STORAGE_KEY): WorkspaceState {
-  try {
-    if (typeof localStorage === 'undefined') return createInitialWorkspaceState();
-    const raw = localStorage.getItem(storageKey);
-    if (raw === null) return createInitialWorkspaceState();
-    const parsed: unknown = JSON.parse(raw);
-    return migrateWorkspace(parsed);
-  } catch {
-    return createInitialWorkspaceState();
+export function migrateWorkspace(raw: unknown): WorkspaceState {
+  return migrateWorkspaceWithReport(raw).state;
+}
+
+export interface LoadWorkspaceSafeResult {
+  state: WorkspaceState;
+  corruptedRaw: string | null;
+  quarantinedKey: string | null;
+  droppedWeavesCount: number;
+}
+
+/**
+ * Carga el workspace desde localStorage sin destruir datos corruptos (C1 / A7 / M8).
+ * - Si el JSON está roto o la raíz no es un objeto plano, guarda una copia en clave fija
+ *   `trama_workspace_v1_corrupt` (idempotente ante F5/StrictMode) y retorna `corruptedRaw`.
+ * - Si la raíz es válida pero se descartaron elementos inválidos en `weaves`, guarda copia
+ *   best-effort y reporta `droppedWeavesCount > 0`.
+ */
+export function loadWorkspaceSafe(
+  storageKey: string = WORKSPACE_STORAGE_KEY,
+  corruptKey: string = CORRUPT_BACKUP_KEY
+): LoadWorkspaceSafeResult {
+  if (typeof localStorage === 'undefined') {
+    return {
+      state: createInitialWorkspaceState(),
+      corruptedRaw: null,
+      quarantinedKey: null,
+      droppedWeavesCount: 0,
+    };
   }
+
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(storageKey);
+  } catch {
+    return {
+      state: createInitialWorkspaceState(),
+      corruptedRaw: null,
+      quarantinedKey: null,
+      droppedWeavesCount: 0,
+    };
+  }
+
+  if (raw === null) {
+    return {
+      state: createInitialWorkspaceState(),
+      corruptedRaw: null,
+      quarantinedKey: null,
+      droppedWeavesCount: 0,
+    };
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      const { quarantinedKey } = quarantineCorruptSnapshot(raw, corruptKey);
+      return {
+        state: createInitialWorkspaceState(),
+        corruptedRaw: raw,
+        quarantinedKey,
+        droppedWeavesCount: 0,
+      };
+    }
+
+    const report = migrateWorkspaceWithReport(parsed);
+    if (report.droppedWeavesCount > 0) {
+      const { quarantinedKey } = quarantineCorruptSnapshot(raw, corruptKey);
+      return {
+        state: report.state,
+        corruptedRaw: null,
+        quarantinedKey,
+        droppedWeavesCount: report.droppedWeavesCount,
+      };
+    }
+
+    return {
+      state: report.state,
+      corruptedRaw: null,
+      quarantinedKey: null,
+      droppedWeavesCount: 0,
+    };
+  } catch {
+    const { quarantinedKey } = quarantineCorruptSnapshot(raw, corruptKey);
+    return {
+      state: createInitialWorkspaceState(),
+      corruptedRaw: raw,
+      quarantinedKey,
+      droppedWeavesCount: 0,
+    };
+  }
+}
+
+export function loadWorkspace(storageKey: string = WORKSPACE_STORAGE_KEY): WorkspaceState {
+  return loadWorkspaceSafe(storageKey).state;
 }
 
 export function saveWorkspace(state: WorkspaceState, storageKey: string = WORKSPACE_STORAGE_KEY): boolean {

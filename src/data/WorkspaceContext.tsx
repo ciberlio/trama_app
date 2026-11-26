@@ -8,18 +8,28 @@ import {
   type WorkspaceComment,
 } from '../types/lienzo';
 import { newId } from '../utils/ids';
+import {
+  assertPlainWorkspaceObject,
+  clearCorruptSnapshot,
+  downloadRawEmergencyBackup,
+  exitQuarantine,
+  hasCorruptSnapshot,
+  readCorruptSnapshot,
+  shouldRunMediaGc,
+} from '../utils/emergencyBackup';
 import { clearAllMedia, gcUnusedMedia } from './mediaStore';
 import { createStorageAdapter, WORKSPACE_STORAGE_KEY } from './storageAdapter';
 import {
   collectReferencedMediaUris,
   createInitialWorkspaceState,
-  loadWorkspace,
+  loadWorkspaceSafe,
   migrateWorkspace,
   type CardLabelDef,
   type DeckPanelItem,
   type HiloViewMode,
   type HubHabit,
   type HubTask,
+  type LoadWorkspaceSafeResult,
   type PocketItem,
   type ViewLens,
   type WeaveCardNode,
@@ -49,11 +59,22 @@ import {
   type HiloUiPrefsPatch,
 } from './workspaceOps';
 
+export interface CorruptedSnapshotInfo {
+  raw: string;
+  quarantinedKey: string | null;
+}
+
 export interface WorkspaceContextValue {
   state: WorkspaceState;
   quotaError: boolean;
   clearQuotaError: () => void;
   externalChangeDetected: boolean;
+  corruptedSnapshot: CorruptedSnapshotInfo | null;
+  hasCorruptCopy: boolean;
+  sanitizedNoticeCount: number;
+  downloadCorruptedBackup: () => void;
+  discardCorruptCopy: () => void;
+  startFreshAfterCorruption: () => void;
   registerBeforeFlush: (hook: () => void) => () => void;
   // Hilo lifecycle
   createWeave: (
@@ -115,12 +136,25 @@ export interface WorkspaceContextValue {
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<WorkspaceState>(() => loadWorkspace());
+  const [bootResult] = useState<LoadWorkspaceSafeResult>(() => loadWorkspaceSafe());
+  const [state, setState] = useState<WorkspaceState>(() => bootResult.state);
   const [quotaError, setQuotaError] = useState(false);
   const [externalChangeDetected, setExternalChangeDetected] = useState(false);
+  const [corruptedSnapshot, setCorruptedSnapshot] = useState<CorruptedSnapshotInfo | null>(() =>
+    bootResult.corruptedRaw !== null
+      ? { raw: bootResult.corruptedRaw, quarantinedKey: bootResult.quarantinedKey }
+      : null
+  );
+  const [sanitizedNoticeCount, setSanitizedNoticeCount] = useState<number>(
+    () => bootResult.droppedWeavesCount
+  );
+  const [hasCorruptCopy, setHasCorruptCopy] = useState<boolean>(() => hasCorruptSnapshot());
 
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const corruptedSnapshotRef = useRef(corruptedSnapshot);
+  corruptedSnapshotRef.current = corruptedSnapshot;
 
   const isFirstRenderRef = useRef(true);
 
@@ -128,19 +162,32 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   if (!adapterRef.current) {
     adapterRef.current = createStorageAdapter({
       storageKey: WORKSPACE_STORAGE_KEY,
-      onQuotaExceeded: () => setQuotaError(true),
+      onQuotaExceeded: () => {
+        setHasCorruptCopy(hasCorruptSnapshot());
+        setQuotaError(true);
+      },
       onExternalChange: () => setExternalChangeDetected(true),
     });
+    if (bootResult.corruptedRaw !== null) {
+      adapterRef.current.pauseWrites();
+    }
   }
 
   useEffect(() => {
     const adapter = adapterRef.current!;
     const detach = adapter.attachWindowListeners();
 
-    // GC seguro de IndexedDB al iniciar (margen 24h + lock multi-pestaña)
-    void gcUnusedMedia(collectReferencedMediaUris(stateRef.current)).catch(() => {
-      // Ignorar si IndexedDB no está disponible
-    });
+    // GC seguro de IndexedDB al iniciar (C2 / N1: omitido si hay corrupción o escrituras pausadas)
+    if (
+      shouldRunMediaGc({
+        corrupted: corruptedSnapshotRef.current !== null,
+        paused: adapter.isPaused(),
+      })
+    ) {
+      void gcUnusedMedia(collectReferencedMediaUris(stateRef.current)).catch(() => {
+        // Ignorar si IndexedDB no está disponible
+      });
+    }
 
     return () => {
       adapter.flush();
@@ -419,10 +466,69 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => ({ ...prev, pocket: prev.pocket.filter((p) => p.id !== id) }));
   }, []);
 
+  const downloadCorruptedBackup = useCallback(() => {
+    const raw = corruptedSnapshotRef.current?.raw ?? readCorruptSnapshot();
+    if (raw !== null) {
+      downloadRawEmergencyBackup(raw);
+    }
+  }, []);
+
+  const discardCorruptCopy = useCallback(() => {
+    clearCorruptSnapshot();
+    setSanitizedNoticeCount(0);
+    setHasCorruptCopy(false);
+  }, []);
+
+  const startFreshAfterCorruption = useCallback(() => {
+    const fresh = createInitialWorkspaceState();
+    if (adapterRef.current) {
+      exitQuarantine({
+        adapter: adapterRef.current,
+        serialize: () => JSON.stringify(fresh),
+        clearCorrupt: clearCorruptSnapshot,
+      });
+    } else {
+      clearCorruptSnapshot();
+    }
+    corruptedSnapshotRef.current = null;
+    setCorruptedSnapshot(null);
+    setSanitizedNoticeCount(0);
+    setHasCorruptCopy(false);
+    setQuotaError(false);
+    setState(fresh);
+    void gcUnusedMedia(collectReferencedMediaUris(fresh)).catch(() => {
+      // Ignorar si IndexedDB no está disponible
+    });
+  }, []);
+
   const replaceWorkspaceState = useCallback((raw: unknown) => {
-    const migrated = migrateWorkspace(raw);
+    // Orden estricto N3 / M3 / A6:
+    // 1. Validar objeto plano
+    const validated = assertPlainWorkspaceObject(raw);
+    // 2. Migrar a WorkspaceState
+    const migrated = migrateWorkspace(validated);
+    // 3. Si venimos de cuarentena, salir serializando `migrated` directamente (nunca stateRef.current)
+    const wasCorrupted = corruptedSnapshotRef.current !== null;
+    if (wasCorrupted && adapterRef.current) {
+      exitQuarantine({
+        adapter: adapterRef.current,
+        serialize: () => JSON.stringify(migrated),
+        clearCorrupt: clearCorruptSnapshot,
+      });
+    }
+    // 4. Limpiar estado de cuarentena y actualizar React state
+    corruptedSnapshotRef.current = null;
+    setCorruptedSnapshot(null);
+    setSanitizedNoticeCount(0);
+    setHasCorruptCopy(hasCorruptSnapshot());
     setQuotaError(false);
     setState(migrated);
+    // 5. Recién después, ejecutar GC seguro de IndexedDB si salimos de cuarentena
+    if (wasCorrupted) {
+      void gcUnusedMedia(collectReferencedMediaUris(migrated)).catch(() => {
+        // Ignorar si IndexedDB no está disponible
+      });
+    }
   }, []);
 
   const resetAllData = useCallback(() => {
@@ -439,6 +545,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       quotaError,
       clearQuotaError,
       externalChangeDetected,
+      corruptedSnapshot,
+      hasCorruptCopy,
+      sanitizedNoticeCount,
+      downloadCorruptedBackup,
+      discardCorruptCopy,
+      startFreshAfterCorruption,
       registerBeforeFlush,
       createWeave,
       updateWeave,
@@ -476,6 +588,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       quotaError,
       clearQuotaError,
       externalChangeDetected,
+      corruptedSnapshot,
+      hasCorruptCopy,
+      sanitizedNoticeCount,
+      downloadCorruptedBackup,
+      discardCorruptCopy,
+      startFreshAfterCorruption,
       registerBeforeFlush,
       createWeave,
       updateWeave,

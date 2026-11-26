@@ -81,13 +81,32 @@ export const ES = {
   'nav.sampleHilo': 'Hilo de ejemplo',
   'nav.toggleMenu': 'Abrir menú de navegación',
 
-  // Banners globales (P3 y Cuota)
+  // Banners globales (P3, Cuota, Cuarentena y Errores async)
   'banner.externalChange':
     'TRAMA se modificó en otra pestaña. Las escrituras de esta pestaña se pausaron para evitar sobrescribir datos.',
   'banner.reload': 'Recargar',
   'banner.quotaExceeded':
     'El almacenamiento local está lleno. Exporta un respaldo o elimina Hilos o archivos para liberar espacio.',
+  'banner.quotaWithCorruptCopy':
+    'El almacenamiento local está lleno y existe una copia de cuarentena ocupando espacio. Descárgala y descártala para liberar memoria.',
   'banner.dismiss': 'Entendido',
+  'banner.corruptTitle': 'Modo de protección: los datos guardados están dañados',
+  'banner.corruptBody':
+    'Se detectó un error al leer tu espacio guardado. Los cambios de esta sesión no se guardarán hasta que elijas una opción.',
+  'banner.corruptOnlyFullRestore':
+    'Solo «Restaurar respaldo completo (.json TRAMA)» desde el Hub sale del modo de protección. Las importaciones BoardOS, .md, .opml o .csv siguen sin guardarse mientras dure.',
+  'banner.corruptNoMediaNote':
+    'Nota: el respaldo crudo no incluye archivos binarios almacenados en IndexedDB.',
+  'banner.downloadCorrupt': 'Descargar datos originales (.json)',
+  'banner.startFresh': 'Empezar de cero',
+  'banner.corruptConfirmReset':
+    '¿Seguro que deseas empezar de cero? Se descartará la copia dañada y se reanudará el guardado con un espacio nuevo.',
+  'banner.sanitizedNotice':
+    'Se descartaron {count} Hilo(s) con estructura inválida al abrir TRAMA. Se guardó una copia de seguridad de los datos previos.',
+  'banner.downloadCopy': 'Descargar copia',
+  'banner.discardCopy': 'Descartar copia',
+  'banner.globalAsyncError':
+    'Ocurrió un error inesperado al procesar una acción en segundo plano. Si persiste, recarga o guarda un respaldo.',
 
   // Portada interactiva (/)
   'landing.eyebrow': '— TRAMA —',
