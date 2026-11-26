@@ -4,6 +4,7 @@ import {
   type EntramadoState,
   type HiloLienzoState,
   type LienzoObject,
+  type WorkspaceComment,
 } from '../types/lienzo';
 import { isMediaUri } from './mediaStore';
 import { WORKSPACE_STORAGE_KEY } from './storageAdapter';
@@ -194,6 +195,7 @@ export interface WeaveSpace {
   nodes: WeaveCardNode[];
   edges: WeaveEdge[];
   strokes: WeaveStroke[];
+  comments?: WorkspaceComment[];
   lienzo?: HiloLienzoState;
 }
 
@@ -659,6 +661,7 @@ function normalizeEntramado(raw: unknown): EntramadoState {
     positions: obj.positions && typeof obj.positions === 'object' && !Array.isArray(obj.positions) ? obj.positions : {},
     connections: Array.isArray(obj.connections) ? obj.connections : [],
     portals: Array.isArray(obj.portals) ? obj.portals : [],
+    comments: Array.isArray(obj.comments) ? obj.comments : [],
     viewport: {
       x: typeof vp.x === 'number' && Number.isFinite(vp.x) ? vp.x : 0,
       y: typeof vp.y === 'number' && Number.isFinite(vp.y) ? vp.y : 0,
@@ -675,6 +678,7 @@ function normalizeWeave(raw: WeaveSpace): WeaveSpace {
     nodes: Array.isArray(raw.nodes) ? raw.nodes : [],
     edges: Array.isArray(raw.edges) ? raw.edges : [],
     strokes: Array.isArray(raw.strokes) ? raw.strokes : [],
+    comments: Array.isArray(raw.comments) ? raw.comments : [],
     lienzo: normalizeLienzo(raw.lienzo),
   };
 }

@@ -77,14 +77,34 @@ export interface LienzoConnector extends ConnectorStyle {
   toId: string;
 }
 
-export interface LienzoComment {
+export interface CommentReply {
+  id: string;
+  text: string;
+  createdAt: number;
+}
+
+export type CommentAnchorKind = 'object' | 'card' | 'hilo' | 'portal' | 'folder';
+
+export interface CommentAnchorTarget {
+  kind: CommentAnchorKind;
+  targetId: string;
+  offsetX?: number;
+  offsetY?: number;
+}
+
+export interface WorkspaceComment {
   id: string;
   x: number;
   y: number;
   text: string;
   createdAt: number;
+  updatedAt?: number;
   resolved?: boolean;
+  replies?: CommentReply[];
+  anchor?: CommentAnchorTarget;
 }
+
+export type LienzoComment = WorkspaceComment;
 
 export interface KanbanColumn {
   id: string;
@@ -304,6 +324,7 @@ export interface EntramadoState {
   positions: Record<string, EntramadoPosition>;
   connections: EntramadoConnection[];
   portals?: EntramadoPortal[];
+  comments?: WorkspaceComment[];
   viewport: LienzoViewport;
 }
 
@@ -312,6 +333,7 @@ export function createEmptyEntramadoState(): EntramadoState {
     positions: {},
     connections: [],
     portals: [],
+    comments: [],
     viewport: { x: 0, y: 0, zoom: 1 },
   };
 }

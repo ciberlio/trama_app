@@ -264,6 +264,18 @@ describe('exporters & importers (Etapa 4)', () => {
           color: '#2a9d8f',
         },
       ],
+      comments: [
+        {
+          id: 'ecmt-1',
+          x: 200,
+          y: 180,
+          text: 'Revisar dependencia entre portales',
+          createdAt: 1700000000000,
+          resolved: false,
+          anchor: { kind: 'portal', targetId: 'portal-1', offsetX: 30, offsetY: 20 },
+          replies: [{ id: 'r-1', text: 'Alineado en sprint 2', createdAt: 1700000050000 }],
+        },
+      ],
       viewport: { x: 10, y: 20, zoom: 0.9 },
     };
 
@@ -294,6 +306,13 @@ describe('exporters & importers (Etapa 4)', () => {
       endCap: 'circle',
       strokeWidth: 3,
     });
+    expect(restored.entramado.comments).toHaveLength(1);
+    expect(restored.entramado.comments?.[0]).toMatchObject({
+      id: 'ecmt-1',
+      text: 'Revisar dependencia entre portales',
+      anchor: { kind: 'portal', targetId: 'portal-1', offsetX: 30, offsetY: 20 },
+    });
+    expect(restored.entramado.comments?.[0].replies).toHaveLength(1);
     expect(restored.weaves[0].lienzo?.connectors[0]).toMatchObject({
       id: 'lc-1',
       curve: 'elbow',

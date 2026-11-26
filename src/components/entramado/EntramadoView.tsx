@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../Icon';
 import { ConnectorEditorPopover } from '../connectors/ConnectorEditorPopover';
 import { ConnectorSvgLayer, type RenderableConnector } from '../connectors/ConnectorSvgLayer';
+import { CommentPinLayer, type PendingCommentPin } from '../comments/CommentPinLayer';
+import { CommentsDrawer } from '../comments/CommentsDrawer';
 import {
   DEFAULT_CARD_LABELS,
   DEFAULT_DECK_PANELS,
@@ -15,6 +17,7 @@ import { useCanvasViewport } from '../../hooks/useCanvasViewport';
 import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../../hooks/useWorkspaceShortcuts';
 import { t } from '../../i18n/es';
 import type {
+  CommentAnchorTarget,
   ConnectorStyle,
   EntramadoConnection,
   EntramadoPortal,
@@ -22,6 +25,19 @@ import type {
   EntramadoPosition,
   EntramadoState,
 } from '../../types/lienzo';
+import {
+  addReplyInList,
+  computeCenterViewportForPoint,
+  countOpenComments,
+  createWorkspaceComment,
+  editCommentInList,
+  removeCommentInList,
+  removeReplyInList,
+  resolveCommentPins,
+  toggleResolveCommentInList,
+  type CommentAnchorRect,
+  type ResolvedCommentPin,
+} from '../../utils/commentsOps';
 import { newId } from '../../utils/ids';
 import { EntramadoPortalCard, PORTAL_MODE_OPTIONS } from './EntramadoPortalCard';
 
@@ -117,6 +133,7 @@ export function EntramadoView({
   }, [weaves]);
 
   const portals = entramado.portals ?? [];
+  const comments = entramado.comments ?? [];
 
   const {
     viewport,
@@ -127,6 +144,7 @@ export function EntramadoView({
     handleNativeWheel,
     zoomBy,
     fitToBounds,
+    setViewportCommitted,
   } = useCanvasViewport({
     initialViewport: entramado.viewport,
     onCommit: (nextVp) => {
@@ -212,6 +230,12 @@ export function EntramadoView({
   const [connectionPopupPos, setConnectionPopupPos] = useState<{ x: number; y: number } | null>(
     null
   );
+
+  // Etapa 6c: Comentarios con pines en Entramado (capa de anotación, solo visualización interna)
+  const [commentsDrawerOpen, setCommentsDrawerOpen] = useState(false);
+  const [commentMode, setCommentMode] = useState(false);
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [pendingCommentPin, setPendingCommentPin] = useState<PendingCommentPin | null>(null);
 
   const resolvedPositions = useMemo(() => {
     const map: Record<string, EntramadoPosition> = {};
@@ -330,6 +354,120 @@ export function EntramadoView({
     }
     return map;
   }, [activeWeaves, resolvedPositions, resolvedPortals, weaveById]);
+
+  const commentAnchorRects = useMemo(() => {
+    const map = new Map<string, CommentAnchorRect>();
+    for (const [id, rect] of connectableRects.entries()) {
+      map.set(id, { ...rect, label: rect.title });
+    }
+    for (const frame of folderFrames) {
+      map.set(frame.id, {
+        x: frame.x,
+        y: frame.y,
+        width: frame.width,
+        height: frame.height,
+        label: frame.name,
+      });
+    }
+    return map;
+  }, [connectableRects, folderFrames]);
+
+  const resolvedCommentPins = useMemo(
+    () => resolveCommentPins(comments, commentAnchorRects),
+    [comments, commentAnchorRects]
+  );
+
+  const openCommentsCount = useMemo(() => countOpenComments(comments), [comments]);
+
+  const clientToWorld = (clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return getViewportWorldCenter();
+    return {
+      x: Math.round((clientX - rect.left - viewport.x) / viewport.zoom),
+      y: Math.round((clientY - rect.top - viewport.y) / viewport.zoom),
+    };
+  };
+
+  const openPendingPinOnTarget = (
+    e: React.PointerEvent<HTMLDivElement>,
+    kind: CommentAnchorTarget['kind'],
+    targetId: string,
+    targetRect: { x: number; y: number; width: number; height: number },
+    targetLabel: string
+  ) => {
+    const world = clientToWorld(e.clientX, e.clientY);
+    const offsetX = Math.max(10, Math.min(targetRect.width - 10, world.x - targetRect.x));
+    const offsetY = Math.max(10, Math.min(targetRect.height - 10, world.y - targetRect.y));
+    setActiveCommentId(null);
+    setPendingCommentPin({
+      x: Math.round(targetRect.x + offsetX),
+      y: Math.round(targetRect.y + offsetY),
+      anchor: { kind, targetId, offsetX, offsetY },
+      targetLabel,
+    });
+  };
+
+  const handleCreateComment = (text: string, pin?: PendingCommentPin | null) => {
+    const center = getViewportWorldCenter();
+    const nextComment = createWorkspaceComment({
+      x: pin ? pin.x : center.x,
+      y: pin ? pin.y : center.y,
+      text,
+      anchor: pin?.anchor,
+    });
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      comments: [...(prev.comments ?? []), nextComment],
+    }));
+    setActiveCommentId(nextComment.id);
+    setPendingCommentPin(null);
+    setCommentMode(false);
+  };
+
+  const handleEditComment = (id: string, text: string) => {
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      comments: editCommentInList(prev.comments ?? [], id, text),
+    }));
+  };
+
+  const handleToggleResolveComment = (id: string) => {
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      comments: toggleResolveCommentInList(prev.comments ?? [], id),
+    }));
+  };
+
+  const handleDeleteComment = (id: string) => {
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      comments: removeCommentInList(prev.comments ?? [], id),
+    }));
+    setActiveCommentId((prev) => (prev === id ? null : prev));
+  };
+
+  const handleAddCommentReply = (commentId: string, text: string) => {
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      comments: addReplyInList(prev.comments ?? [], commentId, text),
+    }));
+  };
+
+  const handleDeleteCommentReply = (commentId: string, replyId: string) => {
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      comments: removeReplyInList(prev.comments ?? [], commentId, replyId),
+    }));
+  };
+
+  const handleFocusCommentPin = (pin: ResolvedCommentPin) => {
+    setActiveCommentId(pin.comment.id);
+    setPendingCommentPin(null);
+    const rect = containerRef.current?.getBoundingClientRect();
+    const w = rect?.width || 960;
+    const h = rect?.height || 540;
+    setViewportCommitted(computeCenterViewportForPoint(pin.x, pin.y, w, h, viewport.zoom));
+  };
 
   const activeConnections = useMemo(
     () =>
@@ -471,6 +609,18 @@ export function EntramadoView({
     setConnectionPopupPos(null);
     setSelectedPortalId(null);
 
+    if (commentMode) {
+      const pos = resolvedPositions[hilo.id] ?? { x: 80, y: 90 };
+      openPendingPinOnTarget(
+        e,
+        'hilo',
+        hilo.id,
+        { x: pos.x, y: pos.y, width: NODE_W, height: NODE_H },
+        hilo.title
+      );
+      return;
+    }
+
     if (connectMode) {
       handleConnectClick(hilo.id);
       return;
@@ -534,6 +684,20 @@ export function EntramadoView({
   ) => {
     e.stopPropagation();
     if (e.button !== 0 || connectMode) return;
+
+    if (commentMode) {
+      const frame = folderFrames.find((f) => f.id === folderId);
+      if (frame) {
+        openPendingPinOnTarget(
+          e,
+          'folder',
+          frame.id,
+          { x: frame.x, y: frame.y, width: frame.width, height: frame.height },
+          frame.name
+        );
+      }
+      return;
+    }
 
     setSelectedConnectionId(null);
     setConnectionPopupPos(null);
@@ -610,6 +774,18 @@ export function EntramadoView({
 
     setSelectedConnectionId(null);
     setConnectionPopupPos(null);
+
+    if (commentMode) {
+      const targetHilo = weaveById.get(portal.hiloId);
+      openPendingPinOnTarget(
+        e,
+        'portal',
+        portal.id,
+        { x: portal.x, y: portal.y, width: portal.width, height: portal.height },
+        `Portal: ${targetHilo?.title ?? 'Hilo'}`
+      );
+      return;
+    }
 
     if (connectMode) {
       handleConnectClick(portal.id);
@@ -771,6 +947,19 @@ export function EntramadoView({
       }
     },
     onEscape: () => {
+      if (pendingCommentPin || activeCommentId) {
+        setPendingCommentPin(null);
+        setActiveCommentId(null);
+        return;
+      }
+      if (commentMode) {
+        setCommentMode(false);
+        return;
+      }
+      if (commentsDrawerOpen) {
+        setCommentsDrawerOpen(false);
+        return;
+      }
       if (insertPortalOpen || selectedConnectionId) {
         setInsertPortalOpen(false);
         setSelectedConnectionId(null);
@@ -843,6 +1032,8 @@ export function EntramadoView({
             type="button"
             onClick={() => {
               setInsertPortalOpen(false);
+              setCommentMode(false);
+              setPendingCommentPin(null);
               setConnectMode((v) => {
                 if (v) {
                   setConnectFromId(null);
@@ -945,6 +1136,51 @@ export function EntramadoView({
             )}
           </div>
 
+          {/* Etapa 6c: Comentarios y modo Colocar pin en Entramado */}
+          <button
+            type="button"
+            onClick={() => {
+              setConnectMode(false);
+              setConnectFromId(null);
+              setPendingEdge(null);
+              setInsertPortalOpen(false);
+              setPendingCommentPin(null);
+              setCommentMode((v) => !v);
+            }}
+            className={`px-3 py-1.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+              commentMode
+                ? 'bg-[#ee7c2b] border-[#ee7c2b] text-white shadow-sm'
+                : 'bg-card border-border text-foreground hover:border-[#ee7c2b]/60'
+            }`}
+          >
+            <Icon name="push_pin" className="w-3.5 h-3.5" />
+            <span>{commentMode ? t('comments.pinModeActive') : t('comments.placePin')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCommentsDrawerOpen((v) => !v)}
+            className={`px-3 py-1.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 border transition-colors ${
+              commentsDrawerOpen
+                ? 'bg-[#2f2419] border-[#2f2419] text-[#fffaf2] shadow-sm'
+                : 'bg-card border-border text-foreground hover:border-[#2f2419]/50'
+            }`}
+          >
+            <Icon name="comment" className="w-3.5 h-3.5" />
+            <span>{t('comments.title')}</span>
+            {openCommentsCount > 0 && (
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                  commentsDrawerOpen
+                    ? 'bg-[#ee7c2b] text-white'
+                    : 'bg-[#ee7c2b]/15 text-[#c45b12]'
+                }`}
+              >
+                {openCommentsCount}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             onClick={handleAutoOrganize}
@@ -992,6 +1228,23 @@ export function EntramadoView({
           </button>
         </div>
       </div>
+
+      {/* Contextual pin-placement banner */}
+      {commentMode && (
+        <div className="rounded-xl bg-[#ee7c2b]/12 border border-[#ee7c2b]/35 px-3.5 py-2 flex items-center justify-between gap-3 text-[12px] text-[#9a4308] font-medium">
+          <span>{t('comments.pinModeHint')}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setCommentMode(false);
+              setPendingCommentPin(null);
+            }}
+            className="text-[11px] font-bold underline"
+          >
+            {t('common.cancel')}
+          </button>
+        </div>
+      )}
 
       {/* Contextual connect banner */}
       {connectMode && !pendingEdge && (
@@ -1086,16 +1339,28 @@ export function EntramadoView({
         <div
           ref={containerRef}
           onPointerDown={(e) => {
+            if (commentMode && e.button === 0) {
+              const world = clientToWorld(e.clientX, e.clientY);
+              setActiveCommentId(null);
+              setPendingCommentPin({ x: world.x, y: world.y });
+              return;
+            }
             setSelectedConnectionId(null);
             setConnectionPopupPos(null);
             setSelectedPortalId(null);
             setInsertPortalOpen(false);
+            setActiveCommentId(null);
+            setPendingCommentPin(null);
             handleBackgroundPointerDown(e);
           }}
           onPointerMove={handleBackgroundPointerMove}
           onPointerUp={handleBackgroundPointerUp}
           className={`relative h-[64vh] min-h-[480px] rounded-2xl border border-[#e2cfb0] bg-[#f2e1c1] canvas-grid-dots overflow-hidden overscroll-contain select-none touch-none ${
-            isPanning ? 'cursor-grabbing' : connectMode ? 'cursor-crosshair' : 'cursor-grab'
+            isPanning
+              ? 'cursor-grabbing'
+              : connectMode || commentMode
+                ? 'cursor-crosshair'
+                : 'cursor-grab'
           }`}
         >
           {/* World transform layer */}
@@ -1300,7 +1565,58 @@ export function EntramadoView({
                 onRestoreHilo={onRestoreHilo}
               />
             ))}
+
+            {/* 5. Etapa 6c: Pines de comentarios anclados o libres */}
+            <CommentPinLayer
+              pins={resolvedCommentPins}
+              activeCommentId={activeCommentId}
+              pendingPin={pendingCommentPin}
+              zoom={viewport.zoom}
+              onSelectPin={(id) => {
+                setPendingCommentPin(null);
+                setActiveCommentId(id);
+              }}
+              onSubmitPendingPin={(text) => handleCreateComment(text, pendingCommentPin)}
+              onCancelPendingPin={() => setPendingCommentPin(null)}
+              onEditComment={handleEditComment}
+              onToggleResolve={handleToggleResolveComment}
+              onDeleteComment={handleDeleteComment}
+              onAddReply={handleAddCommentReply}
+              onDeleteReply={handleDeleteCommentReply}
+            />
           </div>
+
+          {/* Drawer flotante de Comentarios en Entramado */}
+          {commentsDrawerOpen && (
+            <CommentsDrawer
+              style={{
+                position: 'absolute',
+                top: 12,
+                right: 12,
+                zIndex: 70,
+                maxHeight: 'calc(100% - 24px)',
+              }}
+              pins={resolvedCommentPins}
+              activeCommentId={activeCommentId}
+              pinMode={commentMode}
+              onTogglePinMode={() => {
+                setConnectMode(false);
+                setPendingCommentPin(null);
+                setCommentMode((v) => !v);
+              }}
+              onClose={() => {
+                setCommentsDrawerOpen(false);
+                setCommentMode(false);
+              }}
+              onCreateComment={(text) => handleCreateComment(text, null)}
+              onFocusComment={handleFocusCommentPin}
+              onEditComment={handleEditComment}
+              onToggleResolve={handleToggleResolveComment}
+              onDeleteComment={handleDeleteComment}
+              onAddReply={handleAddCommentReply}
+              onDeleteReply={handleDeleteCommentReply}
+            />
+          )}
 
           {/* Bottom hint pill */}
           <div className="pointer-events-none absolute bottom-3 left-3 px-3 py-1 rounded-full bg-[#fffaf2]/90 border border-[#e2cfb0] text-[11px] font-medium text-[#7a6855] shadow-sm">

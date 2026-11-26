@@ -67,8 +67,9 @@ import type {
   WeaveFolder,
   WeaveSpace,
 } from '../../data/store';
-import { t } from '../../i18n/es';
+import { getLienzoTypeLabel, t } from '../../i18n/es';
 import type {
+  CommentAnchorTarget,
   ConnectorStyle,
   FocusSpace,
   FocusSpaceMode,
@@ -78,11 +79,22 @@ import type {
   LienzoObject,
   LienzoObjectType,
   LienzoViewport,
+  WorkspaceComment,
 } from '../../types/lienzo';
 import { newId, remapIds } from '../../utils/ids';
 import { resolveDeckSubViews } from '../../utils/liveMiniViews';
 import { isEditableTarget, useOutsideMenuDismiss } from '../../hooks/useWorkspaceShortcuts';
 import { remapDarkColorOr, remapLienzoObjectColors } from '../../utils/paletteRemap';
+import {
+  computeCenterViewportForPoint,
+  countOpenComments,
+  createWorkspaceComment,
+  resolveCommentPins,
+  type CommentAnchorRect,
+  type ResolvedCommentPin,
+} from '../../utils/commentsOps';
+import { CommentPinLayer, type PendingCommentPin } from '../comments/CommentPinLayer';
+import { CommentsDrawer } from '../comments/CommentsDrawer';
 import { ConnectorEditorPopover } from '../connectors/ConnectorEditorPopover';
 import { ConnectorSvgLayer, type RenderableConnector } from '../connectors/ConnectorSvgLayer';
 import { CanvasObjectView } from './CanvasObjectView';
@@ -141,7 +153,7 @@ export interface LienzoWorkspaceProps {
   onSaveToPocket?: (obj: LienzoObject) => void;
 }
 
-type ToolMode = 'select' | 'pan' | 'draw' | 'erase' | 'connect';
+type ToolMode = 'select' | 'pan' | 'draw' | 'erase' | 'connect' | 'comment';
 
 function isContainerType(type: LienzoObjectType): boolean {
   return type === 'frame' || type === 'swimlanes' || type === 'matrix';
@@ -297,7 +309,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     const [activeDrawer, setActiveDrawer] = useState<'comments' | 'history' | null>(null);
     const [spacesOpen, setSpacesOpen] = useState(false);
     const [activeSpaceId, setActiveSpaceId] = useState<string | null>(null);
-    const [commentInput, setCommentInput] = useState('');
+    const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+    const [pendingCommentPin, setPendingCommentPin] = useState<PendingCommentPin | null>(null);
     const [toast, setToast] = useState<{
       message: string;
       actionLabel?: string;
@@ -985,6 +998,30 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         return;
       }
       e.stopPropagation();
+      if (tool === 'comment') {
+        if (readOnly) return;
+        const targetObj = lienzoRef.current.objects.find((o) => o.id === id);
+        const rect = canvasRef.current?.getBoundingClientRect();
+        const vp = viewportRef.current;
+        if (targetObj && rect) {
+          const wx = Math.round((e.clientX - rect.left - vp.x) / vp.zoom);
+          const wy = Math.round((e.clientY - rect.top - vp.y) / vp.zoom);
+          const anchor: CommentAnchorTarget = {
+            kind: 'object',
+            targetId: targetObj.id,
+            offsetX: Math.max(8, Math.min(targetObj.width - 8, wx - targetObj.x)),
+            offsetY: Math.max(8, Math.min(targetObj.height - 8, wy - targetObj.y)),
+          };
+          setActiveCommentId(null);
+          setPendingCommentPin({
+            x: Math.round(targetObj.x + (anchor.offsetX ?? 12)),
+            y: Math.round(targetObj.y + (anchor.offsetY ?? 12)),
+            anchor,
+            targetLabel: targetObj.title || getLienzoTypeLabel(targetObj.type),
+          });
+        }
+        return;
+      }
       if (tool === 'erase') {
         handleDeleteObject(id);
         return;
@@ -1058,6 +1095,16 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         };
         return;
       }
+      if (tool === 'comment' && !readOnly) {
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const vp = viewportRef.current;
+        const wx = Math.round((e.clientX - rect.left - vp.x) / vp.zoom);
+        const wy = Math.round((e.clientY - rect.top - vp.y) / vp.zoom);
+        setActiveCommentId(null);
+        setPendingCommentPin({ x: wx, y: wy });
+        return;
+      }
       if (tool === 'draw' && !readOnly) {
         const rect = canvasRef.current?.getBoundingClientRect();
         if (!rect) return;
@@ -1083,8 +1130,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       setSelectedId(null);
       setSelectedConnectorId(null);
       setConnectorPopupPos(null);
+      setActiveCommentId(null);
+      setPendingCommentPin(null);
       setSpacesOpen(false);
-      setActiveDrawer(null);
+      if (activeDrawer !== 'comments') {
+        setActiveDrawer(null);
+      }
       dragState.current = {
         kind: 'pan',
         startX: e.clientX,
@@ -1299,12 +1350,15 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       return () => el.removeEventListener('wheel', onNativeWheel);
     }, [onViewportCommit]);
 
-    useOutsideMenuDismiss(Boolean(spacesOpen || activeDrawer || selectedConnectorId), () => {
-      setSpacesOpen(false);
-      setActiveDrawer(null);
-      setSelectedConnectorId(null);
-      setConnectorPopupPos(null);
-    });
+    useOutsideMenuDismiss(
+      Boolean(spacesOpen || activeDrawer === 'history' || selectedConnectorId),
+      () => {
+        setSpacesOpen(false);
+        if (activeDrawer === 'history') setActiveDrawer(null);
+        setSelectedConnectorId(null);
+        setConnectorPopupPos(null);
+      }
+    );
 
     // Keyboard shortcuts with strict editing guards
     useEffect(() => {
@@ -1321,6 +1375,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           if (templatesModalOpen) {
             e.preventDefault();
             setTemplatesModalOpen(false);
+            return;
+          }
+          if (pendingCommentPin || activeCommentId) {
+            e.preventDefault();
+            setPendingCommentPin(null);
+            setActiveCommentId(null);
             return;
           }
           if (spacesOpen || activeDrawer || selectedConnectorId) {
@@ -1389,7 +1449,112 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       activeDrawer,
       tool,
       connectFromId,
+      pendingCommentPin,
+      activeCommentId,
     ]);
+
+    // Comentarios con pines anclados a objetos o coordenadas (Etapa 6c — H1 Undo/Redo)
+    const openCommentsCount = useMemo(
+      () => countOpenComments(lienzo.comments),
+      [lienzo.comments]
+    );
+
+    const handleAddComment = useCallback(
+      (text: string, pin?: PendingCommentPin | null) => {
+        if (readOnly) return;
+        const center = getViewportCenter();
+        const comment = createWorkspaceComment({
+          x: pin ? pin.x : center.x,
+          y: pin ? pin.y : center.y,
+          text,
+          anchor: pin?.anchor,
+        });
+        dispatchCommand({ type: 'addComment', comment });
+        setActiveCommentId(comment.id);
+        setPendingCommentPin(null);
+        if (tool === 'comment') setTool('select');
+      },
+      [readOnly, getViewportCenter, dispatchCommand, tool]
+    );
+
+    const patchCommentById = useCallback(
+      (id: string, buildAfter: (prev: WorkspaceComment) => Partial<WorkspaceComment>) => {
+        if (readOnly) return;
+        const current = lienzoRef.current.comments.find((c) => c.id === id);
+        if (!current) return;
+        const after = buildAfter(current);
+        const before: Partial<WorkspaceComment> = {};
+        for (const key of Object.keys(after) as (keyof WorkspaceComment)[]) {
+          (before as Record<string, unknown>)[key] = current[key];
+        }
+        dispatchCommand({ type: 'patchComment', id, before, after });
+      },
+      [readOnly, dispatchCommand]
+    );
+
+    const handleEditComment = useCallback(
+      (id: string, text: string) => {
+        const clean = text.trim();
+        if (!clean) return;
+        patchCommentById(id, () => ({ text: clean, updatedAt: Date.now() }));
+      },
+      [patchCommentById]
+    );
+
+    const handleToggleResolveComment = useCallback(
+      (id: string) => {
+        patchCommentById(id, (prev) => ({ resolved: !prev.resolved, updatedAt: Date.now() }));
+      },
+      [patchCommentById]
+    );
+
+    const handleDeleteComment = useCallback(
+      (id: string) => {
+        if (readOnly) return;
+        const current = lienzoRef.current.comments.find((c) => c.id === id);
+        if (!current) return;
+        dispatchCommand({ type: 'removeComment', comment: current });
+        setActiveCommentId((prev) => (prev === id ? null : prev));
+      },
+      [readOnly, dispatchCommand]
+    );
+
+    const handleAddCommentReply = useCallback(
+      (commentId: string, text: string) => {
+        const clean = text.trim();
+        if (!clean) return;
+        const now = Date.now();
+        patchCommentById(commentId, (prev) => ({
+          replies: [...(prev.replies ?? []), { id: newId('rpl'), text: clean, createdAt: now }],
+          updatedAt: now,
+        }));
+      },
+      [patchCommentById]
+    );
+
+    const handleDeleteCommentReply = useCallback(
+      (commentId: string, replyId: string) => {
+        patchCommentById(commentId, (prev) => ({
+          replies: (prev.replies ?? []).filter((r) => r.id !== replyId),
+          updatedAt: Date.now(),
+        }));
+      },
+      [patchCommentById]
+    );
+
+    const handleFocusCommentPin = useCallback(
+      (pin: ResolvedCommentPin) => {
+        setActiveCommentId(pin.comment.id);
+        setPendingCommentPin(null);
+        const rect = canvasRef.current?.getBoundingClientRect();
+        const w = rect?.width || canvasSize.width;
+        const h = rect?.height || canvasSize.height;
+        commitViewport(
+          computeCenterViewportForPoint(pin.x, pin.y, w, h, viewportRef.current.zoom)
+        );
+      },
+      [canvasSize.width, canvasSize.height, commitViewport]
+    );
 
     // Spaces helpers
     const spaces = lienzo.spaces || [];
@@ -1504,6 +1669,25 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       return spaces.map((s) => (s.id === spaceTransient.id ? { ...s, ...spaceTransient } : s));
     }, [spaces, spaceTransient]);
 
+    const commentAnchorRects = useMemo(() => {
+      const map = new Map<string, CommentAnchorRect>();
+      for (const o of renderedObjects) {
+        map.set(o.id, {
+          x: o.x,
+          y: o.y,
+          width: o.width,
+          height: o.height,
+          label: o.title || getLienzoTypeLabel(o.type),
+        });
+      }
+      return map;
+    }, [renderedObjects]);
+
+    const resolvedCommentPins = useMemo(
+      () => resolveCommentPins(lienzo.comments, commentAnchorRects),
+      [lienzo.comments, commentAnchorRects]
+    );
+
     const selectedObj = lienzo.objects.find((o) => o.id === selectedId) || null;
     const selectedConnector =
       lienzo.connectors.find((c) => c.id === selectedConnectorId) || null;
@@ -1543,7 +1727,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             style={{
               cursor: isPanning
                 ? 'grabbing'
-                : tool === 'pan'
+                : tool === 'comment'
+                  ? 'crosshair'
+                  : tool === 'pan'
                   ? 'grab'
                   : tool === 'draw'
                     ? 'crosshair'
@@ -1677,6 +1863,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                   color: '#756357',
                 }}
                 onSelect={(connId, clientPos) => {
+                  if (tool === 'comment') return;
                   if (tool === 'erase') {
                     handleDeleteConnector(connId);
                     return;
@@ -1765,6 +1952,26 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     cardLabels={cardLabels}
                   />
                 ))}
+
+              {/* Capa de pines de comentarios anclados a objetos o coordenadas (Etapa 6c) */}
+              <CommentPinLayer
+                pins={resolvedCommentPins}
+                activeCommentId={activeCommentId}
+                pendingPin={pendingCommentPin}
+                zoom={viewport.zoom}
+                readOnly={readOnly}
+                onSelectPin={(id) => {
+                  setPendingCommentPin(null);
+                  setActiveCommentId(id);
+                }}
+                onSubmitPendingPin={(text) => handleAddComment(text, pendingCommentPin)}
+                onCancelPendingPin={() => setPendingCommentPin(null)}
+                onEditComment={handleEditComment}
+                onToggleResolve={handleToggleResolveComment}
+                onDeleteComment={handleDeleteComment}
+                onAddReply={handleAddCommentReply}
+                onDeleteReply={handleDeleteCommentReply}
+              />
             </div>
 
             {/* Optional Top Center Pill */}
@@ -2613,11 +2820,14 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
               </button>
               <button
                 type="button"
-                className={`bottom-bar-item ${activeDrawer === 'comments' ? 'active' : ''}`}
+                className={`bottom-bar-item ${activeDrawer === 'comments' || tool === 'comment' ? 'active' : ''}`}
                 onClick={() => setActiveDrawer((d) => (d === 'comments' ? null : 'comments'))}
               >
                 <MessageSquare size={14} />
-                <span>{t('lienzo.bar.comments')}</span>
+                <span>
+                  {t('lienzo.bar.comments')}
+                  {openCommentsCount > 0 ? ` (${openCommentsCount})` : ''}
+                </span>
               </button>
               <button
                 type="button"
@@ -2645,7 +2855,24 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 onLayer={handleLayerObject}
                 onAddStickyInside={handleAddStickyInside}
                 onArrangeInside={handleArrangeInside}
-                onOpenComments={() => setActiveDrawer('comments')}
+                onOpenComments={() => {
+                  setActiveDrawer('comments');
+                  if (!readOnly) {
+                    const anchor: CommentAnchorTarget = {
+                      kind: 'object',
+                      targetId: selectedObj.id,
+                      offsetX: Math.max(12, selectedObj.width - 14),
+                      offsetY: 14,
+                    };
+                    setActiveCommentId(null);
+                    setPendingCommentPin({
+                      x: Math.round(selectedObj.x + (anchor.offsetX ?? 12)),
+                      y: Math.round(selectedObj.y + (anchor.offsetY ?? 14)),
+                      anchor,
+                      targetLabel: selectedObj.title || getLienzoTypeLabel(selectedObj.type),
+                    });
+                  }
+                }}
                 onClose={() => setSelectedId(null)}
               />
             )}
@@ -2706,90 +2933,45 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             )}
 
             {/* Comments / History Drawer */}
-            {activeDrawer && (
+            {activeDrawer === 'comments' && (
+              <CommentsDrawer
+                className="floating-panel side-drawer"
+                style={{ padding: 12 }}
+                pins={resolvedCommentPins}
+                activeCommentId={activeCommentId}
+                pinMode={tool === 'comment'}
+                readOnly={readOnly}
+                onTogglePinMode={() => {
+                  setPendingCommentPin(null);
+                  setTool((prev) => (prev === 'comment' ? 'select' : 'comment'));
+                }}
+                onClose={() => {
+                  setActiveDrawer(null);
+                  if (tool === 'comment') setTool('select');
+                }}
+                onCreateComment={(text) => handleAddComment(text, null)}
+                onFocusComment={handleFocusCommentPin}
+                onEditComment={handleEditComment}
+                onToggleResolve={handleToggleResolveComment}
+                onDeleteComment={handleDeleteComment}
+                onAddReply={handleAddCommentReply}
+                onDeleteReply={handleDeleteCommentReply}
+              />
+            )}
+            {activeDrawer === 'history' && (
               <div
                 data-menu-root
                 className="floating-panel side-drawer"
                 onPointerDown={(e) => e.stopPropagation()}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10, fontWeight: 600 }}>
-                  <span>
-                    {activeDrawer === 'comments' ? t('lienzo.drawer.comments') : t('lienzo.drawer.history')}
-                  </span>
+                  <span>{t('lienzo.drawer.history')}</span>
                   <button type="button" className="icon-btn-sm" onClick={() => setActiveDrawer(null)}>
                     {t('common.close')}
                   </button>
                 </div>
 
-                {activeDrawer === 'comments' ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <input
-                        type="text"
-                        className="board-title-input"
-                        placeholder={t('lienzo.drawer.addCommentPlaceholder')}
-                        value={commentInput}
-                        readOnly={readOnly}
-                        onChange={(e) => setCommentInput(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="pill-btn-primary"
-                        disabled={readOnly}
-                        onClick={() => {
-                          if (!commentInput.trim()) return;
-                          dispatchCommand({
-                            type: 'addComment',
-                            comment: {
-                              id: newId('cmt'),
-                              x: 0,
-                              y: 0,
-                              text: commentInput.trim(),
-                              createdAt: Date.now(),
-                            },
-                          });
-                          setCommentInput('');
-                        }}
-                      >
-                        {t('lienzo.drawer.add')}
-                      </button>
-                    </div>
-                    {lienzo.comments.length === 0 ? (
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {t('lienzo.drawer.noComments')}
-                      </div>
-                    ) : (
-                      lienzo.comments.map((c) => (
-                        <div
-                          key={c.id}
-                          style={{
-                            padding: 8,
-                            background: 'var(--bg-surface-2)',
-                            border: '1px solid var(--border-subtle)',
-                            borderRadius: 6,
-                            fontSize: 12,
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            gap: 6,
-                          }}
-                        >
-                          <span>{c.text}</span>
-                          {!readOnly && (
-                            <button
-                              type="button"
-                              className="icon-btn-sm danger"
-                              style={{ padding: '0 4px' }}
-                              onClick={() => dispatchCommand({ type: 'removeComment', comment: c })}
-                            >
-                              ×
-                            </button>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {undoStack.length === 0 ? (
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {t('lienzo.drawer.noHistory')}
@@ -2820,7 +3002,6 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       </>
                     )}
                   </div>
-                )}
               </div>
             )}
 
