@@ -577,6 +577,63 @@ export function SpacePage() {
     </button>
   );
 
+  const vistasLeftTools = (
+    <>
+      <button
+        type="button"
+        disabled={!vistasHistory.canUndo}
+        onClick={handleVistasUndo}
+        aria-label={t('space.undo')}
+        title={
+          vistasHistory.canUndo
+            ? `${t('space.undo')} (${vistasHistory.undoCount})`
+            : t('space.undo')
+        }
+        className="w-9 h-9 rounded-xl flex items-center justify-center text-foreground hover:bg-primary/15 disabled:opacity-35 disabled:hover:bg-transparent transition-opacity"
+      >
+        <Icon name="undo" className="w-[18px] h-[18px]" />
+      </button>
+      <button
+        type="button"
+        disabled={!vistasHistory.canRedo}
+        onClick={handleVistasRedo}
+        aria-label={t('space.redo')}
+        title={
+          vistasHistory.canRedo
+            ? `${t('space.redo')} (${vistasHistory.redoCount})`
+            : t('space.redo')
+        }
+        className="w-9 h-9 rounded-xl flex items-center justify-center text-foreground hover:bg-primary/15 disabled:opacity-35 disabled:hover:bg-transparent transition-opacity"
+      >
+        <Icon name="redo" className="w-[18px] h-[18px]" />
+      </button>
+      <button
+        type="button"
+        onClick={() => setCommentsDrawerOpen((v) => !v)}
+        aria-label={t('comments.title')}
+        title={t('comments.title')}
+        className={`relative w-9 h-9 rounded-xl flex items-center justify-center transition-colors ${
+          commentsDrawerOpen || commentPinMode
+            ? 'bg-[#ee7c2b] text-white shadow-sm'
+            : 'text-foreground hover:bg-primary/15'
+        }`}
+      >
+        <Icon name="comment" className="w-[18px] h-[18px]" />
+        {hiloOpenCommentsCount > 0 && (
+          <span
+            className={`absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full text-[9.5px] font-extrabold flex items-center justify-center shadow-sm ${
+              commentsDrawerOpen || commentPinMode
+                ? 'bg-[#2f2419] text-[#fffaf2]'
+                : 'bg-[#ee7c2b] text-white'
+            }`}
+          >
+            {hiloOpenCommentsCount}
+          </span>
+        )}
+      </button>
+    </>
+  );
+
   return (
     <div className="h-screen w-full flex overflow-hidden bg-background">
       {/* Left Workspace Sidebar (Picture 3) */}
@@ -985,54 +1042,9 @@ export function SpacePage() {
               commitVistasChange(nodes, edges, strokes, lastView)
             }
             topLeftSlot={topLeftControls}
+            leftToolbarSlot={vistasLeftTools}
             topRightSlot={
               <div className="relative flex items-center gap-1.5 p-1 rounded-full bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
-                <div className="flex items-center gap-0.5 pr-1 border-r border-border/80">
-                  <button
-                    type="button"
-                    disabled={!vistasHistory.canUndo}
-                    onClick={handleVistasUndo}
-                    aria-label={t('space.undo')}
-                    title={
-                      vistasHistory.canUndo
-                        ? `${t('space.undo')} (${vistasHistory.undoCount})`
-                        : t('space.undo')
-                    }
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-foreground hover:bg-black/5 disabled:opacity-35 disabled:hover:bg-transparent transition-opacity"
-                  >
-                    <Icon name="undo" className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!vistasHistory.canRedo}
-                    onClick={handleVistasRedo}
-                    aria-label={t('space.redo')}
-                    title={
-                      vistasHistory.canRedo
-                        ? `${t('space.redo')} (${vistasHistory.redoCount})`
-                        : t('space.redo')
-                    }
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-foreground hover:bg-black/5 disabled:opacity-35 disabled:hover:bg-transparent transition-opacity"
-                  >
-                    <Icon name="redo" className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCommentsDrawerOpen((v) => !v)}
-                    aria-label={t('comments.title')}
-                    title={t('comments.title')}
-                    className={`relative h-7 px-2 rounded-full inline-flex items-center gap-1 text-[11px] font-bold transition-colors ${
-                      commentsDrawerOpen || commentPinMode
-                        ? 'bg-[#ee7c2b] text-white'
-                        : 'text-foreground hover:bg-black/5'
-                    }`}
-                  >
-                    <Icon name="comment" className="w-3.5 h-3.5" />
-                    {hiloOpenCommentsCount > 0 && (
-                      <span className="text-[10px] leading-none">{hiloOpenCommentsCount}</span>
-                    )}
-                  </button>
-                </div>
                 <select
                   value={weave.folderId ?? ''}
                   onChange={(e) => updateWeave(weave.id, { folderId: e.target.value || null })}
@@ -1316,6 +1328,11 @@ export function SpacePage() {
               </div>
             }
           />
+          {(weave.lastView ?? 'mindmap') !== 'mindmap' && (
+            <div className="fixed md:absolute left-3 bottom-4 z-30 flex flex-col items-center gap-1 p-1.5 rounded-2xl bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.16)]">
+              {vistasLeftTools}
+            </div>
+          )}
           {commentsDrawerOpen && (
             <CommentsDrawer
               style={{

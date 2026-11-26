@@ -126,6 +126,7 @@ interface InteractiveWorkspaceProps {
   toolbarPosition?: 'bottom' | 'left';
   topLeftSlot?: React.ReactNode;
   topRightSlot?: React.ReactNode;
+  leftToolbarSlot?: React.ReactNode;
   lienzoButtonSlot?: React.ReactNode;
   initialViewport?: WorkspaceViewport;
   onViewportChange?: (viewport: WorkspaceViewport) => void;
@@ -188,6 +189,7 @@ export function InteractiveWorkspace({
   toolbarPosition = 'bottom',
   topLeftSlot,
   topRightSlot,
+  leftToolbarSlot,
   lienzoButtonSlot,
   initialViewport,
   onViewportChange,
@@ -4467,6 +4469,13 @@ export function InteractiveWorkspace({
                   >
                     <Icon name="search" className="w-5 h-5" />
                   </button>
+
+                  {leftToolbarSlot && (
+                    <>
+                      <div className="w-6 h-px bg-border/80 my-0.5" />
+                      {leftToolbarSlot}
+                    </>
+                  )}
 
                   {addMenuOpen && (
                     <div className="absolute left-12 top-0 w-52 rounded-2xl bg-white border border-border shadow-xl p-1.5 text-[12px]">
