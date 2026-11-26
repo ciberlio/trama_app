@@ -66,6 +66,57 @@ export interface MiniMapProjection {
   edges: MiniMapEdgeProjection[];
 }
 
+export interface MiniMapViewport {
+  zoom: number;
+  panX: number;
+  panY: number;
+}
+
+export const MINIMAP_MIN_ZOOM = 0.5;
+export const MINIMAP_MAX_ZOOM = 3;
+export const DEFAULT_MINIMAP_VIEWPORT: MiniMapViewport = {
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+};
+
+export function clampMiniMapZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.max(MINIMAP_MIN_ZOOM, Math.min(MINIMAP_MAX_ZOOM, Math.round(zoom * 100) / 100));
+}
+
+/**
+ * Aplica zoom interno al Mini-Mapa manteniendo fijo el punto focal `(focalX, focalY)`
+ * en coordenadas del `viewBox`.
+ */
+export function zoomMiniMapAroundPoint(
+  vp: MiniMapViewport,
+  factor: number,
+  focalX: number,
+  focalY: number
+): MiniMapViewport {
+  const nextZoom = clampMiniMapZoom(vp.zoom * factor);
+  if (nextZoom === vp.zoom) return vp;
+  const ratio = nextZoom / vp.zoom;
+  return {
+    zoom: nextZoom,
+    panX: Math.round((focalX - (focalX - vp.panX) * ratio) * 100) / 100,
+    panY: Math.round((focalY - (focalY - vp.panY) * ratio) * 100) / 100,
+  };
+}
+
+export function panMiniMap(
+  vp: MiniMapViewport,
+  dxSvg: number,
+  dySvg: number
+): MiniMapViewport {
+  return {
+    ...vp,
+    panX: Math.round((vp.panX + dxSvg) * 100) / 100,
+    panY: Math.round((vp.panY + dySvg) * 100) / 100,
+  };
+}
+
 /**
  * Proyecta las tarjetas y conexiones de un Hilo a un plano normalizado ligero
  * para visualización solo lectura (Mini-Mapa en Mini-Deck y Portales del Entramado).

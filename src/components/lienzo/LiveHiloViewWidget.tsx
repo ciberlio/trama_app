@@ -429,7 +429,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
     );
   }
 
-  // 3g. Mini-Mapa ligero solo visualización
+  // 3g. Mini-Mapa ligero solo visualización (con zoom/paneo interno en Lienzo, estático en Entramado)
   if (viewKind === 'mindmap') {
     return (
       <div
@@ -437,7 +437,11 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
       >
         {headerBar('mindmap')}
-        <LiveMiniMapView cards={filteredCards} edges={sourceHilo.edges} />
+        <LiveMiniMapView
+          cards={filteredCards}
+          edges={sourceHilo.edges}
+          interactive={!readOnly}
+        />
       </div>
     );
   }

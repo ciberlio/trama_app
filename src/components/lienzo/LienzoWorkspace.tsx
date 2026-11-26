@@ -1898,6 +1898,22 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                           className="tool-btn primary-fill"
                           onClick={() =>
                             addObject('hilo-view', {
+                              title: t('lienzo.add.liveMap'),
+                              viewKind: 'mindmap',
+                              sourceHiloId: hilo.id,
+                              width: 520,
+                              height: 320,
+                            })
+                          }
+                        >
+                          <Network size={13} />
+                          <span>{t('lienzo.add.liveMap')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn primary-fill"
+                          onClick={() =>
+                            addObject('hilo-view', {
                               title: t('lienzo.add.liveTable'),
                               viewKind: 'table',
                               sourceHiloId: hilo.id,

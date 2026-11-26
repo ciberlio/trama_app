@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { DeckPanelItem, WeaveCardNode, WeaveEdge } from '../../data/store';
 import {
   buildCalendarMonthGrid,
+  clampMiniMapZoom,
   computeMiniMapProjection,
+  DEFAULT_MINIMAP_VIEWPORT,
+  MINIMAP_MAX_ZOOM,
+  MINIMAP_MIN_ZOOM,
+  panMiniMap,
   resolveDeckSubViews,
+  zoomMiniMapAroundPoint,
 } from '../liveMiniViews';
 
 const mkCard = (overrides: Partial<WeaveCardNode> = {}): WeaveCardNode => ({
@@ -70,5 +76,24 @@ describe('liveMiniViews (Etapa 5c)', () => {
     const nov15 = grid.cells.find((c) => c.iso === '2026-11-15');
     expect(nov15?.inCurrentMonth).toBe(true);
     expect(nov15?.cards.map((c) => c.id)).toEqual(['c1', 'c2']);
+  });
+
+  it('acota zoom y mantiene invariante el punto focal al navegar el Mini-Mapa (Etapa 6a)', () => {
+    expect(clampMiniMapZoom(0.1)).toBe(MINIMAP_MIN_ZOOM);
+    expect(clampMiniMapZoom(8)).toBe(MINIMAP_MAX_ZOOM);
+    expect(clampMiniMapZoom(Number.NaN)).toBe(1);
+
+    const focalX = 200;
+    const focalY = 120;
+    const zoomed = zoomMiniMapAroundPoint(DEFAULT_MINIMAP_VIEWPORT, 2, focalX, focalY);
+    expect(zoomed.zoom).toBe(2);
+    // El punto del mundo (focalX, focalY) proyecta de nuevo a (focalX, focalY)
+    expect(focalX * zoomed.zoom + zoomed.panX).toBeCloseTo(focalX, 2);
+    expect(focalY * zoomed.zoom + zoomed.panY).toBeCloseTo(focalY, 2);
+
+    const panned = panMiniMap(zoomed, 35.5, -12.25);
+    expect(panned.zoom).toBe(2);
+    expect(panned.panX).toBeCloseTo(zoomed.panX + 35.5, 2);
+    expect(panned.panY).toBeCloseTo(zoomed.panY - 12.25, 2);
   });
 });

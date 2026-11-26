@@ -672,10 +672,18 @@ export function SpacePage() {
                     </button>
                   ))}
                 </div>
-                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-[12px] font-bold whitespace-nowrap bg-[#2a9d8f] text-white shadow-[0_4px_14px_rgba(42,157,143,0.36)] ring-2 ring-[#2a9d8f]/30 shrink-0">
-                  <Icon name="space_dashboard" className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span>{getViewLabel('lienzo')}</span>
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    lienzoRef.current?.flushAll();
+                    navigate('/hub?view=entramado');
+                  }}
+                  title={t('space.openEntramado')}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-[12px] font-bold whitespace-nowrap bg-[#2a9d8f] text-white shadow-[0_4px_14px_rgba(42,157,143,0.36)] hover:bg-[#23867a] ring-2 ring-[#2a9d8f]/30 transition-all shrink-0"
+                >
+                  <Icon name="hub" className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span>{t('hub.tab.entramado')}</span>
+                </button>
               </div>
               <div className="shrink-0 hidden sm:flex items-center gap-1.5 p-1 rounded-full bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
                 <select

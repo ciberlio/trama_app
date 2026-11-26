@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CardLabelDef,
   WeaveCardNode,
@@ -8,6 +8,10 @@ import { getPriorityLabel, getStatusLabel, t } from '../../i18n/es';
 import {
   buildCalendarMonthGrid,
   computeMiniMapProjection,
+  DEFAULT_MINIMAP_VIEWPORT,
+  panMiniMap,
+  zoomMiniMapAroundPoint,
+  type MiniMapViewport,
 } from '../../utils/liveMiniViews';
 
 function statusBadgeColor(status: WeaveCardNode['status']): string {
@@ -408,11 +412,98 @@ export const LiveMiniGalleryView: React.FC<{
 export const LiveMiniMapView: React.FC<{
   cards: WeaveCardNode[];
   edges: WeaveEdge[];
-}> = ({ cards, edges }) => {
+  interactive?: boolean;
+}> = ({ cards, edges, interactive = false }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [vp, setVp] = useState<MiniMapViewport>(DEFAULT_MINIMAP_VIEWPORT);
+  const [isPanning, setIsPanning] = useState(false);
+  const panStateRef = useRef<{
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    origVp: MiniMapViewport;
+    svgPerPxX: number;
+    svgPerPxY: number;
+  } | null>(null);
+
   const proj = useMemo(
     () => computeMiniMapProjection(cards, edges, 520, 300),
     [cards, edges]
   );
+
+  // Listener nativo de rueda no pasivo para hacer zoom interno sin afectar el Lienzo contenedor
+  useEffect(() => {
+    if (!interactive) return;
+    const el = containerRef.current;
+    if (!el) return;
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const focalX = ((e.clientX - rect.left) / rect.width) * proj.viewBoxWidth;
+      const focalY = ((e.clientY - rect.top) / rect.height) * proj.viewBoxHeight;
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      setVp((prev) => zoomMiniMapAroundPoint(prev, factor, focalX, focalY));
+    };
+
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [interactive, proj.viewBoxWidth, proj.viewBoxHeight, proj.nodes.length]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!interactive || e.button !== 0) return;
+    e.stopPropagation();
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignorar si el puntero no admite captura
+    }
+    panStateRef.current = {
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origVp: vp,
+      svgPerPxX: proj.viewBoxWidth / rect.width,
+      svgPerPxY: proj.viewBoxHeight / rect.height,
+    };
+    setIsPanning(true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pan = panStateRef.current;
+    if (!pan || pan.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const dxSvg = (e.clientX - pan.startClientX) * pan.svgPerPxX;
+    const dySvg = (e.clientY - pan.startClientY) * pan.svgPerPxY;
+    setVp(panMiniMap(pan.origVp, dxSvg, dySvg));
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const pan = panStateRef.current;
+    if (!pan || pan.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    panStateRef.current = null;
+    setIsPanning(false);
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignorar errores de captura
+    }
+  };
+
+  const stepZoom = (factor: number) => {
+    setVp((prev) =>
+      zoomMiniMapAroundPoint(prev, factor, proj.viewBoxWidth / 2, proj.viewBoxHeight / 2)
+    );
+  };
 
   if (proj.nodes.length === 0) {
     return (
@@ -424,16 +515,27 @@ export const LiveMiniMapView: React.FC<{
 
   return (
     <div
+      ref={containerRef}
+      onPointerDown={interactive ? handlePointerDown : undefined}
+      onPointerMove={interactive ? handlePointerMove : undefined}
+      onPointerUp={interactive ? handlePointerUp : undefined}
+      onPointerCancel={interactive ? handlePointerUp : undefined}
+      title={interactive ? t('lienzo.live.mapNavHint') : undefined}
       style={{
+        position: 'relative',
         flex: 1,
         minHeight: 0,
         borderRadius: 8,
         background: 'var(--canvas-bg, #f2e1c1)',
         border: '1px solid var(--border-subtle)',
         overflow: 'hidden',
+        overscrollBehavior: 'contain',
+        touchAction: interactive ? 'none' : undefined,
+        cursor: interactive ? (isPanning ? 'grabbing' : 'grab') : 'default',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        userSelect: 'none',
       }}
     >
       <svg
@@ -441,59 +543,126 @@ export const LiveMiniMapView: React.FC<{
         preserveAspectRatio="xMidYMid meet"
         style={{ width: '100%', height: '100%', display: 'block' }}
       >
-        {proj.edges.map((ed) => {
-          const mx = (ed.x1 + ed.x2) / 2;
-          const my = Math.min(ed.y1, ed.y2) - 18;
-          return (
-            <path
-              key={ed.id}
-              d={`M ${ed.x1} ${ed.y1} Q ${mx} ${my} ${ed.x2} ${ed.y2}`}
-              fill="none"
-              stroke={ed.color}
-              strokeOpacity={0.72}
-              strokeWidth={1.6}
-              strokeDasharray={ed.dashed ? '4 3' : undefined}
-            />
-          );
-        })}
+        <g
+          transform={
+            interactive ? `translate(${vp.panX} ${vp.panY}) scale(${vp.zoom})` : undefined
+          }
+        >
+          {proj.edges.map((ed) => {
+            const mx = (ed.x1 + ed.x2) / 2;
+            const my = Math.min(ed.y1, ed.y2) - 18;
+            return (
+              <path
+                key={ed.id}
+                d={`M ${ed.x1} ${ed.y1} Q ${mx} ${my} ${ed.x2} ${ed.y2}`}
+                fill="none"
+                stroke={ed.color}
+                strokeOpacity={0.72}
+                strokeWidth={1.6}
+                strokeDasharray={ed.dashed ? '4 3' : undefined}
+              />
+            );
+          })}
 
-        {proj.nodes.map((node) => {
-          const fontSize = Math.max(7.5, Math.min(11, node.height * 0.34));
-          const maxChars = Math.max(6, Math.floor((node.width - 14) / (fontSize * 0.56)));
-          const label =
-            node.title.length > maxChars ? `${node.title.slice(0, maxChars - 1)}…` : node.title;
-          return (
-            <g key={node.id}>
-              <rect
-                x={node.x}
-                y={node.y}
-                width={node.width}
-                height={node.height}
-                rx={6}
-                fill={node.color || '#fffaf2'}
-                stroke="#cfae82"
-                strokeWidth={1.2}
-              />
-              <circle
-                cx={node.x + 8}
-                cy={node.y + node.height / 2}
-                r={3}
-                fill={statusBadgeColor(node.status)}
-              />
-              <text
-                x={node.x + 15}
-                y={node.y + node.height / 2 + fontSize * 0.35}
-                fill="#463f39"
-                fontSize={fontSize}
-                fontWeight={600}
-                fontFamily="Lexend, sans-serif"
-              >
-                {label}
-              </text>
-            </g>
-          );
-        })}
+          {proj.nodes.map((node) => {
+            const fontSize = Math.max(7.5, Math.min(11, node.height * 0.34));
+            const maxChars = Math.max(6, Math.floor((node.width - 14) / (fontSize * 0.56)));
+            const label =
+              node.title.length > maxChars ? `${node.title.slice(0, maxChars - 1)}…` : node.title;
+            return (
+              <g key={node.id}>
+                <rect
+                  x={node.x}
+                  y={node.y}
+                  width={node.width}
+                  height={node.height}
+                  rx={6}
+                  fill={node.color || '#fffaf2'}
+                  stroke="#cfae82"
+                  strokeWidth={1.2}
+                />
+                <circle
+                  cx={node.x + 8}
+                  cy={node.y + node.height / 2}
+                  r={3}
+                  fill={statusBadgeColor(node.status)}
+                />
+                <text
+                  x={node.x + 15}
+                  y={node.y + node.height / 2 + fontSize * 0.35}
+                  fill="#463f39"
+                  fontSize={fontSize}
+                  fontWeight={600}
+                  fontFamily="Lexend, sans-serif"
+                >
+                  {label}
+                </text>
+              </g>
+            );
+          })}
+        </g>
       </svg>
+
+      {interactive && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          style={{
+            position: 'absolute',
+            right: 6,
+            bottom: 6,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 2,
+            padding: '2px 4px',
+            borderRadius: 999,
+            background: 'rgba(255, 250, 242, 0.92)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: '0 2px 8px rgba(70, 63, 57, 0.12)',
+            fontSize: 10,
+          }}
+        >
+          <button
+            type="button"
+            className="icon-btn-sm"
+            style={{ padding: '1px 5px', fontSize: 11, fontWeight: 700 }}
+            title={t('lienzo.live.mapZoomOut')}
+            aria-label={t('lienzo.live.mapZoomOut')}
+            onClick={() => stepZoom(1 / 1.2)}
+          >
+            −
+          </button>
+          <span
+            style={{
+              minWidth: 32,
+              textAlign: 'center',
+              fontWeight: 700,
+              color: 'var(--text-secondary)',
+              fontSize: 9.5,
+            }}
+          >
+            {Math.round(vp.zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            className="icon-btn-sm"
+            style={{ padding: '1px 5px', fontSize: 11, fontWeight: 700 }}
+            title={t('lienzo.live.mapZoomIn')}
+            aria-label={t('lienzo.live.mapZoomIn')}
+            onClick={() => stepZoom(1.2)}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            className="icon-btn-sm"
+            style={{ padding: '1px 6px', fontSize: 9.5, fontWeight: 700 }}
+            title={t('lienzo.live.mapReset')}
+            onClick={() => setVp(DEFAULT_MINIMAP_VIEWPORT)}
+          >
+            {t('lienzo.live.mapReset')}
+          </button>
+        </div>
+      )}
     </div>
   );
 };
