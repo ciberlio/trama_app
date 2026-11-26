@@ -32,6 +32,20 @@ import {
   type TablePropertyColDef,
 } from '../utils/cardProperties';
 import { NewTablePropertyForm, TablePropertyCell } from './table/TablePropertyCell';
+import { CardCommentBadge } from './comments/CardCommentBadge';
+import { CommentPinLayer, type PendingCommentPin } from './comments/CommentPinLayer';
+import type { WorkspaceComment } from '../types/lienzo';
+import {
+  addReplyInList,
+  computeCenterViewportForPoint,
+  createWorkspaceComment,
+  editCommentInList,
+  removeCommentInList,
+  removeReplyInList,
+  resolveCommentPins,
+  toggleResolveCommentInList,
+  type CommentAnchorRect,
+} from '../utils/commentsOps';
 
 const APPEARANCE_PALETTE = [
   '#5f6b7a',
@@ -126,6 +140,16 @@ interface InteractiveWorkspaceProps {
   otherWeaves?: { id: string; title: string }[];
   onStitchToWeave?: (targetWeaveId: string, node: WeaveCardNode) => void;
   embeddedView?: Exclude<ViewLens, 'deck'>;
+  // Etapa 6d: Comentarios globales con pines en Vistas del Hilo
+  comments?: WorkspaceComment[];
+  commentPinMode?: boolean;
+  activeCommentId?: string | null;
+  highlightedCardId?: string | null;
+  focusPinRequest?: { x: number; y: number; switchToMap?: boolean; seq: number } | null;
+  onCommentsChange?: (updater: (prev: WorkspaceComment[]) => WorkspaceComment[]) => void;
+  onSelectComment?: (id: string | null) => void;
+  onOpenCardComments?: (cardId: string, cardTitle: string) => void;
+  onCancelCommentPinMode?: () => void;
 }
 
 const ALL_LENSES: { id: ViewLens; label: string; icon: string }[] = [
@@ -178,6 +202,15 @@ export function InteractiveWorkspace({
   otherWeaves = [],
   onStitchToWeave,
   embeddedView,
+  comments = [],
+  commentPinMode = false,
+  activeCommentId = null,
+  highlightedCardId = null,
+  focusPinRequest = null,
+  onCommentsChange,
+  onSelectComment,
+  onOpenCardComments,
+  onCancelCommentPinMode,
 }: InteractiveWorkspaceProps) {
   const [view, setView] = useState<ViewLens>(embeddedView ?? initialView);
   const initialFit = embeddedView
@@ -219,6 +252,7 @@ export function InteractiveWorkspace({
     return () => window.removeEventListener('resize', onResize);
   }, [embeddedView]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [pendingCommentPin, setPendingCommentPin] = useState<PendingCommentPin | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
   const [connectKind, setConnectKind] = useState<'arrow' | 'branch'>('arrow');
@@ -884,6 +918,33 @@ export function InteractiveWorkspace({
   const lenses = includeAllLenses ? ALL_LENSES : HERO_LENSES;
   const selectedNode = useMemo(() => nodes.find((n) => n.id === selectedId) ?? null, [nodes, selectedId]);
 
+  useEffect(() => {
+    if (!commentPinMode) {
+      setPendingCommentPin(null);
+    }
+  }, [commentPinMode]);
+
+  useEffect(() => {
+    if (!focusPinRequest) return;
+    if (focusPinRequest.switchToMap && view !== 'mindmap') {
+      setView('mindmap');
+      onViewChange?.('mindmap');
+    }
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const w = rect?.width || (typeof window !== 'undefined' ? window.innerWidth - 280 : 960);
+    const h = rect?.height || (typeof window !== 'undefined' ? window.innerHeight - 120 : 600);
+    const nextVp = computeCenterViewportForPoint(
+      focusPinRequest.x,
+      focusPinRequest.y,
+      w,
+      h,
+      zoom
+    );
+    setZoom(nextVp.zoom);
+    setPan({ x: nextVp.x, y: nextVp.y });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusPinRequest?.seq]);
+
   const setViewAndNotify = (next: ViewLens) => {
     setView(next);
     if (onViewChange) {
@@ -1105,6 +1166,22 @@ export function InteractiveWorkspace({
     return hidden;
   }, [nodes, edges]);
 
+  const mapCommentPins = useMemo(() => {
+    if (!onCommentsChange && comments.length === 0) return [];
+    const rectMap = new Map<string, CommentAnchorRect>();
+    for (const n of nodes) {
+      if (hiddenNodeIds.has(n.id)) continue;
+      rectMap.set(n.id, {
+        x: n.x,
+        y: n.y,
+        width: nodeDims[n.id]?.w ?? n.width ?? 245,
+        height: nodeDims[n.id]?.h ?? (n.kind === 'widget' ? 180 : 120),
+        label: n.title,
+      });
+    }
+    return resolveCommentPins(comments, rectMap);
+  }, [comments, nodes, nodeDims, hiddenNodeIds, onCommentsChange]);
+
   const duplicateNode = (node: WeaveCardNode) => {
     const copy: WeaveCardNode = {
       ...node,
@@ -1202,6 +1279,15 @@ export function InteractiveWorkspace({
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     setContextMenu(null);
     setFloatingSub(null);
+    if (commentPinMode && onCommentsChange && e.button === 0) {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const wx = Math.round((e.clientX - rect.left - pan.x) / zoom);
+      const wy = Math.round((e.clientY - rect.top - pan.y) / zoom);
+      onSelectComment?.(null);
+      setPendingCommentPin({ x: wx, y: wy });
+      return;
+    }
     if (e.button === 1) {
       e.preventDefault();
       panDragRef.current = {
@@ -1235,6 +1321,8 @@ export function InteractiveWorkspace({
     if (e.target === e.currentTarget) {
       setSelectedEdgeId(null);
       setEdgePopupPos(null);
+      setPendingCommentPin(null);
+      onSelectComment?.(null);
       setMultiColorOpen(false);
       setInspectorOpen(false);
       setSelectedSubtreeIds(new Set());
@@ -1612,7 +1700,7 @@ export function InteractiveWorkspace({
             } ${
               isPanning
                 ? 'cursor-grabbing'
-                : tool === 'draw'
+                : commentPinMode || tool === 'draw'
                   ? 'cursor-crosshair'
                   : tool === 'erase'
                     ? 'cursor-pointer'
@@ -1961,6 +2049,24 @@ export function InteractiveWorkspace({
                       }}
                       onPointerDown={(e) => {
                         if (e.button === 1 || e.button === 2) return;
+                        if (commentPinMode && onCommentsChange && e.button === 0) {
+                          e.stopPropagation();
+                          const rect = canvasRef.current?.getBoundingClientRect();
+                          const nw = nodeDims[node.id]?.w ?? node.width ?? 245;
+                          const nh = nodeDims[node.id]?.h ?? (node.kind === 'widget' ? 180 : 120);
+                          const wx = rect ? Math.round((e.clientX - rect.left - pan.x) / zoom) : node.x + nw - 14;
+                          const wy = rect ? Math.round((e.clientY - rect.top - pan.y) / zoom) : node.y + 14;
+                          const offsetX = Math.max(10, Math.min(nw - 10, wx - node.x));
+                          const offsetY = Math.max(10, Math.min(nh - 10, wy - node.y));
+                          onSelectComment?.(null);
+                          setPendingCommentPin({
+                            x: Math.round(node.x + offsetX),
+                            y: Math.round(node.y + offsetY),
+                            anchor: { kind: 'card', targetId: node.id, offsetX, offsetY },
+                            targetLabel: node.title,
+                          });
+                          return;
+                        }
                         if (tool !== 'select' || node.pinned) return;
                         if ((e.target as HTMLElement).closest('button, input, textarea, select')) return;
                         e.stopPropagation();
@@ -2560,6 +2666,50 @@ export function InteractiveWorkspace({
                     </div>
                   );
                 })}
+
+              {/* Etapa 6d: Capa espacial de pines de comentarios en vista Mapa */}
+              {onCommentsChange && !embeddedView && (
+                <CommentPinLayer
+                  pins={mapCommentPins}
+                  activeCommentId={activeCommentId}
+                  pendingPin={pendingCommentPin}
+                  zoom={zoom}
+                  onSelectPin={(id) => {
+                    setPendingCommentPin(null);
+                    onSelectComment?.(id);
+                  }}
+                  onSubmitPendingPin={(text) => {
+                    if (!pendingCommentPin) return;
+                    const created = createWorkspaceComment({
+                      x: pendingCommentPin.x,
+                      y: pendingCommentPin.y,
+                      text,
+                      anchor: pendingCommentPin.anchor,
+                    });
+                    onCommentsChange((prev) => [...prev, created]);
+                    onSelectComment?.(created.id);
+                    setPendingCommentPin(null);
+                    onCancelCommentPinMode?.();
+                  }}
+                  onCancelPendingPin={() => setPendingCommentPin(null)}
+                  onEditComment={(id, text) =>
+                    onCommentsChange((prev) => editCommentInList(prev, id, text))
+                  }
+                  onToggleResolve={(id) =>
+                    onCommentsChange((prev) => toggleResolveCommentInList(prev, id))
+                  }
+                  onDeleteComment={(id) => {
+                    onCommentsChange((prev) => removeCommentInList(prev, id));
+                    if (activeCommentId === id) onSelectComment?.(null);
+                  }}
+                  onAddReply={(commentId, text) =>
+                    onCommentsChange((prev) => addReplyInList(prev, commentId, text))
+                  }
+                  onDeleteReply={(commentId, replyId) =>
+                    onCommentsChange((prev) => removeReplyInList(prev, commentId, replyId))
+                  }
+                />
+              )}
             </div>
 
             {/* Selected Node Quick Inspector Drawer */}
@@ -4961,6 +5111,7 @@ export function InteractiveWorkspace({
                         <div
                           key={node.id}
                           id={`doc-sec-${node.id}`}
+                          data-comment-card-id={node.id}
                           draggable
                           onDragStart={() => setDocDragId(node.id)}
                           onDragOver={(e) => e.preventDefault()}
@@ -4979,11 +5130,13 @@ export function InteractiveWorkspace({
                           onClick={() => setDocActiveId(node.id)}
                           style={{ marginLeft: `${Math.min(depth, 3) * 18}px` }}
                           className={`group relative rounded-2xl p-3 -mx-3 transition-colors ${
-                            docDragId === node.id
-                              ? 'opacity-50 bg-primary/10'
-                              : isEditing
-                              ? 'bg-primary/[0.04] ring-1 ring-primary/25'
-                              : 'hover:bg-black/[0.02]'
+                            highlightedCardId === node.id
+                              ? 'bg-[#ee7c2b]/10 ring-2 ring-[#ee7c2b]'
+                              : docDragId === node.id
+                                ? 'opacity-50 bg-primary/10'
+                                : isEditing
+                                  ? 'bg-primary/[0.04] ring-1 ring-primary/25'
+                                  : 'hover:bg-black/[0.02]'
                           }`}
                         >
                           {/* Floating Markdown Formatting Toolbar (Picture 26) */}
@@ -5120,6 +5273,14 @@ export function InteractiveWorkspace({
                                 {p.name}: {String(p.value ?? '—')}
                               </span>
                             ))}
+                            {onOpenCardComments && (
+                              <CardCommentBadge
+                                cardId={node.id}
+                                cardTitle={node.title}
+                                comments={comments}
+                                onOpenCardComments={onOpenCardComments}
+                              />
+                            )}
                           </div>
 
                           {/* Markdown Notes Body (editable when active, rendered Markdown otherwise) */}
@@ -5678,8 +5839,13 @@ export function InteractiveWorkspace({
                               setDragRowId(null);
                             }}
                             onDragEnd={() => setDragRowId(null)}
+                            data-comment-card-id={n.id}
                             className={`hover:bg-primary/[0.03] transition-colors ${
-                              dragRowId === n.id ? 'opacity-50 bg-primary/10' : ''
+                              highlightedCardId === n.id
+                                ? 'bg-[#ee7c2b]/12 ring-2 ring-inset ring-[#ee7c2b]'
+                                : dragRowId === n.id
+                                  ? 'opacity-50 bg-primary/10'
+                                  : ''
                             }`}
                           >
                             <td
@@ -5706,6 +5872,15 @@ export function InteractiveWorkspace({
                                         onChange={(e) => updateNode(n.id, { title: e.target.value })}
                                         className="w-full bg-transparent outline-none focus:text-primary"
                                       />
+                                      {onOpenCardComments && (
+                                        <CardCommentBadge
+                                          cardId={n.id}
+                                          cardTitle={n.title}
+                                          comments={comments}
+                                          onOpenCardComments={onOpenCardComments}
+                                          compact
+                                        />
+                                      )}
                                     </div>
                                   </td>
                                 );
@@ -6061,14 +6236,30 @@ export function InteractiveWorkspace({
                               {colNodes.map((n) => (
                                 <div
                                   key={n.id}
+                                  data-comment-card-id={n.id}
                                   draggable
                                   onDragStart={() => setBoardDragNodeId(n.id)}
                                   onDragEnd={() => setBoardDragNodeId(null)}
                                   className={`rounded-2xl bg-white border border-border p-3 shadow-sm space-y-2 cursor-grab active:cursor-grabbing hover:border-primary/50 transition-all ${
-                                    boardDragNodeId === n.id ? 'opacity-50 scale-[0.98]' : ''
+                                    highlightedCardId === n.id
+                                      ? 'ring-2 ring-[#ee7c2b] border-[#ee7c2b]'
+                                      : boardDragNodeId === n.id
+                                        ? 'opacity-50 scale-[0.98]'
+                                        : ''
                                   }`}
                                 >
-                                  <div className="font-bold text-[13px] text-foreground">{n.title}</div>
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="font-bold text-[13px] text-foreground">{n.title}</div>
+                                    {onOpenCardComments && (
+                                      <CardCommentBadge
+                                        cardId={n.id}
+                                        cardTitle={n.title}
+                                        comments={comments}
+                                        onOpenCardComments={onOpenCardComments}
+                                        compact
+                                      />
+                                    )}
+                                  </div>
                                   {boardShowProps && (
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       {n.dueDate && (
@@ -6167,14 +6358,30 @@ export function InteractiveWorkspace({
                                 return (
                                   <div
                                     key={n.id}
+                                    data-comment-card-id={n.id}
                                     draggable
                                     onDragStart={() => setBoardDragNodeId(n.id)}
                                     onDragEnd={() => setBoardDragNodeId(null)}
                                     className={`rounded-2xl bg-white border border-border p-3 shadow-sm space-y-2 cursor-grab active:cursor-grabbing hover:border-primary/50 transition-all ${
-                                      boardDragNodeId === n.id ? 'opacity-50 scale-[0.98]' : ''
+                                      highlightedCardId === n.id
+                                        ? 'ring-2 ring-[#ee7c2b] border-[#ee7c2b]'
+                                        : boardDragNodeId === n.id
+                                          ? 'opacity-50 scale-[0.98]'
+                                          : ''
                                     }`}
                                   >
-                                    <div className="font-bold text-[13px] text-foreground">{n.title}</div>
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="font-bold text-[13px] text-foreground">{n.title}</div>
+                                      {onOpenCardComments && (
+                                        <CardCommentBadge
+                                          cardId={n.id}
+                                          cardTitle={n.title}
+                                          comments={comments}
+                                          onOpenCardComments={onOpenCardComments}
+                                          compact
+                                        />
+                                      )}
+                                    </div>
                                     {boardShowProps && (
                                       <div className="flex flex-wrap items-center gap-1.5">
                                         {n.dueDate && (
@@ -7650,12 +7857,17 @@ export function InteractiveWorkspace({
                       return (
                         <div
                           key={n.id}
+                          data-comment-card-id={n.id}
                           onClick={() => {
                             setSelectedId(n.id);
                             setViewAndNotify('mindmap');
                             setInspectorOpen(true);
                           }}
-                          className="rounded-2xl bg-white/95 border border-border/80 p-3 shadow-sm hover:shadow-md hover:border-primary/50 transition-all cursor-pointer flex flex-col gap-3"
+                          className={`rounded-2xl bg-white/95 border p-3 shadow-sm hover:shadow-md hover:border-primary/50 transition-all cursor-pointer flex flex-col gap-3 ${
+                            highlightedCardId === n.id
+                              ? 'border-[#ee7c2b] ring-2 ring-[#ee7c2b]'
+                              : 'border-border/80'
+                          }`}
                         >
                           {/* Top Preview Box */}
                           <div
@@ -7714,10 +7926,21 @@ export function InteractiveWorkspace({
                                 ↳ {parentNode.title}
                               </div>
                             )}
-                            <h3 className="font-bold text-[14px] text-foreground truncate">
-                              {!n.hideIcon && n.cardIcon ? `${n.cardIcon} ` : ''}
-                              {n.title}
-                            </h3>
+                            <div className="flex items-center justify-between gap-2">
+                              <h3 className="font-bold text-[14px] text-foreground truncate">
+                                {!n.hideIcon && n.cardIcon ? `${n.cardIcon} ` : ''}
+                                {n.title}
+                              </h3>
+                              {onOpenCardComments && (
+                                <CardCommentBadge
+                                  cardId={n.id}
+                                  cardTitle={n.title}
+                                  comments={comments}
+                                  onOpenCardComments={onOpenCardComments}
+                                  compact
+                                />
+                              )}
+                            </div>
                             {galleryShowProps && (
                               <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                                 <span

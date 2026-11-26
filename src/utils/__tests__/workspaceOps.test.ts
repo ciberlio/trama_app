@@ -22,6 +22,7 @@ import {
   setHiloUiPrefsOp,
   updateCardOp,
   updateEntramadoOp,
+  updateHiloCommentsOp,
 } from '../../data/workspaceOps';
 import type { LienzoCommand, LienzoObject } from '../../types/lienzo';
 
@@ -330,6 +331,36 @@ describe('workspaceOps — preferencias UI sin updatedAt e integridad referencia
     expect(state.cardLabels.some((l) => l.id === 'urgente')).toBe(true);
     expect(state.hiddenViews).toEqual(['gallery']);
     expect(state.deckPanels).toHaveLength(1);
+  });
+
+  it('updates Hilo comments and remaps card-anchored comments on duplicateHiloOp (Etapa 6d)', () => {
+    let state = createInitialWorkspaceState(1000);
+    const hilo = state.weaves[0];
+    const origCardId = hilo.nodes[0].id;
+
+    state = updateHiloCommentsOp(
+      state,
+      hilo.id,
+      () => [
+        {
+          id: 'hcmt-1',
+          x: 100,
+          y: 80,
+          text: 'Revisar tarjeta principal',
+          createdAt: 1000,
+          anchor: { kind: 'card', targetId: origCardId, offsetX: 20, offsetY: 12 },
+          replies: [{ id: 'hr-1', text: 'Hecho', createdAt: 1050 }],
+        },
+      ],
+      1100
+    );
+
+    expect(state.weaves[0].comments).toHaveLength(1);
+    const { duplicated } = duplicateHiloOp(state, hilo.id, 1200);
+    expect(duplicated?.comments).toHaveLength(1);
+    expect(duplicated?.comments?.[0].id).not.toBe('hcmt-1');
+    expect(duplicated?.comments?.[0].anchor?.targetId).toBe(duplicated?.nodes[0].id);
+    expect(duplicated?.comments?.[0].replies?.[0].id).not.toBe('hr-1');
   });
 });
 

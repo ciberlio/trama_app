@@ -5,6 +5,7 @@ import {
   type LienzoCommand,
   type LienzoObject,
   type LienzoViewport,
+  type WorkspaceComment,
 } from '../types/lienzo';
 import { newId, remapIds } from '../utils/ids';
 import type {
@@ -461,11 +462,27 @@ export function duplicateHiloOp(
   const clonedLienzo: HiloLienzoState = {
     objects: remappedLienzoObjects,
     connectors: remapped.connectors,
-    comments: srcLienzo.comments.map((c) => ({ ...c, id: newId('cmt') })),
+    comments: srcLienzo.comments.map((c) => ({
+      ...c,
+      id: newId('cmt'),
+      replies: c.replies ? c.replies.map((r) => ({ ...r, id: newId('rpl') })) : undefined,
+    })),
     spaces: srcLienzo.spaces.map((s) => ({ ...s, id: newId('spc') })),
     spaceMode: srcLienzo.spaceMode,
     viewport: { ...srcLienzo.viewport },
   };
+
+  const clonedHiloComments: WorkspaceComment[] = (src.comments ?? []).map((c) => ({
+    ...c,
+    id: newId('cmt'),
+    replies: c.replies ? c.replies.map((r) => ({ ...r, id: newId('rpl') })) : undefined,
+    anchor:
+      c.anchor && c.anchor.kind === 'card' && nodeIdMap[c.anchor.targetId]
+        ? { ...c.anchor, targetId: nodeIdMap[c.anchor.targetId] }
+        : c.anchor
+          ? { ...c.anchor }
+          : undefined,
+  }));
 
   const duplicated: WeaveSpace = {
     ...src,
@@ -475,6 +492,7 @@ export function duplicateHiloOp(
     nodes: clonedNodes,
     edges: clonedEdges,
     strokes: clonedStrokes,
+    comments: clonedHiloComments,
     lienzo: clonedLienzo,
   };
 
@@ -568,4 +586,22 @@ export function updateEntramadoOp(
   const next = updater(state.entramado);
   if (next === state.entramado) return state;
   return { ...state, entramado: next };
+}
+
+export function updateHiloCommentsOp(
+  state: WorkspaceState,
+  hiloId: string,
+  updater: (prev: WorkspaceComment[]) => WorkspaceComment[],
+  now: number = Date.now()
+): WorkspaceState {
+  return updateHiloById(state, hiloId, (hilo) => {
+    const prevComments = hilo.comments ?? [];
+    const nextComments = updater(prevComments);
+    if (nextComments === prevComments) return hilo;
+    return {
+      ...hilo,
+      comments: nextComments,
+      updatedAt: now,
+    };
+  });
 }

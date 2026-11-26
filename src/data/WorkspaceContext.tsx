@@ -5,6 +5,7 @@ import {
   type EntramadoState,
   type HiloLienzoState,
   type LienzoCommand,
+  type WorkspaceComment,
 } from '../types/lienzo';
 import { newId } from '../utils/ids';
 import { clearAllMedia, gcUnusedMedia } from './mediaStore';
@@ -41,6 +42,7 @@ import {
   setHiloUiPrefsOp,
   updateCardOp,
   updateEntramadoOp,
+  updateHiloCommentsOp,
   updateLienzoOp,
   updateWeaveNodesAndEdgesOp,
   type CardPatchOrUpdater,
@@ -80,6 +82,10 @@ export interface WorkspaceContextValue {
   updateCard: (hiloId: string, cardId: string, patchOrUpdater: CardPatchOrUpdater) => void;
   addCards: (hiloId: string, cards: WeaveCardNode[]) => void;
   removeCards: (hiloId: string, cardIds: string[]) => void;
+  updateHiloComments: (
+    hiloId: string,
+    updater: (prev: WorkspaceComment[]) => WorkspaceComment[]
+  ) => void;
   applyLienzoCommand: (hiloId: string, command: LienzoCommand) => void;
   updateLienzo: (hiloId: string, updater: (prev: HiloLienzoState) => HiloLienzoState) => void;
   setHiloUiPrefs: (hiloId: string, prefs: HiloUiPrefsPatch) => void;
@@ -290,6 +296,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => removeCardsOp(prev, hiloId, cardIds));
   }, []);
 
+  const updateHiloComments = useCallback(
+    (hiloId: string, updater: (prev: WorkspaceComment[]) => WorkspaceComment[]) => {
+      setState((prev) => updateHiloCommentsOp(prev, hiloId, updater));
+    },
+    []
+  );
+
   const applyLienzoCommand = useCallback((hiloId: string, command: LienzoCommand) => {
     setState((prev) => applyLienzoCommandOp(prev, hiloId, command));
   }, []);
@@ -436,6 +449,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateCard,
       addCards,
       removeCards,
+      updateHiloComments,
       applyLienzoCommand,
       updateLienzo,
       setHiloUiPrefs,
@@ -472,6 +486,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       updateCard,
       addCards,
       removeCards,
+      updateHiloComments,
       applyLienzoCommand,
       updateLienzo,
       setHiloUiPrefs,

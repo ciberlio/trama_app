@@ -209,6 +209,18 @@ describe('exporters & importers (Etapa 4)', () => {
   it('preserves entramado portals and ConnectorStyle properties across TRAMA backup round-trip (Etapa 5e)', async () => {
     const base = createInitialWorkspaceState();
     const hiloId = base.weaves[0].id;
+    const cardId = base.weaves[0].nodes[0].id;
+    base.weaves[0].comments = [
+      {
+        id: 'wcmt-1',
+        x: 150,
+        y: 90,
+        text: 'Comentario en tarjeta del Hilo',
+        createdAt: 1700000000100,
+        anchor: { kind: 'card', targetId: cardId, offsetX: 16, offsetY: 14 },
+        replies: [{ id: 'wr-1', text: 'Verificado', createdAt: 1700000000200 }],
+      },
+    ];
     base.weaves[0].lienzo = {
       ...createEmptyLienzoState(),
       connectors: [
@@ -313,6 +325,13 @@ describe('exporters & importers (Etapa 4)', () => {
       anchor: { kind: 'portal', targetId: 'portal-1', offsetX: 30, offsetY: 20 },
     });
     expect(restored.entramado.comments?.[0].replies).toHaveLength(1);
+    expect(restored.weaves[0].comments).toHaveLength(1);
+    expect(restored.weaves[0].comments?.[0]).toMatchObject({
+      id: 'wcmt-1',
+      text: 'Comentario en tarjeta del Hilo',
+      anchor: { kind: 'card', targetId: cardId, offsetX: 16, offsetY: 14 },
+    });
+    expect(restored.weaves[0].comments?.[0].replies).toHaveLength(1);
     expect(restored.weaves[0].lienzo?.connectors[0]).toMatchObject({
       id: 'lc-1',
       curve: 'elbow',

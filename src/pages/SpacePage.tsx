@@ -1,8 +1,9 @@
-import React, { Suspense, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
 import { Icon } from '../components/Icon';
 import { InteractiveWorkspace, type WorkspaceViewport } from '../components/InteractiveWorkspace';
+import { CommentsDrawer } from '../components/comments/CommentsDrawer';
 import { useHiloHistory, type HiloVistasSnapshot } from '../hooks/useHiloHistory';
 import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../hooks/useWorkspaceShortcuts';
 import type {
@@ -18,6 +19,18 @@ import {
   type LienzoCommand,
   type LienzoObject,
 } from '../types/lienzo';
+import {
+  addReplyInList,
+  countOpenComments,
+  createWorkspaceComment,
+  editCommentInList,
+  removeCommentInList,
+  removeReplyInList,
+  resolveCommentPins,
+  toggleResolveCommentInList,
+  type CommentAnchorRect,
+  type ResolvedCommentPin,
+} from '../utils/commentsOps';
 import { buildCardFromLienzoObject } from '../utils/chartBinding';
 import {
   downloadTextFile,
@@ -70,6 +83,7 @@ export function SpacePage() {
     updateCard,
     addCards,
     removeCards,
+    updateHiloComments,
     applyLienzoCommand,
     setHiloUiPrefs,
     setCardLabels,
@@ -90,6 +104,21 @@ export function SpacePage() {
   const [weaveMenuOpen, setWeaveMenuOpen] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [exportSubOpen, setExportSubOpen] = useState(false);
+  // Etapa 6d: Comentarios globales en Vistas del Hilo
+  const [commentsDrawerOpen, setCommentsDrawerOpen] = useState(false);
+  const [commentPinMode, setCommentPinMode] = useState(false);
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [quickAnchorCard, setQuickAnchorCard] = useState<{ id: string; title: string } | null>(
+    null
+  );
+  const [highlightedCardId, setHighlightedCardId] = useState<string | null>(null);
+  const [focusPinRequest, setFocusPinRequest] = useState<{
+    x: number;
+    y: number;
+    switchToMap?: boolean;
+    seq: number;
+  } | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const importFileRef = useRef<HTMLInputElement | null>(null);
   const lienzoRef = useRef<LienzoWorkspaceHandle | null>(null);
   const mapViewportsRef = useRef<Record<string, WorkspaceViewport>>({});
@@ -108,6 +137,105 @@ export function SpacePage() {
 
   const weave = activeWeaves.find((w) => w.id === id) ?? activeWeaves[0] ?? state.weaves[0];
   const activeMode: HiloViewMode = weave?.lastMode ?? 'vistas';
+
+  useEffect(() => {
+    setCommentsDrawerOpen(false);
+    setCommentPinMode(false);
+    setActiveCommentId(null);
+    setQuickAnchorCard(null);
+    setHighlightedCardId(null);
+  }, [weave?.id]);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    };
+  }, []);
+
+  const hiloComments = weave?.comments ?? [];
+  const hiloOpenCommentsCount = useMemo(
+    () => countOpenComments(hiloComments),
+    [hiloComments]
+  );
+
+  const hiloCommentPins = useMemo(() => {
+    const rectMap = new Map<string, CommentAnchorRect>();
+    for (const n of weave?.nodes ?? []) {
+      rectMap.set(n.id, {
+        x: n.x,
+        y: n.y,
+        width: n.width ?? 245,
+        height: n.kind === 'widget' ? 180 : 120,
+        label: n.title,
+      });
+    }
+    return resolveCommentPins(hiloComments, rectMap);
+  }, [hiloComments, weave?.nodes]);
+
+  const flashHighlightedCard = (cardId: string) => {
+    setHighlightedCardId(cardId);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedCardId((prev) => (prev === cardId ? null : prev));
+    }, 2400);
+    setTimeout(() => {
+      const el = document.querySelector(`[data-comment-card-id="${cardId}"]`);
+      if (el instanceof HTMLElement) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 40);
+  };
+
+  const handleOpenCardComments = (cardId: string, cardTitle: string) => {
+    setCommentsDrawerOpen(true);
+    setCommentPinMode(false);
+    setQuickAnchorCard({ id: cardId, title: cardTitle });
+    const firstMatch =
+      hiloComments.find((c) => c.anchor?.kind === 'card' && c.anchor.targetId === cardId && !c.resolved) ??
+      hiloComments.find((c) => c.anchor?.kind === 'card' && c.anchor.targetId === cardId);
+    setActiveCommentId(firstMatch?.id ?? null);
+  };
+
+  const handleCreateHiloCommentFromDrawer = (text: string) => {
+    if (!weave) return;
+    const targetCard = quickAnchorCard
+      ? weave.nodes.find((n) => n.id === quickAnchorCard.id)
+      : undefined;
+    const created = createWorkspaceComment({
+      x: targetCard ? targetCard.x + (targetCard.width ?? 245) - 14 : 360,
+      y: targetCard ? targetCard.y + 14 : 200,
+      text,
+      anchor: targetCard
+        ? {
+            kind: 'card',
+            targetId: targetCard.id,
+            offsetX: Math.max(12, (targetCard.width ?? 245) - 14),
+            offsetY: 14,
+          }
+        : undefined,
+    });
+    updateHiloComments(weave.id, (prev) => [...prev, created]);
+    setActiveCommentId(created.id);
+  };
+
+  const handleFocusHiloComment = (pin: ResolvedCommentPin) => {
+    if (!weave) return;
+    setActiveCommentId(pin.comment.id);
+    const currentView = weave.lastView ?? 'mindmap';
+    if (pin.comment.anchor?.kind === 'card' && currentView !== 'mindmap') {
+      const supportedNonSpatialViews: ViewLens[] = ['doc', 'table', 'kanban', 'gallery'];
+      if (supportedNonSpatialViews.includes(currentView)) {
+        flashHighlightedCard(pin.comment.anchor.targetId);
+        return;
+      }
+    }
+    setFocusPinRequest((prev) => ({
+      x: pin.x,
+      y: pin.y,
+      switchToMap: currentView !== 'mindmap',
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  };
 
   const vistasHistory = useHiloHistory(weave?.id ?? '');
   const latestVistasSnapshotRef = useRef<HiloVistasSnapshot>({
@@ -158,7 +286,26 @@ export function SpacePage() {
   useOutsideMenuDismiss(hasSpaceMenusOpen, closeSpaceMenus);
   useWorkspaceShortcuts({
     enabled: Boolean(weave) && (hasSpaceMenusOpen || activeMode === 'vistas'),
-    onEscape: hasSpaceMenusOpen ? closeSpaceMenus : undefined,
+    onEscape:
+      hasSpaceMenusOpen || commentPinMode || commentsDrawerOpen || activeCommentId
+        ? () => {
+            if (hasSpaceMenusOpen) {
+              closeSpaceMenus();
+              return;
+            }
+            if (commentPinMode) {
+              setCommentPinMode(false);
+              return;
+            }
+            if (activeCommentId) {
+              setActiveCommentId(null);
+              return;
+            }
+            if (commentsDrawerOpen) {
+              setCommentsDrawerOpen(false);
+            }
+          }
+        : undefined,
     onUndo: activeMode === 'vistas' ? handleVistasUndo : undefined,
     onRedo: activeMode === 'vistas' ? handleVistasRedo : undefined,
   });
@@ -796,7 +943,7 @@ export function SpacePage() {
             </div>
           </>
         ) : (
-        <div className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0 relative">
           <InteractiveWorkspace
             key={weave.id}
             nodes={weave.nodes}
@@ -807,7 +954,10 @@ export function SpacePage() {
             onViewportChange={(vp) => {
               mapViewportsRef.current[weave.id] = vp;
             }}
-            onViewChange={(nextView) => setHiloUiPrefs(weave.id, { lastView: nextView })}
+            onViewChange={(nextView) => {
+              if (nextView !== 'mindmap') setCommentPinMode(false);
+              setHiloUiPrefs(weave.id, { lastView: nextView });
+            }}
             moreViewsIds={[]}
             lienzoButtonSlot={lienzoTriggerButton}
             cardLabels={state.cardLabels}
@@ -822,6 +972,15 @@ export function SpacePage() {
             onSaveToPocket={handleSaveToPocket}
             otherWeaves={otherWeaves}
             onStitchToWeave={handleStitchToWeave}
+            comments={hiloComments}
+            commentPinMode={commentPinMode}
+            activeCommentId={activeCommentId}
+            highlightedCardId={highlightedCardId}
+            focusPinRequest={focusPinRequest}
+            onCommentsChange={(updater) => updateHiloComments(weave.id, updater)}
+            onSelectComment={setActiveCommentId}
+            onOpenCardComments={handleOpenCardComments}
+            onCancelCommentPinMode={() => setCommentPinMode(false)}
             onChange={(nodes, edges, strokes, lastView) =>
               commitVistasChange(nodes, edges, strokes, lastView)
             }
@@ -856,6 +1015,22 @@ export function SpacePage() {
                     className="w-7 h-7 rounded-full flex items-center justify-center text-foreground hover:bg-black/5 disabled:opacity-35 disabled:hover:bg-transparent transition-opacity"
                   >
                     <Icon name="redo" className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCommentsDrawerOpen((v) => !v)}
+                    aria-label={t('comments.title')}
+                    title={t('comments.title')}
+                    className={`relative h-7 px-2 rounded-full inline-flex items-center gap-1 text-[11px] font-bold transition-colors ${
+                      commentsDrawerOpen || commentPinMode
+                        ? 'bg-[#ee7c2b] text-white'
+                        : 'text-foreground hover:bg-black/5'
+                    }`}
+                  >
+                    <Icon name="comment" className="w-3.5 h-3.5" />
+                    {hiloOpenCommentsCount > 0 && (
+                      <span className="text-[10px] leading-none">{hiloOpenCommentsCount}</span>
+                    )}
                   </button>
                 </div>
                 <select
@@ -1141,6 +1316,48 @@ export function SpacePage() {
               </div>
             }
           />
+          {commentsDrawerOpen && (
+            <CommentsDrawer
+              style={{
+                position: 'absolute',
+                top: 64,
+                right: 14,
+                zIndex: 45,
+                maxHeight: 'calc(100% - 80px)',
+              }}
+              pins={hiloCommentPins}
+              activeCommentId={activeCommentId}
+              pinMode={commentPinMode}
+              canPlacePin={(weave.lastView ?? 'mindmap') === 'mindmap'}
+              quickAnchorLabel={quickAnchorCard?.title ?? null}
+              onClearQuickAnchor={() => setQuickAnchorCard(null)}
+              onTogglePinMode={() => setCommentPinMode((v) => !v)}
+              onClose={() => {
+                setCommentsDrawerOpen(false);
+                setCommentPinMode(false);
+              }}
+              onCreateComment={handleCreateHiloCommentFromDrawer}
+              onFocusComment={handleFocusHiloComment}
+              onEditComment={(commentId, text) =>
+                updateHiloComments(weave.id, (prev) => editCommentInList(prev, commentId, text))
+              }
+              onToggleResolve={(commentId) =>
+                updateHiloComments(weave.id, (prev) =>
+                  toggleResolveCommentInList(prev, commentId)
+                )
+              }
+              onDeleteComment={(commentId) => {
+                updateHiloComments(weave.id, (prev) => removeCommentInList(prev, commentId));
+                if (activeCommentId === commentId) setActiveCommentId(null);
+              }}
+              onAddReply={(commentId, text) =>
+                updateHiloComments(weave.id, (prev) => addReplyInList(prev, commentId, text))
+              }
+              onDeleteReply={(commentId, replyId) =>
+                updateHiloComments(weave.id, (prev) => removeReplyInList(prev, commentId, replyId))
+              }
+            />
+          )}
         </div>
         )}
       </div>

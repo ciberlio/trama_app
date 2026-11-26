@@ -14,6 +14,8 @@ export interface CommentsDrawerProps {
   pinMode?: boolean;
   readOnly?: boolean;
   canPlacePin?: boolean;
+  quickAnchorLabel?: string | null;
+  onClearQuickAnchor?: () => void;
   onTogglePinMode?: () => void;
   onClose: () => void;
   onCreateComment: (text: string) => void;
@@ -33,6 +35,8 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
   pinMode = false,
   readOnly = false,
   canPlacePin = true,
+  quickAnchorLabel = null,
+  onClearQuickAnchor,
   onTogglePinMode,
   onClose,
   onCreateComment,
@@ -204,43 +208,83 @@ export const CommentsDrawer: React.FC<CommentsDrawerProps> = ({
 
       {/* Compositor rápido desde el panel */}
       {!readOnly && (
-        <form onSubmit={handleSubmitNew} style={{ display: 'flex', gap: 6 }}>
-          <input
-            type="text"
-            value={newInput}
-            onChange={(e) => setNewInput(e.target.value)}
-            placeholder={t('comments.placeholder')}
-            style={{
-              flex: 1,
-              minWidth: 0,
-              height: 32,
-              padding: '0 10px',
-              borderRadius: 10,
-              border: '1px solid #d7be98',
-              background: '#ffffff',
-              fontSize: 12,
-              outline: 'none',
-            }}
-          />
-          <button
-            type="submit"
-            disabled={!newInput.trim()}
-            style={{
-              padding: '0 12px',
-              height: 32,
-              borderRadius: 10,
-              border: 'none',
-              background: '#ee7c2b',
-              color: '#ffffff',
-              fontSize: 11.5,
-              fontWeight: 700,
-              cursor: 'pointer',
-              opacity: newInput.trim() ? 1 : 0.45,
-            }}
-          >
-            {t('lienzo.drawer.add')}
-          </button>
-        </form>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          {quickAnchorLabel && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 6,
+                padding: '4px 8px',
+                borderRadius: 8,
+                background: 'rgba(42, 157, 143, 0.12)',
+                border: '1px solid rgba(42, 157, 143, 0.3)',
+                color: '#1d786d',
+                fontSize: 10.5,
+                fontWeight: 700,
+              }}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {t('comments.newPinOn', { label: quickAnchorLabel })}
+              </span>
+              {onClearQuickAnchor && (
+                <button
+                  type="button"
+                  onClick={onClearQuickAnchor}
+                  aria-label={t('common.cancel')}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: '#1d786d',
+                    cursor: 'pointer',
+                    fontWeight: 800,
+                    padding: '0 2px',
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          )}
+          <form onSubmit={handleSubmitNew} style={{ display: 'flex', gap: 6 }}>
+            <input
+              type="text"
+              value={newInput}
+              onChange={(e) => setNewInput(e.target.value)}
+              placeholder={t('comments.placeholder')}
+              style={{
+                flex: 1,
+                minWidth: 0,
+                height: 32,
+                padding: '0 10px',
+                borderRadius: 10,
+                border: '1px solid #d7be98',
+                background: '#ffffff',
+                fontSize: 12,
+                outline: 'none',
+              }}
+            />
+            <button
+              type="submit"
+              disabled={!newInput.trim()}
+              style={{
+                padding: '0 12px',
+                height: 32,
+                borderRadius: 10,
+                border: 'none',
+                background: '#ee7c2b',
+                color: '#ffffff',
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: 'pointer',
+                opacity: newInput.trim() ? 1 : 0.45,
+              }}
+            >
+              {t('lienzo.drawer.add')}
+            </button>
+          </form>
+        </div>
       )}
 
       {/* Lista de comentarios */}
