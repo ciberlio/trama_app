@@ -254,6 +254,11 @@ export function InteractiveWorkspace({
     return () => window.removeEventListener('resize', onResize);
   }, [embeddedView]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [inlineEdit, setInlineEdit] = useState<{
+    nodeId: string;
+    field: 'title' | 'notes';
+  } | null>(null);
+  const dragMovedRef = useRef(false);
   const [pendingCommentPin, setPendingCommentPin] = useState<PendingCommentPin | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [connectFromId, setConnectFromId] = useState<string | null>(null);
@@ -1323,6 +1328,7 @@ export function InteractiveWorkspace({
     if (e.target === e.currentTarget) {
       setSelectedEdgeId(null);
       setEdgePopupPos(null);
+      setInlineEdit(null);
       setPendingCommentPin(null);
       onSelectComment?.(null);
       setMultiColorOpen(false);
@@ -1391,6 +1397,9 @@ export function InteractiveWorkspace({
     }
     if (dragNodeRef.current) {
       const d = dragNodeRef.current;
+      if (Math.abs(e.clientX - d.startX) > 4 || Math.abs(e.clientY - d.startY) > 4) {
+        dragMovedRef.current = true;
+      }
       const dx = (e.clientX - d.startX) / zoom;
       const dy = (e.clientY - d.startY) / zoom;
       if (d.subtreeOrig && Object.keys(d.subtreeOrig).length > 1) {
@@ -2095,6 +2104,7 @@ export function InteractiveWorkspace({
                             }
                           }
                         }
+                        dragMovedRef.current = false;
                         dragNodeRef.current = {
                           id: node.id,
                           startX: e.clientX,
@@ -2548,7 +2558,7 @@ export function InteractiveWorkspace({
                                   darkCard ? 'bg-white/20 text-white' : 'bg-primary/15 text-primary'
                                 }`}
                               >
-                                {node.status}
+                                {getStatusLabel(node.status)}
                               </span>
                               <div className="flex items-center gap-1">
                                 {node.pinned && (
@@ -2567,7 +2577,7 @@ export function InteractiveWorkspace({
                                     darkCard ? 'text-white/80' : 'text-muted-foreground'
                                   }`}
                                 >
-                                  {node.priority}
+                                  {getPriorityLabel(node.priority)}
                                 </span>
                               </div>
                             </div>
@@ -2586,28 +2596,153 @@ export function InteractiveWorkspace({
                               );
                             })()}
 
-                            {!node.hideHeader && (
-                              <h3
-                                className={`node-card-title ${headerSizeCls} font-bold leading-snug mb-1 flex items-center gap-1.5 ${
-                                  cardShape === 'circle' ? 'justify-center' : ''
-                                } ${darkCard ? 'text-white' : 'text-[#000000]'}`}
-                              >
-                                {!node.hideIcon && node.cardIcon && (
-                                  <span className="shrink-0">{node.cardIcon}</span>
-                                )}
-                                <span>{node.title}</span>
-                              </h3>
-                            )}
+                            {!node.hideHeader &&
+                              (inlineEdit?.nodeId === node.id && inlineEdit.field === 'title' ? (
+                                <div
+                                  className={`node-card-title ${headerSizeCls} font-bold leading-snug mb-1 flex items-start gap-1.5 ${
+                                    cardShape === 'circle' ? 'justify-center' : ''
+                                  } ${darkCard ? 'text-white' : 'text-[#000000]'}`}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {!node.hideIcon && node.cardIcon && (
+                                    <span className="shrink-0 mt-0.5">{node.cardIcon}</span>
+                                  )}
+                                  <textarea
+                                    autoFocus
+                                    rows={Math.max(1, Math.min(4, Math.ceil((node.title.length || 1) / 22)))}
+                                    value={node.title}
+                                    onChange={(e) => updateNode(node.id, { title: e.target.value })}
+                                    onBlur={() => setInlineEdit(null)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) {
+                                        e.preventDefault();
+                                        setInlineEdit(null);
+                                      }
+                                    }}
+                                    placeholder="Título de la tarjeta..."
+                                    className={`w-full rounded-lg px-1.5 py-0.5 outline-none resize-none leading-snug font-bold ${headerSizeCls} ${
+                                      darkCard
+                                        ? 'bg-white/20 text-white placeholder:text-white/60 ring-1 ring-white/45'
+                                        : 'bg-white/90 text-[#000000] placeholder:text-muted-foreground ring-1 ring-primary/50'
+                                    }`}
+                                  />
+                                </div>
+                              ) : (
+                                <h3
+                                  title="Haz clic para editar el título"
+                                  onClick={(e) => {
+                                    if (
+                                      dragMovedRef.current ||
+                                      tool !== 'select' ||
+                                      connectFromId ||
+                                      commentPinMode
+                                    ) {
+                                      return;
+                                    }
+                                    e.stopPropagation();
+                                    setSelectedId(node.id);
+                                    setSelectedIds(new Set([node.id]));
+                                    setInlineEdit({ nodeId: node.id, field: 'title' });
+                                  }}
+                                  className={`node-card-title ${headerSizeCls} font-bold leading-snug mb-1 flex items-center gap-1.5 rounded-md -mx-1 px-1 transition-colors ${
+                                    tool === 'select' && !connectFromId && !commentPinMode
+                                      ? darkCard
+                                        ? 'cursor-text hover:bg-white/15'
+                                        : 'cursor-text hover:bg-black/5'
+                                      : ''
+                                  } ${cardShape === 'circle' ? 'justify-center' : ''} ${
+                                    darkCard ? 'text-white' : 'text-[#000000]'
+                                  }`}
+                                >
+                                  {!node.hideIcon && node.cardIcon && (
+                                    <span className="shrink-0">{node.cardIcon}</span>
+                                  )}
+                                  <span>{node.title || 'Sin título'}</span>
+                                </h3>
+                              ))}
 
-                            {!node.hideBody && node.notes && (
-                              <p
-                                className={`${bodySizeCls} leading-relaxed line-clamp-3 ${
-                                  darkCard ? 'text-white/90' : 'text-muted-foreground'
-                                }`}
-                              >
-                                {node.notes}
-                              </p>
-                            )}
+                            {!node.hideBody &&
+                              (inlineEdit?.nodeId === node.id && inlineEdit.field === 'notes' ? (
+                                <div
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <textarea
+                                    autoFocus
+                                    rows={Math.max(
+                                      3,
+                                      Math.min(8, (node.notes || '').split('\n').length + 1)
+                                    )}
+                                    value={node.notes}
+                                    onChange={(e) => updateNode(node.id, { notes: e.target.value })}
+                                    onBlur={() => setInlineEdit(null)}
+                                    onKeyDown={(e) => {
+                                      if (
+                                        e.key === 'Escape' ||
+                                        ((e.ctrlKey || e.metaKey) && e.key === 'Enter')
+                                      ) {
+                                        e.preventDefault();
+                                        setInlineEdit(null);
+                                      }
+                                    }}
+                                    placeholder="Escribe notas o detalles..."
+                                    className={`w-full rounded-lg px-1.5 py-1 outline-none resize-y leading-relaxed ${bodySizeCls} ${
+                                      darkCard
+                                        ? 'bg-white/20 text-white placeholder:text-white/60 ring-1 ring-white/45'
+                                        : 'bg-white/90 text-foreground placeholder:text-muted-foreground ring-1 ring-primary/50'
+                                    }`}
+                                  />
+                                </div>
+                              ) : node.notes ? (
+                                <p
+                                  title="Haz clic para editar el texto"
+                                  onClick={(e) => {
+                                    if (
+                                      dragMovedRef.current ||
+                                      tool !== 'select' ||
+                                      connectFromId ||
+                                      commentPinMode
+                                    ) {
+                                      return;
+                                    }
+                                    e.stopPropagation();
+                                    setSelectedId(node.id);
+                                    setSelectedIds(new Set([node.id]));
+                                    setInlineEdit({ nodeId: node.id, field: 'notes' });
+                                  }}
+                                  className={`${bodySizeCls} leading-relaxed line-clamp-3 rounded-md -mx-1 px-1 transition-colors ${
+                                    tool === 'select' && !connectFromId && !commentPinMode
+                                      ? darkCard
+                                        ? 'cursor-text hover:bg-white/15'
+                                        : 'cursor-text hover:bg-black/5'
+                                      : ''
+                                  } ${darkCard ? 'text-white/90' : 'text-muted-foreground'}`}
+                                >
+                                  {node.notes}
+                                </p>
+                              ) : (
+                                isSel &&
+                                tool === 'select' &&
+                                !connectFromId &&
+                                !commentPinMode && (
+                                  <button
+                                    type="button"
+                                    onPointerDown={(e) => e.stopPropagation()}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setInlineEdit({ nodeId: node.id, field: 'notes' });
+                                    }}
+                                    className={`text-left w-full ${bodySizeCls} italic rounded-md -mx-1 px-1 py-0.5 transition-colors ${
+                                      darkCard
+                                        ? 'text-white/60 hover:text-white hover:bg-white/15'
+                                        : 'text-muted-foreground/70 hover:text-foreground hover:bg-black/5'
+                                    }`}
+                                  >
+                                    + Agregar texto...
+                                  </button>
+                                )
+                              ))}
 
                             {node.url && (
                               <div
