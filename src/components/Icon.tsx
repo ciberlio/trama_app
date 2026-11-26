@@ -565,6 +565,26 @@ export function Icon({ name, className = 'w-4 h-4' }: IconProps) {
           <path d="M1 1l22 22" />
         </svg>
       );
+    case 'undo':
+      return (
+        <svg {...SVG_BASE} className={cls}>
+          <path d="M9 14L4 9l5-5" />
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </svg>
+      );
+    case 'redo':
+      return (
+        <svg {...SVG_BASE} className={cls}>
+          <path d="M15 14l5-5-5-5" />
+          <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+        </svg>
+      );
+    case 'comment':
+      return (
+        <svg {...SVG_BASE} className={cls}>
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+        </svg>
+      );
     default:
       return (
         <svg {...SVG_BASE} className={cls}>

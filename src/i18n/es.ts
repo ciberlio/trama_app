@@ -159,6 +159,8 @@ export const ES = {
   'space.hiloTitle': 'Título del Hilo',
   'space.switchHilo': 'Cambiar de Hilo',
   'space.openEntramado': 'Abrir vista panorámica del Entramado',
+  'space.undo': 'Deshacer (Ctrl+Z)',
+  'space.redo': 'Rehacer (Ctrl+Y)',
   'space.unfiled': 'Sin carpeta',
   'space.toggleStar': 'Marcar o quitar destacado',
   'space.options': 'Opciones del Hilo',

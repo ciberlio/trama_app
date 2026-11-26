@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
 import { Icon } from '../components/Icon';
 import { InteractiveWorkspace, type WorkspaceViewport } from '../components/InteractiveWorkspace';
+import { useHiloHistory, type HiloVistasSnapshot } from '../hooks/useHiloHistory';
 import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../hooks/useWorkspaceShortcuts';
 import type {
   LienzoWorkspaceHandle,
@@ -100,18 +101,67 @@ export function SpacePage() {
     setExportSubOpen(false);
   };
 
-  useOutsideMenuDismiss(hasSpaceMenusOpen, closeSpaceMenus);
-  useWorkspaceShortcuts({
-    enabled: hasSpaceMenusOpen,
-    onEscape: closeSpaceMenus,
-  });
-
   const activeWeaves = useMemo(
     () => state.weaves.filter((w) => !w.trashed),
     [state.weaves]
   );
 
   const weave = activeWeaves.find((w) => w.id === id) ?? activeWeaves[0] ?? state.weaves[0];
+  const activeMode: HiloViewMode = weave?.lastMode ?? 'vistas';
+
+  const vistasHistory = useHiloHistory(weave?.id ?? '');
+  const latestVistasSnapshotRef = useRef<HiloVistasSnapshot>({
+    nodes: weave?.nodes ?? [],
+    edges: weave?.edges ?? [],
+    strokes: weave?.strokes ?? [],
+  });
+  latestVistasSnapshotRef.current = {
+    nodes: weave?.nodes ?? [],
+    edges: weave?.edges ?? [],
+    strokes: weave?.strokes ?? [],
+  };
+
+  const commitVistasChange = (
+    nextNodes: WeaveCardNode[],
+    nextEdges: typeof weave.edges,
+    nextStrokes: typeof weave.strokes,
+    nextView?: ViewLens
+  ) => {
+    if (!weave) return;
+    const prevSnapshot = latestVistasSnapshotRef.current;
+    const nextSnapshot: HiloVistasSnapshot = {
+      nodes: nextNodes,
+      edges: nextEdges,
+      strokes: nextStrokes,
+    };
+    vistasHistory.recordChange(prevSnapshot, nextSnapshot);
+    latestVistasSnapshotRef.current = nextSnapshot;
+    updateWeaveNodesAndEdges(weave.id, nextNodes, nextEdges, nextStrokes, nextView);
+  };
+
+  const handleVistasUndo = () => {
+    if (!weave || activeMode !== 'vistas') return;
+    const prev = vistasHistory.undo(latestVistasSnapshotRef.current);
+    if (!prev) return;
+    latestVistasSnapshotRef.current = prev;
+    updateWeaveNodesAndEdges(weave.id, prev.nodes, prev.edges, prev.strokes, weave.lastView);
+  };
+
+  const handleVistasRedo = () => {
+    if (!weave || activeMode !== 'vistas') return;
+    const next = vistasHistory.redo(latestVistasSnapshotRef.current);
+    if (!next) return;
+    latestVistasSnapshotRef.current = next;
+    updateWeaveNodesAndEdges(weave.id, next.nodes, next.edges, next.strokes, weave.lastView);
+  };
+
+  useOutsideMenuDismiss(hasSpaceMenusOpen, closeSpaceMenus);
+  useWorkspaceShortcuts({
+    enabled: Boolean(weave) && (hasSpaceMenusOpen || activeMode === 'vistas'),
+    onEscape: hasSpaceMenusOpen ? closeSpaceMenus : undefined,
+    onUndo: activeMode === 'vistas' ? handleVistasUndo : undefined,
+    onRedo: activeMode === 'vistas' ? handleVistasRedo : undefined,
+  });
 
   const filteredWeaves = useMemo(() => {
     const q = sidebarSearch.trim().toLowerCase();
@@ -291,7 +341,7 @@ export function SpacePage() {
 
     const newCard = materializePocketItemForVistas(item, weave.nodes);
     if (!newCard) return;
-    addCards(weave.id, [newCard]);
+    commitVistasChange([...weave.nodes, newCard], weave.edges, weave.strokes, weave.lastView);
   };
 
   const topLeftControls = (
@@ -773,11 +823,41 @@ export function SpacePage() {
             otherWeaves={otherWeaves}
             onStitchToWeave={handleStitchToWeave}
             onChange={(nodes, edges, strokes, lastView) =>
-              updateWeaveNodesAndEdges(weave.id, nodes, edges, strokes, lastView)
+              commitVistasChange(nodes, edges, strokes, lastView)
             }
             topLeftSlot={topLeftControls}
             topRightSlot={
               <div className="relative flex items-center gap-1.5 p-1 rounded-full bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.14)]">
+                <div className="flex items-center gap-0.5 pr-1 border-r border-border/80">
+                  <button
+                    type="button"
+                    disabled={!vistasHistory.canUndo}
+                    onClick={handleVistasUndo}
+                    aria-label={t('space.undo')}
+                    title={
+                      vistasHistory.canUndo
+                        ? `${t('space.undo')} (${vistasHistory.undoCount})`
+                        : t('space.undo')
+                    }
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-foreground hover:bg-black/5 disabled:opacity-35 disabled:hover:bg-transparent transition-opacity"
+                  >
+                    <Icon name="undo" className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!vistasHistory.canRedo}
+                    onClick={handleVistasRedo}
+                    aria-label={t('space.redo')}
+                    title={
+                      vistasHistory.canRedo
+                        ? `${t('space.redo')} (${vistasHistory.redoCount})`
+                        : t('space.redo')
+                    }
+                    className="w-7 h-7 rounded-full flex items-center justify-center text-foreground hover:bg-black/5 disabled:opacity-35 disabled:hover:bg-transparent transition-opacity"
+                  >
+                    <Icon name="redo" className="w-4 h-4" />
+                  </button>
+                </div>
                 <select
                   value={weave.folderId ?? ''}
                   onChange={(e) => updateWeave(weave.id, { folderId: e.target.value || null })}
@@ -879,8 +959,7 @@ export function SpacePage() {
                       }
 
                       if (imported.length > 0) {
-                        updateWeaveNodesAndEdges(
-                          weave.id,
+                        commitVistasChange(
                           [...weave.nodes, ...imported],
                           weave.edges,
                           weave.strokes,

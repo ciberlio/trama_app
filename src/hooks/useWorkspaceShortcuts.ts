@@ -12,22 +12,32 @@ export interface UseWorkspaceShortcutsOptions {
   enabled?: boolean;
   onDelete?: () => void;
   onEscape?: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 /**
  * Atajos globales seguros para los tableros de TRAMA (Vistas, Lienzo y Entramado):
  * - Supr (`Delete`): borra el elemento seleccionado solo fuera de campos de texto.
  * - `Escape`: si el foco está en un campo editable lo desenfoca; fuera de edición ejecuta `onEscape`.
+ * - `Ctrl/Cmd+Z` y `Ctrl/Cmd+Y` / `Ctrl/Cmd+Shift+Z`: deshacer y rehacer solo fuera de campos editables
+ *   para preservar el Undo nativo del navegador en `<input>` y `<textarea>`.
  */
 export function useWorkspaceShortcuts({
   enabled = true,
   onDelete,
   onEscape,
+  onUndo,
+  onRedo,
 }: UseWorkspaceShortcutsOptions): void {
   const onDeleteRef = useRef(onDelete);
   const onEscapeRef = useRef(onEscape);
+  const onUndoRef = useRef(onUndo);
+  const onRedoRef = useRef(onRedo);
   onDeleteRef.current = onDelete;
   onEscapeRef.current = onEscape;
+  onUndoRef.current = onUndo;
+  onRedoRef.current = onRedo;
 
   useEffect(() => {
     if (!enabled) return;
@@ -49,6 +59,24 @@ export function useWorkspaceShortcuts({
           onEscapeRef.current();
         }
         return;
+      }
+
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && !e.altKey && !editing) {
+        const lower = e.key.toLowerCase();
+        if (lower === 'z' && !e.shiftKey && onUndoRef.current) {
+          e.preventDefault();
+          onUndoRef.current();
+          return;
+        }
+        if (
+          ((lower === 'z' && e.shiftKey) || (lower === 'y' && !e.shiftKey)) &&
+          onRedoRef.current
+        ) {
+          e.preventDefault();
+          onRedoRef.current();
+          return;
+        }
       }
 
       if (e.key === 'Delete' && !editing && onDeleteRef.current) {
