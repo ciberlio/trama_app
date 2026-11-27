@@ -181,16 +181,32 @@ export function EntramadoView({
     dy: number;
   } | null>(null);
 
-  // C11: Estado transitorio de arrastre de cuadro de Carpeta en bloque (commit solo en pointerUp)
+  // C11 + U-4: Estado transitorio de arrastre de cuadro de Carpeta en bloque (Hilos + Portales + marco)
   const [draggingFolder, setDraggingFolder] = useState<{
     folderId: string;
     hiloIds: string[];
+    portalIds: string[];
     pointerId: number;
     startClientX: number;
     startClientY: number;
     origPositions: Record<string, EntramadoPosition>;
+    origPortalPositions: Record<string, EntramadoPosition>;
+    origCustomFrame?: { x: number; y: number; width: number; height: number };
     dx: number;
     dy: number;
+  } | null>(null);
+
+  // U-4: Estado transitorio de redimensión del marco punteado de Carpeta (commit solo en pointerUp)
+  const [resizingFolder, setResizingFolder] = useState<{
+    folderId: string;
+    pointerId: number;
+    startClientX: number;
+    startClientY: number;
+    origRect: { x: number; y: number; width: number; height: number };
+    minRight: number;
+    minBottom: number;
+    dw: number;
+    dh: number;
   } | null>(null);
 
   // C12: Estados transitorios de Portales (mover y escalar con commit solo en pointerUp)
@@ -261,12 +277,21 @@ export function EntramadoView({
   }, [activeWeaves, entramado.positions, defaultPositions, dragging, draggingFolder]);
 
   const resolvedPortals = useMemo<EntramadoPortal[]>(() => {
+    const folderPortalSet = draggingFolder ? new Set(draggingFolder.portalIds) : null;
     return portals.map((p) => {
       if (draggingPortal && draggingPortal.portalId === p.id) {
         return {
           ...p,
           x: Math.round(draggingPortal.origX + draggingPortal.dx),
           y: Math.round(draggingPortal.origY + draggingPortal.dy),
+        };
+      }
+      if (draggingFolder && folderPortalSet?.has(p.id)) {
+        const orig = draggingFolder.origPortalPositions[p.id] ?? { x: p.x, y: p.y };
+        return {
+          ...p,
+          x: Math.round(orig.x + draggingFolder.dx),
+          y: Math.round(orig.y + draggingFolder.dy),
         };
       }
       if (resizingPortal && resizingPortal.portalId === p.id) {
@@ -278,9 +303,9 @@ export function EntramadoView({
       }
       return p;
     });
-  }, [portals, draggingPortal, resizingPortal]);
+  }, [portals, draggingPortal, draggingFolder, resizingPortal]);
 
-  // Marcos dinámicos por carpeta
+  // Marcos dinámicos por carpeta (U-4: incluye Portales de sus Hilos y soporta redimensión con mínimo envolvente)
   const folderFrames = useMemo(() => {
     const groups = new Map<
       string,
@@ -312,6 +337,9 @@ export function EntramadoView({
     }
 
     return Array.from(groups.values()).map((grp) => {
+      const hiloIdSet = new Set(grp.items.map((w) => w.id));
+      const groupPortals = resolvedPortals.filter((p) => hiloIdSet.has(p.hiloId));
+
       let minX = Infinity;
       let minY = Infinity;
       let maxX = -Infinity;
@@ -324,15 +352,64 @@ export function EntramadoView({
         if (pos.x + NODE_W > maxX) maxX = pos.x + NODE_W;
         if (pos.y + NODE_H > maxY) maxY = pos.y + NODE_H;
       }
+      for (const p of groupPortals) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x + p.width > maxX) maxX = p.x + p.width;
+        if (p.y + p.height > maxY) maxY = p.y + p.height;
+      }
+
+      const natX = minX - FRAME_PAD_X;
+      const natY = minY - FRAME_PAD_TOP;
+      const natRight = maxX + FRAME_PAD_X;
+      const natBottom = maxY + FRAME_PAD_BOTTOM;
+
+      const rawSaved = entramado.folderFrames?.[grp.id];
+      const saved =
+        rawSaved && draggingFolder?.folderId === grp.id
+          ? {
+              ...rawSaved,
+              x: Math.round(rawSaved.x + draggingFolder.dx),
+              y: Math.round(rawSaved.y + draggingFolder.dy),
+            }
+          : rawSaved;
+
+      const x = saved ? Math.min(saved.x, natX) : natX;
+      const y = saved ? Math.min(saved.y, natY) : natY;
+      let right = saved ? Math.max(saved.x + saved.width, natRight) : natRight;
+      let bottom = saved ? Math.max(saved.y + saved.height, natBottom) : natBottom;
+
+      if (resizingFolder && resizingFolder.folderId === grp.id) {
+        right = Math.max(
+          natRight,
+          Math.round(resizingFolder.origRect.x + resizingFolder.origRect.width + resizingFolder.dw)
+        );
+        bottom = Math.max(
+          natBottom,
+          Math.round(resizingFolder.origRect.y + resizingFolder.origRect.height + resizingFolder.dh)
+        );
+      }
+
       return {
         ...grp,
-        x: minX - FRAME_PAD_X,
-        y: minY - FRAME_PAD_TOP,
-        width: maxX - minX + FRAME_PAD_X * 2,
-        height: maxY - minY + FRAME_PAD_TOP + FRAME_PAD_BOTTOM,
+        portals: groupPortals,
+        x,
+        y,
+        width: right - x,
+        height: bottom - y,
+        minRight: natRight,
+        minBottom: natBottom,
       };
     });
-  }, [activeWeaves, folders, resolvedPositions]);
+  }, [
+    activeWeaves,
+    folders,
+    resolvedPositions,
+    resolvedPortals,
+    entramado.folderFrames,
+    draggingFolder,
+    resizingFolder,
+  ]);
 
   // Mapa unificado de rectángulos conectables (Hilos activos + Portales)
   const connectableRects = useMemo(() => {
@@ -680,7 +757,8 @@ export function EntramadoView({
   const handleFolderPointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
     folderId: string,
-    items: WeaveSpace[]
+    items: WeaveSpace[],
+    folderPortals: EntramadoPortal[]
   ) => {
     e.stopPropagation();
     if (e.button !== 0 || connectMode) return;
@@ -711,13 +789,25 @@ export function EntramadoView({
       hiloIds.push(item.id);
     }
 
+    const origPortalPositions: Record<string, EntramadoPosition> = {};
+    const portalIds: string[] = [];
+    for (const p of folderPortals) {
+      origPortalPositions[p.id] = { x: p.x, y: p.y };
+      portalIds.push(p.id);
+    }
+
+    const origCustomFrame = entramado.folderFrames?.[folderId];
+
     setDraggingFolder({
       folderId,
       hiloIds,
+      portalIds,
       pointerId: e.pointerId,
       startClientX: e.clientX,
       startClientY: e.clientY,
       origPositions,
+      origPortalPositions,
+      origCustomFrame,
       dx: 0,
       dy: 0,
     });
@@ -740,7 +830,16 @@ export function EntramadoView({
     if (!draggingFolder || draggingFolder.pointerId !== e.pointerId) return;
     e.stopPropagation();
     const moved = Math.abs(draggingFolder.dx) > 2 || Math.abs(draggingFolder.dy) > 2;
-    const { hiloIds, origPositions, dx, dy } = draggingFolder;
+    const {
+      folderId,
+      hiloIds,
+      portalIds,
+      origPositions,
+      origPortalPositions,
+      origCustomFrame,
+      dx,
+      dy,
+    } = draggingFolder;
     setDraggingFolder(null);
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
@@ -748,6 +847,7 @@ export function EntramadoView({
       // Ignorar
     }
     if (moved) {
+      const portalIdSet = new Set(portalIds);
       onUpdateEntramado((prev) => {
         const nextPositions = { ...prev.positions };
         for (const hid of hiloIds) {
@@ -759,9 +859,88 @@ export function EntramadoView({
             };
           }
         }
-        return { ...prev, positions: nextPositions };
+        const nextPortals = (prev.portals ?? []).map((p) => {
+          if (!portalIdSet.has(p.id)) return p;
+          const orig = origPortalPositions[p.id];
+          return orig
+            ? { ...p, x: Math.round(orig.x + dx), y: Math.round(orig.y + dy) }
+            : p;
+        });
+        const nextFolderFrames = { ...(prev.folderFrames ?? {}) };
+        if (origCustomFrame) {
+          nextFolderFrames[folderId] = {
+            ...origCustomFrame,
+            x: Math.round(origCustomFrame.x + dx),
+            y: Math.round(origCustomFrame.y + dy),
+          };
+        }
+        return {
+          ...prev,
+          positions: nextPositions,
+          portals: nextPortals,
+          folderFrames: nextFolderFrames,
+        };
       });
     }
+  };
+
+  const handleFolderResizeDown = (
+    e: React.PointerEvent<HTMLDivElement>,
+    frame: { id: string; x: number; y: number; width: number; height: number; minRight: number; minBottom: number }
+  ) => {
+    e.stopPropagation();
+    if (e.button !== 0 || connectMode || commentMode) return;
+    setResizingFolder({
+      folderId: frame.id,
+      pointerId: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origRect: { x: frame.x, y: frame.y, width: frame.width, height: frame.height },
+      minRight: frame.minRight,
+      minBottom: frame.minBottom,
+      dw: 0,
+      dh: 0,
+    });
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+  };
+
+  const handleFolderResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizingFolder || resizingFolder.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const dw = (e.clientX - resizingFolder.startClientX) / viewport.zoom;
+    const dh = (e.clientY - resizingFolder.startClientY) / viewport.zoom;
+    setResizingFolder((cur) => (cur ? { ...cur, dw, dh } : null));
+  };
+
+  const handleFolderResizeUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizingFolder || resizingFolder.pointerId !== e.pointerId) return;
+    e.stopPropagation();
+    const { folderId, origRect, minRight, minBottom, dw, dh } = resizingFolder;
+    setResizingFolder(null);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignorar
+    }
+    const nextRight = Math.max(minRight, Math.round(origRect.x + origRect.width + dw));
+    const nextBottom = Math.max(minBottom, Math.round(origRect.y + origRect.height + dh));
+    const nextRect = {
+      x: origRect.x,
+      y: origRect.y,
+      width: Math.max(200, nextRight - origRect.x),
+      height: Math.max(160, nextBottom - origRect.y),
+    };
+    onUpdateEntramado((prev) => ({
+      ...prev,
+      folderFrames: {
+        ...(prev.folderFrames ?? {}),
+        [folderId]: nextRect,
+      },
+    }));
   };
 
   // C12: Arrastre y escalado de Portales independientes
@@ -1372,9 +1551,10 @@ export function EntramadoView({
               transformOrigin: '0 0',
             }}
           >
-            {/* 1. Folder Frames (C11: barra superior arrastrable en bloque) */}
+            {/* 1. Folder Frames (C11 + U-4: arrastrable en bloque y redimensionable con mínimo envolvente) */}
             {folderFrames.map((frame) => {
               const isDraggingThisFolder = draggingFolder?.folderId === frame.id;
+              const isResizingThisFolder = resizingFolder?.folderId === frame.id;
               return (
                 <div
                   key={frame.id}
@@ -1384,14 +1564,19 @@ export function EntramadoView({
                     top: frame.y,
                     width: frame.width,
                     height: frame.height,
-                    borderColor: isDraggingThisFolder ? frame.color : `${frame.color}66`,
+                    borderColor:
+                      isDraggingThisFolder || isResizingThisFolder
+                        ? frame.color
+                        : `${frame.color}66`,
                     backgroundColor: `${frame.color}14`,
                   }}
                   className="rounded-3xl border-2 border-dashed pointer-events-none"
                 >
                   <div
                     title={t('entramado.dragFolderHint')}
-                    onPointerDown={(e) => handleFolderPointerDown(e, frame.id, frame.items)}
+                    onPointerDown={(e) =>
+                      handleFolderPointerDown(e, frame.id, frame.items, frame.portals)
+                    }
                     onPointerMove={handleFolderPointerMove}
                     onPointerUp={handleFolderPointerUp}
                     onPointerCancel={handleFolderPointerUp}
@@ -1414,6 +1599,19 @@ export function EntramadoView({
                       {frame.items.length}
                     </span>
                   </div>
+
+                  {/* Tirador inferior derecho para redimensionar el marco punteado (U-4) */}
+                  {!connectMode && !commentMode && (
+                    <div
+                      title={t('entramado.resizeFolderHint')}
+                      onPointerDown={(e) => handleFolderResizeDown(e, frame)}
+                      onPointerMove={handleFolderResizeMove}
+                      onPointerUp={handleFolderResizeUp}
+                      onPointerCancel={handleFolderResizeUp}
+                      style={{ borderColor: frame.color }}
+                      className="pointer-events-auto absolute right-2 bottom-2 w-4 h-4 rounded-br-xl border-r-2 border-b-2 opacity-60 hover:opacity-100 cursor-nwse-resize transition-opacity"
+                    />
+                  )}
                 </div>
               );
             })}

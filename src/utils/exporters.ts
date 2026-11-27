@@ -318,7 +318,7 @@ export function detectJsonImportKind(raw: unknown): DetectedJsonImportKind {
 
 export function parseBoardOsJsonToHilo(
   raw: unknown,
-  fallbackTitle = 'Tablero importado de BoardOS'
+  fallbackTitle = 'Tablero importado'
 ): { title: string; lienzo: HiloLienzoState } {
   const obj = (raw ?? {}) as Record<string, unknown>;
   const src =
@@ -519,9 +519,14 @@ export function parseMindWeaverFileToCards(
 }
 
 export function parseMindWeaverStorageJson(jsonText: string): WorkspaceState {
-  const parsed = JSON.parse(jsonText) as unknown;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText) as unknown;
+  } catch {
+    throw new Error('El texto pegado no es un JSON válido. Verifica que copiaste el contenido completo.');
+  }
   if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as Record<string, unknown>).weaves)) {
-    throw new Error('El texto pegado no corresponde a un espacio válido de Mind Weaver (mw_workspace_v1).');
+    throw new Error('El texto pegado no corresponde a un espacio de trabajo compatible para migración.');
   }
   return migrateWorkspace(parsed);
 }
@@ -556,7 +561,13 @@ export function exportHiloToMarkdown(weave: WeaveSpace): string {
 }
 
 export function exportHiloToCsv(weave: WeaveSpace): string {
-  const header = 'Título,Notas,Estado,Prioridad,Inicio,Vencimiento,Etiqueta,Tags';
+  const header = 'Título,Notas,Estado,Prioridad,Inicio,Vencimiento,Etiqueta,Tags,ID,ConectadoCon';
+  const outgoing = new Map<string, string[]>();
+  for (const edge of weave.edges) {
+    const list = outgoing.get(edge.source) ?? [];
+    list.push(edge.target);
+    outgoing.set(edge.source, list);
+  }
   const rows = weave.nodes.map((n) =>
     [
       n.title,
@@ -567,6 +578,8 @@ export function exportHiloToCsv(weave: WeaveSpace): string {
       n.dueDate,
       n.label ?? '',
       n.tags.join(';'),
+      n.id,
+      (outgoing.get(n.id) ?? []).join(';'),
     ]
       .map(escapeCsvCell)
       .join(',')
@@ -575,10 +588,66 @@ export function exportHiloToCsv(weave: WeaveSpace): string {
 }
 
 export function exportHiloToOpml(weave: WeaveSpace): string {
-  const body = weave.nodes
-    .map((n) => `    <outline text="${escapeXml(n.title)}" _note="${escapeXml(n.notes)}"/>`)
-    .join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head><title>${escapeXml(weave.title)}</title></head>\n  <body>\n${body}\n  </body>\n</opml>`;
+  const nodeById = new Map(weave.nodes.map((n) => [n.id, n]));
+  const childrenMap = new Map<string, string[]>();
+  const hasParent = new Set<string>();
+
+  for (const edge of weave.edges) {
+    if (!nodeById.has(edge.source) || !nodeById.has(edge.target)) continue;
+    if (edge.source === edge.target) continue;
+    const list = childrenMap.get(edge.source) ?? [];
+    if (!list.includes(edge.target)) {
+      list.push(edge.target);
+      childrenMap.set(edge.source, list);
+    }
+    hasParent.add(edge.target);
+  }
+
+  const visited = new Set<string>();
+  const renderNode = (id: string, depth: number): string => {
+    if (visited.has(id)) return '';
+    const node = nodeById.get(id);
+    if (!node) return '';
+    visited.add(id);
+
+    const indent = '  '.repeat(depth);
+    const attrs = [
+      `text="${escapeXml(node.title)}"`,
+      `_note="${escapeXml(node.notes)}"`,
+      `_status="${escapeXml(getStatusLabel(node.status))}"`,
+      `_priority="${escapeXml(getPriorityLabel(node.priority))}"`,
+      node.startDate ? `_start="${escapeXml(node.startDate)}"` : '',
+      node.dueDate ? `_due="${escapeXml(node.dueDate)}"` : '',
+      node.label ? `_label="${escapeXml(node.label)}"` : '',
+      node.tags.length > 0 ? `_tags="${escapeXml(node.tags.join(';'))}"` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const kids = (childrenMap.get(id) ?? [])
+      .map((kidId) => renderNode(kidId, depth + 1))
+      .filter(Boolean);
+
+    if (kids.length === 0) {
+      return `${indent}<outline ${attrs}/>`;
+    }
+    return `${indent}<outline ${attrs}>\n${kids.join('\n')}\n${indent}</outline>`;
+  };
+
+  const roots = weave.nodes.filter((n) => !hasParent.has(n.id));
+  const lines: string[] = [];
+  for (const r of roots) {
+    const out = renderNode(r.id, 2);
+    if (out) lines.push(out);
+  }
+  for (const n of weave.nodes) {
+    if (!visited.has(n.id)) {
+      const out = renderNode(n.id, 2);
+      if (out) lines.push(out);
+    }
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head><title>${escapeXml(weave.title)}</title></head>\n  <body>\n${lines.join('\n')}\n  </body>\n</opml>`;
 }
 
 export function exportHiloToMermaidMindmap(weave: WeaveSpace): string {

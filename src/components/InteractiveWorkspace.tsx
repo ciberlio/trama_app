@@ -1531,7 +1531,16 @@ export function InteractiveWorkspace({
 
             return (
               <div className="flex items-center gap-1.5 min-w-0 max-w-full">
-                <div className="min-w-0 max-w-full overflow-x-auto flex items-center gap-1 p-1 rounded-full bg-[rgba(255,243,230,0.88)] backdrop-blur-xl border border-white/60 shadow-[0_6px_24px_0_rgba(180,110,40,0.16)]">
+                <div
+                  onWheel={(e) => {
+                    const el = e.currentTarget;
+                    if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+                      e.preventDefault();
+                      el.scrollLeft += e.deltaY;
+                    }
+                  }}
+                  className="min-w-0 max-w-full overflow-x-auto flex items-center gap-1 p-1 rounded-full bg-[rgba(255,243,230,0.88)] backdrop-blur-xl border border-white/60 shadow-[0_6px_24px_0_rgba(180,110,40,0.16)]"
+                >
                   {primaryLenses.map((lens) => {
                     const active = view === lens.id;
                     return (

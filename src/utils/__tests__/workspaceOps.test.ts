@@ -395,6 +395,7 @@ describe('migrateWorkspace (A7), collectReferencedMediaUris y storageAdapter', (
       positions: {},
       connections: [],
       portals: [],
+      folderFrames: {},
       comments: [],
       viewport: { x: 0, y: 0, zoom: 1 },
     });

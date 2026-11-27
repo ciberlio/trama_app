@@ -45,6 +45,11 @@ import {
   exportSvgStringToPng,
   slugifyFilename,
 } from '../utils/exporters';
+import {
+  exportHiloCompleteJson,
+  parseHiloImportFile,
+  positionImportedNodesInFreeSpace,
+} from '../utils/hiloImporters';
 import { newId } from '../utils/ids';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import {
@@ -107,6 +112,23 @@ export function SpacePage() {
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [exportSubOpen, setExportSubOpen] = useState(false);
   const [lienzoRetryNonce, setLienzoRetryNonce] = useState(0);
+  const [importToast, setImportToast] = useState<string | null>(null);
+  const importToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = (msg: string) => {
+    setImportToast(msg);
+    if (importToastTimerRef.current) clearTimeout(importToastTimerRef.current);
+    importToastTimerRef.current = setTimeout(() => {
+      setImportToast(null);
+      importToastTimerRef.current = null;
+    }, 5000);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (importToastTimerRef.current) clearTimeout(importToastTimerRef.current);
+    };
+  }, []);
   // Etapa 6d: Comentarios globales en Vistas del Hilo
   const [commentsDrawerOpen, setCommentsDrawerOpen] = useState(false);
   const [commentPinMode, setCommentPinMode] = useState(false);
@@ -1115,66 +1137,64 @@ export function SpacePage() {
                     const reader = new FileReader();
                     reader.onload = () => {
                       const text = typeof reader.result === 'string' ? reader.result : '';
-                      if (!text.trim()) return;
-                      const todayIso = new Date().toISOString().slice(0, 10);
-                      const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
-                      const imported: WeaveCardNode[] = [];
-                      const mkNode = (title: string, notes: string, idx: number): WeaveCardNode => ({
-                        id: newId('imp'),
-                        title: title.slice(0, 100) || t('space.importedLabel', { index: idx + 1 }),
-                        notes: notes.slice(0, 400),
-                        x: 180 + (idx % 4) * 260,
-                        y: 140 + Math.floor(idx / 4) * 160,
-                        width: 240,
-                        color: '#f4e8d0',
-                        status: 'Backlog',
-                        priority: 'Medium',
-                        startDate: todayIso,
-                        dueDate: todayIso,
-                        tags: ['importado'],
-                        kind: 'card',
-                        createdAt: Date.now(),
-                      });
+                      const parsed = parseHiloImportFile(file.name, text);
 
-                      if (ext === 'csv') {
-                        const rows = text.split(/\r?\n/).filter((r) => r.trim());
-                        rows.slice(1).forEach((row, idx) => {
-                          const cols = row.split(',').map((c) => c.replace(/^"|"$/g, '').trim());
-                          if (cols[0]) imported.push(mkNode(cols[0], cols[1] ?? '', idx));
-                        });
-                      } else if (ext === 'opml' || ext === 'xml') {
-                        const matches = Array.from(text.matchAll(/text="([^"]+)"/g));
-                        matches.forEach((m, idx) => {
-                          if (m[1]) imported.push(mkNode(m[1], '', idx));
-                        });
-                      } else if (ext === 'json') {
-                        try {
-                          const parsed = JSON.parse(text);
-                          const arr = Array.isArray(parsed) ? parsed : parsed?.nodes;
-                          if (Array.isArray(arr)) {
-                            arr.forEach((item, idx) => {
-                              if (item?.title) imported.push(mkNode(String(item.title), String(item.notes ?? ''), idx));
-                            });
-                          }
-                        } catch {
-                          // fallback line import
-                        }
-                      } else {
-                        const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-                        lines.forEach((line, idx) => {
-                          const cleaned = line.replace(/^#+\s*|^[-*]\s*/, '');
-                          if (cleaned) imported.push(mkNode(cleaned, '', idx));
-                        });
+                      if (parsed.kind === 'error' || parsed.kind === 'full-backup-redirect') {
+                        showToast(parsed.message);
+                        return;
                       }
 
-                      if (imported.length > 0) {
+                      if (parsed.kind === 'lienzo-only') {
+                        const cmds: LienzoCommand[] = [];
+                        if (parsed.lienzo.objects.length > 0) {
+                          cmds.push({ type: 'addObjects', objects: parsed.lienzo.objects });
+                        }
+                        for (const connector of parsed.lienzo.connectors) {
+                          cmds.push({ type: 'addConnector', connector });
+                        }
+                        if (cmds.length > 0) {
+                          applyLienzoCommand(
+                            weave.id,
+                            cmds.length === 1 ? cmds[0] : { type: 'batch', commands: cmds }
+                          );
+                          showToast(parsed.fidelityNotice);
+                        } else {
+                          showToast('El tablero importado no contiene objetos para agregar al Lienzo.');
+                        }
+                        return;
+                      }
+
+                      // Opción A (aditiva): sumar tarjetas + conexiones en zona libre sin pisar existentes
+                      const positionedNodes = positionImportedNodesInFreeSpace(
+                        weave.nodes,
+                        parsed.nodes
+                      );
+                      if (positionedNodes.length > 0 || parsed.edges.length > 0) {
                         commitVistasChange(
-                          [...weave.nodes, ...imported],
-                          weave.edges,
-                          weave.strokes,
+                          [...weave.nodes, ...positionedNodes],
+                          [...weave.edges, ...parsed.edges],
+                          parsed.strokes && parsed.strokes.length > 0
+                            ? [...weave.strokes, ...parsed.strokes]
+                            : weave.strokes,
                           weave.lastView
                         );
                       }
+                      if (parsed.lienzo && (parsed.lienzo.objects.length > 0 || parsed.lienzo.connectors.length > 0)) {
+                        const cmds: LienzoCommand[] = [];
+                        if (parsed.lienzo.objects.length > 0) {
+                          cmds.push({ type: 'addObjects', objects: parsed.lienzo.objects });
+                        }
+                        for (const connector of parsed.lienzo.connectors) {
+                          cmds.push({ type: 'addConnector', connector });
+                        }
+                        if (cmds.length > 0) {
+                          applyLienzoCommand(
+                            weave.id,
+                            cmds.length === 1 ? cmds[0] : { type: 'batch', commands: cmds }
+                          );
+                        }
+                      }
+                      showToast(parsed.fidelityNotice);
                     };
                     reader.readAsText(file);
                     e.target.value = '';
@@ -1223,6 +1243,21 @@ export function SpacePage() {
 
                             return (
                               <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    dl(
+                                      `${slug}-hilo.json`,
+                                      exportHiloCompleteJson(weave),
+                                      'application/json;charset=utf-8'
+                                    )
+                                  }
+                                  className="w-full px-3.5 py-1.5 flex items-center gap-2.5 hover:bg-primary/10 text-left font-semibold text-[#1d6e64]"
+                                >
+                                  <Icon name="download" className="w-4 h-4 text-[#2a9d8f]" />
+                                  <span>{t('space.exportFullHilo')}</span>
+                                </button>
+                                <div className="my-1 border-t border-border/60" />
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -1401,6 +1436,22 @@ export function SpacePage() {
         </div>
         )}
       </div>
+
+      {importToast && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] max-w-[92vw] rounded-full bg-[#2f2419] text-[#fffaf2] px-4 py-2 text-[12px] font-semibold shadow-xl flex items-center gap-3"
+        >
+          <span>{importToast}</span>
+          <button
+            type="button"
+            onClick={() => setImportToast(null)}
+            className="text-[#f4e8d0]/80 hover:text-white text-[11px] font-bold cursor-pointer"
+          >
+            {t('common.close')}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

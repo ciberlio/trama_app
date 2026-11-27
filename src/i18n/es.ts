@@ -95,10 +95,17 @@ export const ES = {
   'banner.corruptBody':
     'Se detectó un error al leer tu espacio guardado. Los cambios de esta sesión no se guardarán hasta que elijas una opción.',
   'banner.corruptOnlyFullRestore':
-    'Solo «Restaurar respaldo completo (.json TRAMA)» desde el Hub sale del modo de protección. Las importaciones BoardOS, .md, .opml o .csv siguen sin guardarse mientras dure.',
+    'Solo «Restaurar respaldo completo (.json TRAMA)» sale del modo de protección. Las importaciones de archivos externos (.md, .opml, .csv, .mmd o tableros de otras apps) siguen sin guardarse mientras dure.',
   'banner.corruptNoMediaNote':
     'Nota: el respaldo crudo no incluye archivos binarios almacenados en IndexedDB.',
   'banner.downloadCorrupt': 'Descargar datos originales (.json)',
+  'banner.corruptRestoreDirect': 'Restaurar respaldo (.json)',
+  'banner.corruptCollapse': 'Contraer',
+  'banner.corruptExpand': 'Ver opciones',
+  'banner.corruptRestoreInvalid':
+    'El archivo seleccionado no es un respaldo completo de TRAMA (.json).',
+  'banner.corruptRestoreError':
+    'No se pudo leer el respaldo seleccionado. Verifica que sea un archivo .json válido.',
   'banner.startFresh': 'Empezar de cero',
   'banner.corruptConfirmReset':
     '¿Seguro que deseas empezar de cero? Se descartará la copia dañada y se reanudará el guardado con un espacio nuevo.',
@@ -176,12 +183,12 @@ export const ES = {
   'hub.entramado.title': 'Entramado global de Hilos',
   'hub.entramado.subtitle':
     'Aquí visualizarás tus Carpetas como marcos, arrastrarás Hilos y trazarás conexiones entre proyectos.',
-  'hub.entramado.badge': 'Activación completa en Etapa 4',
+  'hub.entramado.badge': 'Vista panorámica',
   'hub.entramado.summary': '{hilos} Hilos activos en {folders} Carpetas.',
   'hub.plantillas.title': 'Catálogo de 102 Plantillas',
   'hub.plantillas.subtitle':
     'Crea un Hilo nuevo convirtiendo bloques en tarjetas vivas o inserta estructuras directamente en un Lienzo.',
-  'hub.plantillas.badge': 'Activación completa en Etapa 3c',
+  'hub.plantillas.badge': '102 estructuras listas',
   'hub.plantillas.createBlank': 'Crear Hilo en blanco',
 
   // Espacio de Hilo (SpacePage)
@@ -737,17 +744,22 @@ export const ES = {
   'backup.downloadBtn': 'Descargar respaldo TRAMA (.json)',
   'backup.exporting': 'Generando respaldo...',
   'backup.exportSuccess': 'Respaldo descargado correctamente.',
-  'backup.importJsonTitle': 'Respaldo de TRAMA o Tablero de BoardOS (.json)',
-  'backup.importJsonDesc': 'Selecciona un respaldo completo de TRAMA (rehidrata archivos multimedia) o un tablero exportado de BoardOS (se importa como un Hilo nuevo en el Lienzo).',
+  'backup.importJsonTitle': 'Respaldo de TRAMA o Tableros de otras Apps (.json)',
+  'backup.importJsonDesc':
+    'Selecciona un respaldo completo de TRAMA (rehidrata archivos multimedia), un Hilo completo exportado (.json) o un tablero de otra app (.json).',
   'backup.importJsonBtn': 'Seleccionar archivo .json',
-  'backup.importMwFileTitle': 'Archivos de Mind Weaver (.md, .opml, .csv)',
-  'backup.importMwFileNotice': 'Aviso de fidelidad: .opml se importa plano sin jerarquía y .csv no conserva posiciones ni enlaces.',
-  'backup.importMwFileBtn': 'Importar .md / .opml / .csv',
-  'backup.importMwDevtoolsTitle': 'Migración completa desde Mind Weaver (DevTools)',
-  'backup.importMwDevtoolsSteps': 'En Mind Weaver abre DevTools (F12 → Consola), ejecuta copy(localStorage.getItem(\'mw_workspace_v1\')) y pega el contenido aquí para conservar posiciones, enlaces, trazos, checklists y tablas.',
-  'backup.importMwPlaceholder': 'Pega aquí el JSON copiado de mw_workspace_v1...',
-  'backup.importMwConfirm': 'Migrar espacio de Mind Weaver',
+  'backup.importMwFileTitle': 'Archivos Importados (.md, .opml, .csv, .mmd)',
+  'backup.importMwFileNotice':
+    'Reconstruye tarjetas, propiedades y conexiones desde archivos Markdown, OPML, CSV o diagramas Mermaid (.mmd).',
+  'backup.importMwFileBtn': 'Importar .md / .opml / .csv / .mmd',
+  'backup.importMwDevtoolsTitle': 'Migración desde otra App (DevTools)',
+  'backup.importMwDevtoolsSteps':
+    'Si migras un espacio completo desde una app compatible, copia su JSON desde DevTools (F12 → Consola → copy(localStorage.getItem(...))) y pega el contenido aquí para conservar posiciones, enlaces y trazos:',
+  'backup.importMwPlaceholder': 'Pega aquí el JSON completo del espacio a migrar...',
+  'backup.importMwConfirm': 'Migrar espacio completo',
   'export.calendarIcs': 'Calendario (.ics)',
+  'space.exportFullHilo': 'Hilo completo (.json)',
+  'entramado.resizeFolderHint': 'Arrastra para cambiar el tamaño del marco de la carpeta',
 
   // Comentarios globales con Pines (Etapas 6c–6d)
   'comments.title': 'Comentarios',

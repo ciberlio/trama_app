@@ -2043,16 +2043,25 @@ export function HubPage() {
                 onReplaceWorkspace={(next) => replaceWorkspaceState(next)}
                 onImportBoardOsHilo={(title, lienzo) => {
                   const created = createWeave(title, state.folders[0]?.id ?? null, [], lienzo, {
-                    description: 'Importado desde tablero BoardOS (.json)',
+                    description: 'Tablero importado desde otra app (.json)',
                     lastMode: 'lienzo',
                   });
                   navigate(`/hilo/${created.id}`);
                 }}
-                onImportMindWeaverCardsHilo={(title, nodes) => {
-                  const created = createWeave(title, state.folders[0]?.id ?? null, nodes, undefined, {
-                    description: 'Importado desde archivo externo de Mind Weaver',
-                    lastMode: 'vistas',
-                  });
+                onImportMindWeaverCardsHilo={(title, nodes, edges, lienzo) => {
+                  const created = createWeave(
+                    title,
+                    state.folders[0]?.id ?? null,
+                    nodes,
+                    lienzo,
+                    {
+                      description: 'Importado desde archivo externo',
+                      lastMode: 'vistas',
+                    }
+                  );
+                  if (edges && edges.length > 0) {
+                    updateWeave(created.id, { edges });
+                  }
                   navigate(`/hilo/${created.id}`);
                 }}
                 onClose={() => setBackupModalOpen(false)}

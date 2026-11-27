@@ -320,10 +320,18 @@ export interface EntramadoPortal {
   height: number;
 }
 
+export interface EntramadoFolderRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface EntramadoState {
   positions: Record<string, EntramadoPosition>;
   connections: EntramadoConnection[];
   portals?: EntramadoPortal[];
+  folderFrames?: Record<string, EntramadoFolderRect>;
   comments?: WorkspaceComment[];
   viewport: LienzoViewport;
 }
@@ -333,6 +341,7 @@ export function createEmptyEntramadoState(): EntramadoState {
     positions: {},
     connections: [],
     portals: [],
+    folderFrames: {},
     comments: [],
     viewport: { x: 0, y: 0, zoom: 1 },
   };

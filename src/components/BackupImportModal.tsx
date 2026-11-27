@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
-import type { WeaveCardNode, WorkspaceState } from '../data/store';
+import type { WeaveCardNode, WeaveEdge, WorkspaceState } from '../data/store';
 import { t } from '../i18n/es';
 import type { HiloLienzoState } from '../types/lienzo';
 import {
@@ -11,17 +12,22 @@ import {
   formatBytes,
   MEDIA_SIZE_WARN_BYTES,
   parseBoardOsJsonToHilo,
-  parseMindWeaverFileToCards,
   parseMindWeaverStorageJson,
   rehydrateTramaBackup,
   type BackupMediaStats,
 } from '../utils/exporters';
+import { parseHiloImportFile } from '../utils/hiloImporters';
 
 export interface BackupImportModalProps {
   state: WorkspaceState;
   onReplaceWorkspace: (next: WorkspaceState) => void;
   onImportBoardOsHilo: (title: string, lienzo: HiloLienzoState) => void;
-  onImportMindWeaverCardsHilo: (title: string, nodes: WeaveCardNode[]) => void;
+  onImportMindWeaverCardsHilo: (
+    title: string,
+    nodes: WeaveCardNode[],
+    edges?: WeaveEdge[],
+    lienzo?: HiloLienzoState
+  ) => void;
   onClose: () => void;
 }
 
@@ -113,15 +119,35 @@ export function BackupImportModal({
         return;
       }
 
+      // Hilo completo exportado (.json) o Lienzo exportado (.json)
+      const hiloResult = parseHiloImportFile(file.name, text);
+      if (hiloResult.kind === 'cards-graph') {
+        onImportMindWeaverCardsHilo(
+          hiloResult.title,
+          hiloResult.nodes,
+          hiloResult.edges,
+          hiloResult.lienzo
+        );
+        setStatusMsg({ kind: 'ok', text: hiloResult.fidelityNotice });
+        onClose();
+        return;
+      }
+      if (hiloResult.kind === 'lienzo-only') {
+        onImportBoardOsHilo(hiloResult.title, hiloResult.lienzo);
+        setStatusMsg({ kind: 'ok', text: hiloResult.fidelityNotice });
+        onClose();
+        return;
+      }
+
       if (kind === 'boardos') {
         const imported = parseBoardOsJsonToHilo(
           parsed,
-          file.name.replace(/\.json$/i, '') || 'Tablero BoardOS'
+          file.name.replace(/\.json$/i, '') || 'Tablero importado'
         );
         onImportBoardOsHilo(imported.title, imported.lienzo);
         setStatusMsg({
           kind: 'ok',
-          text: `Tablero BoardOS importado como nuevo Hilo «${imported.title}» (${imported.lienzo.objects.length} objetos).`,
+          text: `Tablero importado como nuevo Hilo «${imported.title}» (${imported.lienzo.objects.length} objetos).`,
         });
         onClose();
         return;
@@ -129,7 +155,7 @@ export function BackupImportModal({
 
       setStatusMsg({
         kind: 'err',
-        text: 'El archivo JSON no coincide con un respaldo de TRAMA ni con un tablero de BoardOS.',
+        text: 'El archivo JSON no coincide con un respaldo de TRAMA ni con un tablero compatible.',
       });
     } catch {
       setStatusMsg({
@@ -139,11 +165,21 @@ export function BackupImportModal({
     }
   };
 
-  const handleMindWeaverFile = async (file: File) => {
+  const handleExternalCardsFile = async (file: File) => {
     setStatusMsg(null);
     try {
       const text = await file.text();
-      const res = parseMindWeaverFileToCards(file.name, text);
+      const res = parseHiloImportFile(file.name, text);
+      if (res.kind === 'error' || res.kind === 'full-backup-redirect') {
+        setStatusMsg({ kind: 'err', text: res.message });
+        return;
+      }
+      if (res.kind === 'lienzo-only') {
+        onImportBoardOsHilo(res.title, res.lienzo);
+        setStatusMsg({ kind: 'ok', text: res.fidelityNotice });
+        onClose();
+        return;
+      }
       if (res.nodes.length === 0) {
         setStatusMsg({
           kind: 'warn',
@@ -151,10 +187,10 @@ export function BackupImportModal({
         });
         return;
       }
-      onImportMindWeaverCardsHilo(res.title, res.nodes);
+      onImportMindWeaverCardsHilo(res.title, res.nodes, res.edges, res.lienzo);
       setStatusMsg({
         kind: 'ok',
-        text: `Hilo «${res.title}» creado con ${res.nodes.length} tarjetas. ${res.fidelityNotice}`,
+        text: `Hilo «${res.title}» creado. ${res.fidelityNotice}`,
       });
       onClose();
     } catch {
@@ -165,7 +201,7 @@ export function BackupImportModal({
     }
   };
 
-  const handleMigrateMwStorage = () => {
+  const handleMigrateExternalStorage = () => {
     setStatusMsg(null);
     const trimmed = mwJsonInput.trim();
     if (!trimmed) return;
@@ -175,19 +211,22 @@ export function BackupImportModal({
       setMwJsonInput('');
       setStatusMsg({
         kind: 'ok',
-        text: `Espacio de Mind Weaver migrado con fidelidad completa (${migrated.weaves.length} Hilos).`,
+        text: `Espacio migrado con fidelidad completa (${migrated.weaves.length} Hilos).`,
       });
     } catch (err) {
-      setStatusMsg({
-        kind: 'err',
-        text: err instanceof Error ? err.message : 'JSON de Mind Weaver inválido.',
-      });
+      const msg =
+        err instanceof SyntaxError
+          ? 'El texto pegado no es un JSON válido. Verifica que copiaste el objeto completo.'
+          : err instanceof Error
+            ? err.message
+            : 'El texto pegado no es un JSON válido.';
+      setStatusMsg({ kind: 'err', text: msg });
     }
   };
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[140] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -225,7 +264,7 @@ export function BackupImportModal({
                 setActiveTab(id);
                 setStatusMsg(null);
               }}
-              className={`px-4 py-2 text-[12px] font-bold border-b-2 transition-colors ${
+              className={`px-4 py-2 text-[13px] font-semibold border-b-2 transition-colors ${
                 activeTab === id
                   ? 'border-[#ee7c2b] text-[#ee7c2b]'
                   : 'border-transparent text-[#7a6855] hover:text-[#2f2419]'
@@ -237,12 +276,12 @@ export function BackupImportModal({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4 flex-1">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
           {statusMsg && (
             <div
               className={`rounded-xl px-3.5 py-2.5 text-[12px] font-medium border ${
                 statusMsg.kind === 'ok'
-                  ? 'bg-[#2a9d8f]/12 border-[#2a9d8f]/40 text-[#1d786d]'
+                  ? 'bg-[#2a9d8f]/12 border-[#2a9d8f]/40 text-[#1d6e64]'
                   : statusMsg.kind === 'warn'
                     ? 'bg-amber-50 border-amber-300 text-amber-900'
                     : 'bg-red-50 border-red-300 text-red-800'
@@ -258,68 +297,69 @@ export function BackupImportModal({
                 {t('backup.exportDesc')}
               </p>
 
-              <div className="grid grid-cols-3 gap-2.5 text-center">
-                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3">
-                  <div className="text-lg font-extrabold text-[#2f2419]">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3 text-center">
+                  <div className="text-[18px] font-extrabold text-[#2f2419]">
                     {state.weaves.filter((w) => !w.trashed).length}
                   </div>
-                  <div className="text-[11px] font-semibold text-[#7a6855]">Hilos activos</div>
+                  <div className="text-[11px] text-[#7a6855]">Hilos activos</div>
                 </div>
-                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3">
-                  <div className="text-lg font-extrabold text-[#2f2419]">{state.pocket.length}</div>
-                  <div className="text-[11px] font-semibold text-[#7a6855]">En Bolsillo</div>
+                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3 text-center">
+                  <div className="text-[18px] font-extrabold text-[#2f2419]">
+                    {state.pocket.length}
+                  </div>
+                  <div className="text-[11px] text-[#7a6855]">En Bolsillo</div>
                 </div>
-                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3">
-                  <div className="text-lg font-extrabold text-[#2f2419]">
+                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3 text-center">
+                  <div className="text-[18px] font-extrabold text-[#2f2419]">
                     {state.cardLabels.length}
                   </div>
-                  <div className="text-[11px] font-semibold text-[#7a6855]">Etiquetas</div>
+                  <div className="text-[11px] text-[#7a6855]">Etiquetas</div>
                 </div>
               </div>
 
-              {/* P2 + M5 Media controls */}
               <div className="rounded-2xl bg-white border border-[#e2cfb0] p-4 space-y-3">
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={includeMedia}
                     onChange={(e) => setIncludeMedia(e.target.checked)}
-                    className="accent-[#ee7c2b] w-4 h-4 mt-0.5 shrink-0"
+                    className="mt-0.5 accent-[#ee7c2b]"
                   />
-                  <span className="space-y-0.5">
-                    <span className="block text-[13px] font-bold text-[#2f2419]">
-                      {t('backup.includeMedia')}
-                    </span>
-                    <span className="block text-[11px] text-[#7a6855]">
+                  <div className="text-[12px]">
+                    <div className="font-bold text-[#2f2419]">{t('backup.includeMedia')}</div>
+                    <div className="text-[#7a6855]">
                       {mediaStats && mediaStats.totalCount > 0
                         ? t('backup.mediaStats', {
                             count: mediaStats.totalCount,
-                            size: formatBytes(estimatedBytes),
+                            size: formatBytes(mediaStats.totalBytes),
                           })
                         : t('backup.mediaNone')}
-                    </span>
-                  </span>
+                    </div>
+                  </div>
                 </label>
 
                 {includeMedia && mediaStats && mediaStats.videoCount > 0 && (
-                  <label className="flex items-center gap-2.5 pl-6 cursor-pointer text-[12px] text-[#5e4d3c]">
+                  <label className="flex items-start gap-2.5 pl-6 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={excludeVideos}
                       onChange={(e) => setExcludeVideos(e.target.checked)}
-                      className="accent-[#2a9d8f] w-4 h-4 shrink-0"
+                      className="mt-0.5 accent-[#2a9d8f]"
                     />
-                    <span className="font-semibold">
-                      {t('backup.excludeVideos', {
-                        count: mediaStats.videoCount,
-                        size: formatBytes(mediaStats.videoBytes),
-                      })}
-                    </span>
+                    <div className="text-[12px]">
+                      <div className="font-semibold text-[#2f2419]">
+                        {t('backup.excludeVideos', {
+                          count: mediaStats.videoCount,
+                          size: formatBytes(mediaStats.videoBytes),
+                        })}
+                      </div>
+                    </div>
                   </label>
                 )}
 
                 {isOver50Mb && (
-                  <div className="rounded-xl bg-amber-50 border border-amber-300 px-3 py-2 text-[12px] text-amber-900 font-medium">
+                  <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 text-[12px] text-amber-950">
                     {t('backup.over50Warning', { size: formatBytes(estimatedBytes) })}
                   </div>
                 )}
@@ -337,7 +377,7 @@ export function BackupImportModal({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* 1. TRAMA / BoardOS JSON */}
+              {/* 1. Respaldo TRAMA / Hilo / Tableros de otras Apps (.json) */}
               <div className="rounded-2xl bg-white border border-[#e2cfb0] p-4 space-y-2.5">
                 <h4 className="text-[13px] font-bold text-[#2f2419]">
                   1. {t('backup.importJsonTitle')}
@@ -364,22 +404,22 @@ export function BackupImportModal({
                 </button>
               </div>
 
-              {/* 2. Mind Weaver files (.md / .opml / .csv) with explicit fidelity notice */}
+              {/* 2. Archivos Importados (.md / .opml / .csv / .mmd) */}
               <div className="rounded-2xl bg-white border border-[#e2cfb0] p-4 space-y-2.5">
                 <h4 className="text-[13px] font-bold text-[#2f2419]">
                   2. {t('backup.importMwFileTitle')}
                 </h4>
-                <p className="text-[11px] font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                <p className="text-[11px] font-medium text-[#1d6e64] bg-[#2a9d8f]/10 border border-[#2a9d8f]/30 rounded-xl px-3 py-2">
                   {t('backup.importMwFileNotice')}
                 </p>
                 <input
                   ref={mwFileRef}
                   type="file"
-                  accept=".md,.txt,.opml,.xml,.csv"
+                  accept=".md,.txt,.opml,.xml,.csv,.mmd"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) void handleMindWeaverFile(f);
+                    if (f) void handleExternalCardsFile(f);
                     e.target.value = '';
                   }}
                 />
@@ -393,7 +433,7 @@ export function BackupImportModal({
                 </button>
               </div>
 
-              {/* 3. Full lossless Mind Weaver migration via DevTools mw_workspace_v1 */}
+              {/* 3. Migración desde otra App (DevTools) */}
               <div className="rounded-2xl bg-white border border-[#e2cfb0] p-4 space-y-2.5">
                 <h4 className="text-[13px] font-bold text-[#2f2419]">
                   3. {t('backup.importMwDevtoolsTitle')}
@@ -411,7 +451,7 @@ export function BackupImportModal({
                 <button
                   type="button"
                   disabled={!mwJsonInput.trim()}
-                  onClick={handleMigrateMwStorage}
+                  onClick={handleMigrateExternalStorage}
                   className="px-4 py-2 rounded-xl bg-[#f4e8d0] hover:bg-[#e8d7b8] text-[#2f2419] text-[12px] font-bold disabled:opacity-45"
                 >
                   {t('backup.importMwConfirm')}
@@ -423,6 +463,8 @@ export function BackupImportModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }
 
 export default BackupImportModal;

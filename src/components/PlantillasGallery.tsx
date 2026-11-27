@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import {
   INCLUDE_FILTERS,
@@ -444,14 +445,14 @@ export function PlantillasGallery(props: PlantillasGalleryProps) {
         )}
       </div>
 
-      {/* Diálogo compacto P6 (Conversión selectiva de bloques al crear Hilo) */}
-      {!isModal && p6Template && (
+      {/* Diálogo compacto P6 (portalizado a document.body para centrarse siempre en el viewport visible) */}
+      {!isModal && p6Template && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[140] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setP6Template(null)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] shadow-2xl p-5 space-y-4"
+            className="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] shadow-2xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -564,17 +565,18 @@ export function PlantillasGallery(props: PlantillasGalleryProps) {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* Modal "Insertar en Hilo existente" (standalone) */}
-      {!isModal && pickHiloTemplate && (
+      {/* Modal "Insertar en Hilo existente" (portalizado a document.body para centrarse en el viewport) */}
+      {!isModal && pickHiloTemplate && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[140] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setPickHiloTemplate(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] shadow-2xl p-5 space-y-4"
+            className="w-full max-w-md max-h-[88vh] overflow-y-auto rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] shadow-2xl p-5 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">
@@ -638,16 +640,18 @@ export function PlantillasGallery(props: PlantillasGalleryProps) {
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
 
   if (isModal) {
-    return (
+    const modalContent = (
       <div
-        className="fixed inset-0 z-[120] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
+        className="fixed inset-0 z-[140] bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
         onPointerDown={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
         onClick={props.onClose}
       >
         <div
@@ -658,6 +662,7 @@ export function PlantillasGallery(props: PlantillasGalleryProps) {
         </div>
       </div>
     );
+    return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
   }
 
   return <section className="rounded-2xl hub-glass p-5 md:p-6">{body}</section>;

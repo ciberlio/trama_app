@@ -662,6 +662,10 @@ function normalizeEntramado(raw: unknown): EntramadoState {
     positions: obj.positions && typeof obj.positions === 'object' && !Array.isArray(obj.positions) ? obj.positions : {},
     connections: Array.isArray(obj.connections) ? obj.connections : [],
     portals: Array.isArray(obj.portals) ? obj.portals : [],
+    folderFrames:
+      obj.folderFrames && typeof obj.folderFrames === 'object' && !Array.isArray(obj.folderFrames)
+        ? obj.folderFrames
+        : {},
     comments: Array.isArray(obj.comments) ? obj.comments : [],
     viewport: {
       x: typeof vp.x === 'number' && Number.isFinite(vp.x) ? vp.x : 0,
