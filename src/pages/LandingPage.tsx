@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Icon } from '../components/Icon';
 import { InteractiveWorkspace } from '../components/InteractiveWorkspace';
 import { SiteFooter } from '../components/SiteFooter';
@@ -109,15 +110,17 @@ export function LandingPage() {
       <main className="flex-1">
         {/* Portada interactiva en Desert Dune */}
         <section className="relative h-[860px] bg-[#f2e1c1] overflow-hidden border-b border-border/60">
-          <InteractiveWorkspace
-            nodes={heroWeave.nodes}
-            edges={heroWeave.edges}
-            strokes={heroWeave.strokes}
-            initialView={heroWeave.lastView}
-            onChange={handleHeroChange}
-            compactTopPadding={false}
-            includeAllLenses={false}
-          />
+          <ErrorBoundary scope="section" sectionTitle="Portada interactiva">
+            <InteractiveWorkspace
+              nodes={heroWeave.nodes}
+              edges={heroWeave.edges}
+              strokes={heroWeave.strokes}
+              initialView={heroWeave.lastView}
+              onChange={handleHeroChange}
+              compactTopPadding={false}
+              includeAllLenses={false}
+            />
+          </ErrorBoundary>
           {heroWeave.lastView === 'mindmap' && (
             <div className="pointer-events-none absolute inset-x-0 top-[110px] md:top-[132px] z-20 flex flex-col items-center text-center px-4">
               <div className="max-w-2xl px-4 py-3">

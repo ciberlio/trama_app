@@ -1,6 +1,7 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Icon } from '../components/Icon';
 import { InteractiveWorkspace, type WorkspaceViewport } from '../components/InteractiveWorkspace';
 import { CommentsDrawer } from '../components/comments/CommentsDrawer';
@@ -45,6 +46,7 @@ import {
   slugifyFilename,
 } from '../utils/exporters';
 import { newId } from '../utils/ids';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import {
   canInsertPocketItemInVistas,
   createPocketItemFromCard,
@@ -55,7 +57,7 @@ import {
   materializePocketItemForVistas,
 } from '../utils/pocketOps';
 
-const LazyLienzoWorkspace = React.lazy(
+const LazyLienzoWorkspace = lazyWithRetry(
   () => import('../components/lienzo/LienzoWorkspace')
 );
 
@@ -104,6 +106,7 @@ export function SpacePage() {
   const [weaveMenuOpen, setWeaveMenuOpen] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [exportSubOpen, setExportSubOpen] = useState(false);
+  const [lienzoRetryNonce, setLienzoRetryNonce] = useState(0);
   // Etapa 6d: Comentarios globales en Vistas del Hilo
   const [commentsDrawerOpen, setCommentsDrawerOpen] = useState(false);
   const [commentPinMode, setCommentPinMode] = useState(false);
@@ -966,43 +969,62 @@ export function SpacePage() {
             </div>
 
             <div className="flex-1 min-h-0 relative">
-              <Suspense
-                fallback={
-                  <div className="h-full w-full canvas-grid-dots flex items-center justify-center text-sm font-medium text-muted-foreground">
-                    Cargando Lienzo...
-                  </div>
-                }
-              >
-                <LazyLienzoWorkspace
-                  key={weave.id}
-                  ref={lienzoRef}
-                  hiloId={weave.id}
-                  title={weave.title}
-                  lienzo={weave.lienzo ?? createEmptyLienzoState()}
-                  onCommand={(cmd) => applyLienzoCommand(weave.id, cmd)}
-                  onViewportCommit={(vp) => setHiloUiPrefs(weave.id, { lienzoViewport: vp })}
-                  onRegisterBeforeFlush={registerBeforeFlush}
-                  onNavigateBack={() => switchMode('vistas')}
-                  backLabel="Vistas"
-                  hilo={weave}
-                  allWeaves={state.weaves}
-                  folders={state.folders}
-                  cardLabels={state.cardLabels}
-                  deckPanels={state.deckPanels}
-                  onUpdateCard={updateCard}
-                  onOpenFullView={(v) => switchMode('vistas', v)}
-                  onNavigateToHilo={navigateToHilo}
-                  onRestoreHilo={(targetId) => trashWeave(targetId, false)}
-                  onPromoteToCard={handlePromoteToCard}
-                  onSaveToPocket={handleSaveLienzoObjectToPocket}
-                />
-              </Suspense>
+              {(() => {
+                const LienzoWorkspaceComp = LazyLienzoWorkspace.getComponent(lienzoRetryNonce);
+                return (
+                  <ErrorBoundary
+                    scope="section"
+                    sectionTitle="Lienzo"
+                    resetKeys={[weave.id, mode]}
+                    onRetry={() => setLienzoRetryNonce((n) => n + 1)}
+                    onGoHub={() => navigate('/hub')}
+                  >
+                    <Suspense
+                      fallback={
+                        <div className="h-full w-full canvas-grid-dots flex items-center justify-center text-sm font-medium text-muted-foreground">
+                          Cargando Lienzo...
+                        </div>
+                      }
+                    >
+                      <LienzoWorkspaceComp
+                        key={weave.id}
+                        ref={lienzoRef}
+                        hiloId={weave.id}
+                        title={weave.title}
+                        lienzo={weave.lienzo ?? createEmptyLienzoState()}
+                        onCommand={(cmd) => applyLienzoCommand(weave.id, cmd)}
+                        onViewportCommit={(vp) => setHiloUiPrefs(weave.id, { lienzoViewport: vp })}
+                        onRegisterBeforeFlush={registerBeforeFlush}
+                        onNavigateBack={() => switchMode('vistas')}
+                        backLabel="Vistas"
+                        hilo={weave}
+                        allWeaves={state.weaves}
+                        folders={state.folders}
+                        cardLabels={state.cardLabels}
+                        deckPanels={state.deckPanels}
+                        onUpdateCard={updateCard}
+                        onOpenFullView={(v) => switchMode('vistas', v)}
+                        onNavigateToHilo={navigateToHilo}
+                        onRestoreHilo={(targetId) => trashWeave(targetId, false)}
+                        onPromoteToCard={handlePromoteToCard}
+                        onSaveToPocket={handleSaveLienzoObjectToPocket}
+                      />
+                    </Suspense>
+                  </ErrorBoundary>
+                );
+              })()}
             </div>
           </>
         ) : (
         <div className="flex-1 min-h-0 relative">
-          <InteractiveWorkspace
-            key={weave.id}
+          <ErrorBoundary
+            scope="section"
+            sectionTitle="Vistas del Hilo"
+            resetKeys={[weave.id, weave.lastView]}
+            onGoHub={() => navigate('/hub')}
+          >
+            <InteractiveWorkspace
+              key={weave.id}
             nodes={weave.nodes}
             edges={weave.edges}
             strokes={weave.strokes}
@@ -1328,6 +1350,7 @@ export function SpacePage() {
               </div>
             }
           />
+          </ErrorBoundary>
           {(weave.lastView ?? 'mindmap') !== 'mindmap' && (
             <div className="fixed md:absolute left-3 bottom-4 z-30 flex flex-col items-center gap-1 p-1.5 rounded-2xl bg-white/90 backdrop-blur-xl border border-border shadow-[0_6px_24px_0_rgba(180,110,40,0.16)]">
               {vistasLeftTools}

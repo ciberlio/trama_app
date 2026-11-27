@@ -108,6 +108,33 @@ export const ES = {
   'banner.globalAsyncError':
     'Ocurrió un error inesperado al procesar una acción en segundo plano. Si persiste, recarga o guarda un respaldo.',
 
+  // Fronteras de error (ErrorBoundary — Etapa 7b)
+  'error.appTitle': 'Algo salió mal en TRAMA',
+  'error.appSubtitle':
+    'Ocurrió un error inesperado al renderizar la aplicación. Puedes volver al Hub, recargar o descargar un respaldo de emergencia de tus datos locales.',
+  'error.goToHub': 'Ir al Hub',
+  'error.reloadApp': 'Recargar aplicación',
+  'error.downloadEmergency': 'Descargar respaldo de emergencia (.json)',
+  'error.emergencyNoMediaNote':
+    'Nota: el respaldo de emergencia descarga el estado crudo de localStorage y no incluye archivos binarios de IndexedDB.',
+  'error.emergencyDownloaded': 'Respaldo descargado.',
+  'error.emergencyEmpty': 'No se encontraron datos guardados en localStorage.',
+  'error.sectionBadge': 'Sección aislada',
+  'error.sectionTitle': 'Esta vista encontró un problema',
+  'error.sectionSubtitle':
+    'El resto de TRAMA sigue funcionando normalmente. Puedes reintentar, recargar o volver al Hub.',
+  'error.chunkTitle': 'No se pudo cargar este módulo',
+  'error.chunkSubtitle':
+    'Puede deberse a un corte momentáneo de red o a una actualización reciente. Recargar la página suele resolverlo.',
+  'error.retry': 'Reintentar',
+  'error.reloadPage': 'Recargar página',
+  'error.backToHub': 'Volver al Hub',
+  'error.showDetails': 'Ver detalle técnico',
+  'error.hideDetails': 'Ocultar detalle técnico',
+  'error.objectTitle': 'Objeto dañado',
+  'error.objectSubtitle': 'No se pudo renderizar este bloque del Lienzo.',
+  'error.objectDelete': 'Eliminar objeto',
+
   // Portada interactiva (/)
   'landing.eyebrow': '— TRAMA —',
   'landing.headlinePrefix': 'Conecta',

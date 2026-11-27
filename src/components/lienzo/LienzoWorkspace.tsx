@@ -85,6 +85,7 @@ import { newId, remapIds } from '../../utils/ids';
 import { resolveDeckSubViews } from '../../utils/liveMiniViews';
 import { isEditableTarget, useOutsideMenuDismiss } from '../../hooks/useWorkspaceShortcuts';
 import { remapDarkColorOr, remapLienzoObjectColors } from '../../utils/paletteRemap';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   computeCenterViewportForPoint,
   countOpenComments,
@@ -93,6 +94,7 @@ import {
   type CommentAnchorRect,
   type ResolvedCommentPin,
 } from '../../utils/commentsOps';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { CommentPinLayer, type PendingCommentPin } from '../comments/CommentPinLayer';
 import { CommentsDrawer } from '../comments/CommentsDrawer';
 import { ConnectorEditorPopover } from '../connectors/ConnectorEditorPopover';
@@ -104,7 +106,7 @@ import { LiveHiloViewWidget } from './LiveHiloViewWidget';
 import { DEFAULT_PROCESS_EDGES, DEFAULT_PROCESS_NODES } from './ProcessChartWidget';
 import { PropertiesPanel } from './PropertiesPanel';
 
-const LazyPlantillasGallery = React.lazy(() => import('../PlantillasGallery'));
+const LazyPlantillasGallery = lazyWithRetry(() => import('../PlantillasGallery'));
 
 export interface PromoteToCardResult {
   cardId: string;
@@ -317,6 +319,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       onAction?: () => void;
     } | null>(null);
     const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
+    const [templatesRetryNonce, setTemplatesRetryNonce] = useState(0);
     const [isPanning, setIsPanning] = useState(false);
     const [canvasSize, setCanvasSize] = useState<{ width: number; height: number }>({
       width: 960,
@@ -837,12 +840,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     );
 
     const handleDeleteObject = useCallback(
-      (id: string) => {
+      (id: string, force = false) => {
         if (readOnly) return;
         flushAll();
         const cur = lienzoRef.current;
         const target = cur.objects.find((o) => o.id === id);
-        if (!target || target.locked) return;
+        if (!target || (target.locked && !force)) return;
         const attached = cur.connectors.filter((c) => c.fromId === id || c.toId === id);
         const cmds: LienzoCommand[] = [
           ...attached.map((connector) => ({ type: 'removeConnector' as const, connector })),
@@ -1939,18 +1942,31 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
               {[...renderedObjects]
                 .sort((a, b) => Number(isContainerType(b.type)) - Number(isContainerType(a.type)))
                 .map((obj) => (
-                  <CanvasObjectView
+                  <ErrorBoundary
                     key={obj.id}
-                    obj={obj}
-                    selected={selectedId === obj.id}
-                    readOnly={readOnly}
-                    onPointerDown={handleObjectPointerDown}
-                    onResizeStart={handleObjectResizeStart}
-                    onUpdate={handleUpdateObject}
-                    renderLiveBlock={resolvedLiveBlockRenderer}
-                    hiloNodes={hilo?.nodes}
-                    cardLabels={cardLabels}
-                  />
+                    scope="object"
+                    objectFrame={{
+                      x: obj.x,
+                      y: obj.y,
+                      width: obj.width,
+                      height: obj.height,
+                      rotation: obj.rotation,
+                    }}
+                    resetKeys={[obj]}
+                    onDelete={readOnly ? undefined : () => handleDeleteObject(obj.id, true)}
+                  >
+                    <CanvasObjectView
+                      obj={obj}
+                      selected={selectedId === obj.id}
+                      readOnly={readOnly}
+                      onPointerDown={handleObjectPointerDown}
+                      onResizeStart={handleObjectResizeStart}
+                      onUpdate={handleUpdateObject}
+                      renderLiveBlock={resolvedLiveBlockRenderer}
+                      hiloNodes={hilo?.nodes}
+                      cardLabels={cardLabels}
+                    />
+                  </ErrorBoundary>
                 ))}
 
               {/* Capa de pines de comentarios anclados a objetos o coordenadas (Etapa 6c) */}
@@ -3006,43 +3022,53 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             )}
 
             {/* Modal lazy de 102 Plantillas (inserción standalone sin tocar hilo.nodes) */}
-            {templatesModalOpen && (
-              <Suspense
-                fallback={
-                  <div
-                    className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
-                    onPointerDown={(e) => e.stopPropagation()}
-                  >
-                    <div className="rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] px-6 py-4 text-sm font-medium text-[#7a6855] shadow-xl">
-                      Cargando catálogo de plantillas...
-                    </div>
-                  </div>
-                }
-              >
-                <LazyPlantillasGallery
-                  mode="lienzo-modal"
-                  viewportCenter={getViewportCenter()}
-                  onInsertStandalone={(built, templateTitle) => {
-                    if (built.objects.length > 0) {
-                      dispatchCommand({
-                        type: 'batch',
-                        commands: [
-                          { type: 'addObjects', objects: built.objects },
-                          ...built.connectors.map((connector) => ({
-                            type: 'addConnector' as const,
-                            connector,
-                          })),
-                        ],
-                      });
-                      setSelectedId(built.objects[0].id);
+            {templatesModalOpen && (() => {
+              const PlantillasGalleryComp = LazyPlantillasGallery.getComponent(templatesRetryNonce);
+              return (
+                <ErrorBoundary
+                  scope="section"
+                  sectionTitle="Catálogo de plantillas"
+                  onRetry={() => setTemplatesRetryNonce((n) => n + 1)}
+                  onGoHub={() => setTemplatesModalOpen(false)}
+                >
+                  <Suspense
+                    fallback={
+                      <div
+                        className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4"
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
+                        <div className="rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] px-6 py-4 text-sm font-medium text-[#7a6855] shadow-xl">
+                          Cargando catálogo de plantillas...
+                        </div>
+                      </div>
                     }
-                    setTemplatesModalOpen(false);
-                    showToast(t('templates.insertedToast', { title: templateTitle }));
-                  }}
-                  onClose={() => setTemplatesModalOpen(false)}
-                />
-              </Suspense>
-            )}
+                  >
+                    <PlantillasGalleryComp
+                      mode="lienzo-modal"
+                      viewportCenter={getViewportCenter()}
+                      onInsertStandalone={(built, templateTitle) => {
+                        if (built.objects.length > 0) {
+                          dispatchCommand({
+                            type: 'batch',
+                            commands: [
+                              { type: 'addObjects', objects: built.objects },
+                              ...built.connectors.map((connector) => ({
+                                type: 'addConnector' as const,
+                                connector,
+                              })),
+                            ],
+                          });
+                          setSelectedId(built.objects[0].id);
+                        }
+                        setTemplatesModalOpen(false);
+                        showToast(t('templates.insertedToast', { title: templateTitle }));
+                      }}
+                      onClose={() => setTemplatesModalOpen(false)}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+              );
+            })()}
           </div>
         </div>
       </FlushRegistryProvider>

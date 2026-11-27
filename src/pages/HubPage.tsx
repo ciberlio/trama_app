@@ -1,4 +1,5 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Icon } from '../components/Icon';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
@@ -14,11 +15,12 @@ import {
   t,
 } from '../i18n/es';
 import { newId } from '../utils/ids';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { isPocketCard, isPocketLienzoBlock } from '../utils/pocketOps';
 
-const LazyPlantillasGallery = React.lazy(() => import('../components/PlantillasGallery'));
-const LazyEntramadoView = React.lazy(() => import('../components/entramado/EntramadoView'));
-const LazyBackupImportModal = React.lazy(() => import('../components/BackupImportModal'));
+const LazyPlantillasGallery = lazyWithRetry(() => import('../components/PlantillasGallery'));
+const LazyEntramadoView = lazyWithRetry(() => import('../components/entramado/EntramadoView'));
+const LazyBackupImportModal = lazyWithRetry(() => import('../components/BackupImportModal'));
 
 type HubTab = 'dashboard' | 'all' | 'entramado' | 'pocket' | 'plantillas' | 'trash';
 type PocketViewMode = 'folders' | 'grid' | 'list' | 'graph';
@@ -101,6 +103,9 @@ export function HubPage() {
   const [selectedFolderId, setSelectedFolderId] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'updated' | 'title' | 'cards'>('updated');
   const [listMode, setListMode] = useState<'grid' | 'list'>('grid');
+  const [entramadoRetryNonce, setEntramadoRetryNonce] = useState(0);
+  const [plantillasRetryNonce, setPlantillasRetryNonce] = useState(0);
+  const [backupRetryNonce, setBackupRetryNonce] = useState(0);
 
   // Modals / inline creation
   const [newWeaveOpen, setNewWeaveOpen] = useState(false);
@@ -1501,77 +1506,99 @@ export function HubPage() {
         })()}
 
         {/* Pestaña Entramado (lienzo panorámico interactivo lazy — Etapa 4) */}
-        {tab === 'entramado' && (
-          <Suspense
-            fallback={
-              <section className="rounded-2xl hub-glass p-10 text-center text-sm font-medium text-muted-foreground">
-                Cargando Entramado...
-              </section>
-            }
-          >
-            <LazyEntramadoView
-              weaves={state.weaves}
-              folders={state.folders}
-              cardLabels={state.cardLabels}
-              deckPanels={state.deckPanels}
-              entramado={state.entramado}
-              onUpdateEntramado={updateEntramado}
-              onOpenHilo={(hiloId) => navigate(`/hilo/${hiloId}`)}
-              onRestoreHilo={(hiloId) => trashWeave(hiloId, false)}
-              onNewHilo={() => setNewWeaveOpen(true)}
-            />
-          </Suspense>
-        )}
+        {tab === 'entramado' && (() => {
+          const EntramadoViewComp = LazyEntramadoView.getComponent(entramadoRetryNonce);
+          return (
+            <ErrorBoundary
+              scope="section"
+              sectionTitle="Entramado"
+              resetKeys={[tab]}
+              onRetry={() => setEntramadoRetryNonce((n) => n + 1)}
+              onGoHub={() => setTab('dashboard')}
+            >
+              <Suspense
+                fallback={
+                  <section className="rounded-2xl hub-glass p-10 text-center text-sm font-medium text-muted-foreground">
+                    Cargando Entramado...
+                  </section>
+                }
+              >
+                <EntramadoViewComp
+                  weaves={state.weaves}
+                  folders={state.folders}
+                  cardLabels={state.cardLabels}
+                  deckPanels={state.deckPanels}
+                  entramado={state.entramado}
+                  onUpdateEntramado={updateEntramado}
+                  onOpenHilo={(hiloId) => navigate(`/hilo/${hiloId}`)}
+                  onRestoreHilo={(hiloId) => trashWeave(hiloId, false)}
+                  onNewHilo={() => setNewWeaveOpen(true)}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          );
+        })()}
 
         {/* Pestaña Plantillas (catálogo lazy de 102 plantillas estándar M + diálogo P6) */}
-        {tab === 'plantillas' && (
-          <Suspense
-            fallback={
-              <section className="rounded-2xl hub-glass p-10 text-center text-sm font-medium text-muted-foreground">
-                Cargando catálogo de plantillas...
-              </section>
-            }
-          >
-            <LazyPlantillasGallery
-              mode="hub"
-              activeWeaves={activeWeaves}
-              folders={state.folders}
-              existingCardLabels={state.cardLabels}
-              onCreateBlankHilo={() => setNewWeaveOpen(true)}
-              onCreateHiloFromTemplate={(payload) => {
-                if (payload.addedCardLabels.length > 0) {
-                  setCardLabels((prev) => {
-                    const seen = new Set(prev.map((l) => l.name.toLowerCase()));
-                    const next = [...prev];
-                    for (const lbl of payload.addedCardLabels) {
-                      if (!seen.has(lbl.name.toLowerCase())) {
-                        seen.add(lbl.name.toLowerCase());
-                        next.push(lbl);
-                      }
-                    }
-                    return next;
-                  });
+        {tab === 'plantillas' && (() => {
+          const PlantillasGalleryComp = LazyPlantillasGallery.getComponent(plantillasRetryNonce);
+          return (
+            <ErrorBoundary
+              scope="section"
+              sectionTitle="Catálogo de plantillas"
+              resetKeys={[tab]}
+              onRetry={() => setPlantillasRetryNonce((n) => n + 1)}
+              onGoHub={() => setTab('dashboard')}
+            >
+              <Suspense
+                fallback={
+                  <section className="rounded-2xl hub-glass p-10 text-center text-sm font-medium text-muted-foreground">
+                    Cargando catálogo de plantillas...
+                  </section>
                 }
-                const created = createWeave(
-                  payload.title,
-                  payload.folderId,
-                  payload.nodes,
-                  payload.lienzo,
-                  {
-                    description: payload.description,
-                    lastMode: payload.lastMode,
-                  }
-                );
-                navigate(`/hilo/${created.id}`);
-              }}
-              onInsertIntoExistingHilo={(targetHiloId, cmd) => {
-                applyLienzoCommand(targetHiloId, cmd);
-                setHiloUiPrefs(targetHiloId, { lastMode: 'lienzo' });
-                navigate(`/hilo/${targetHiloId}`);
-              }}
-            />
-          </Suspense>
-        )}
+              >
+                <PlantillasGalleryComp
+                  mode="hub"
+                  activeWeaves={activeWeaves}
+                  folders={state.folders}
+                  existingCardLabels={state.cardLabels}
+                  onCreateBlankHilo={() => setNewWeaveOpen(true)}
+                  onCreateHiloFromTemplate={(payload) => {
+                    if (payload.addedCardLabels.length > 0) {
+                      setCardLabels((prev) => {
+                        const seen = new Set(prev.map((l) => l.name.toLowerCase()));
+                        const next = [...prev];
+                        for (const lbl of payload.addedCardLabels) {
+                          if (!seen.has(lbl.name.toLowerCase())) {
+                            seen.add(lbl.name.toLowerCase());
+                            next.push(lbl);
+                          }
+                        }
+                        return next;
+                      });
+                    }
+                    const created = createWeave(
+                      payload.title,
+                      payload.folderId,
+                      payload.nodes,
+                      payload.lienzo,
+                      {
+                        description: payload.description,
+                        lastMode: payload.lastMode,
+                      }
+                    );
+                    navigate(`/hilo/${created.id}`);
+                  }}
+                  onInsertIntoExistingHilo={(targetHiloId, cmd) => {
+                    applyLienzoCommand(targetHiloId, cmd);
+                    setHiloUiPrefs(targetHiloId, { lastMode: 'lienzo' });
+                    navigate(`/hilo/${targetHiloId}`);
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          );
+        })()}
 
         {/* 10. Explorador de Hilos y Carpetas */}
         {(tab === 'dashboard' || tab === 'all' || tab === 'trash') && (
@@ -2001,29 +2028,39 @@ export function HubPage() {
       )}
 
       {/* Modal Respaldo e Importación unificado (P2 / P4 / M5) */}
-      {backupModalOpen && (
-        <Suspense fallback={null}>
-          <LazyBackupImportModal
-            state={state}
-            onReplaceWorkspace={(next) => replaceWorkspaceState(next)}
-            onImportBoardOsHilo={(title, lienzo) => {
-              const created = createWeave(title, state.folders[0]?.id ?? null, [], lienzo, {
-                description: 'Importado desde tablero BoardOS (.json)',
-                lastMode: 'lienzo',
-              });
-              navigate(`/hilo/${created.id}`);
-            }}
-            onImportMindWeaverCardsHilo={(title, nodes) => {
-              const created = createWeave(title, state.folders[0]?.id ?? null, nodes, undefined, {
-                description: 'Importado desde archivo externo de Mind Weaver',
-                lastMode: 'vistas',
-              });
-              navigate(`/hilo/${created.id}`);
-            }}
-            onClose={() => setBackupModalOpen(false)}
-          />
-        </Suspense>
-      )}
+      {backupModalOpen && (() => {
+        const BackupImportModalComp = LazyBackupImportModal.getComponent(backupRetryNonce);
+        return (
+          <ErrorBoundary
+            scope="section"
+            sectionTitle="Respaldo e importación"
+            onRetry={() => setBackupRetryNonce((n) => n + 1)}
+            onGoHub={() => setBackupModalOpen(false)}
+          >
+            <Suspense fallback={null}>
+              <BackupImportModalComp
+                state={state}
+                onReplaceWorkspace={(next) => replaceWorkspaceState(next)}
+                onImportBoardOsHilo={(title, lienzo) => {
+                  const created = createWeave(title, state.folders[0]?.id ?? null, [], lienzo, {
+                    description: 'Importado desde tablero BoardOS (.json)',
+                    lastMode: 'lienzo',
+                  });
+                  navigate(`/hilo/${created.id}`);
+                }}
+                onImportMindWeaverCardsHilo={(title, nodes) => {
+                  const created = createWeave(title, state.folders[0]?.id ?? null, nodes, undefined, {
+                    description: 'Importado desde archivo externo de Mind Weaver',
+                    lastMode: 'vistas',
+                  });
+                  navigate(`/hilo/${created.id}`);
+                }}
+                onClose={() => setBackupModalOpen(false)}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        );
+      })()}
     </div>
   );
 }
