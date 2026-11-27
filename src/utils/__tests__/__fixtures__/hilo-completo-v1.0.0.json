@@ -1,0 +1,165 @@
+{
+  "format": "trama-hilo",
+  "version": 1,
+  "exportedAt": "2026-11-27T13:12:00.000Z",
+  "hilo": {
+    "title": "Hoja de Ruta v1.0.0",
+    "description": "Fixture congelado de contrato para exportación e importación de Hilo completo (.json).",
+    "lastView": "mindmap",
+    "lastMode": "vistas",
+    "nodes": [
+      {
+        "id": "card-v1-1",
+        "title": "Especificación de arquitectura",
+        "notes": "Definir el modelo de datos y la persistencia local.",
+        "x": 140,
+        "y": 120,
+        "width": 250,
+        "color": "#48a788",
+        "status": "Done",
+        "priority": "High",
+        "startDate": "2026-11-20",
+        "dueDate": "2026-11-25",
+        "label": "Core",
+        "tags": ["arquitectura", "v1"],
+        "kind": "card",
+        "checklist": [
+          { "id": "chk-v1-1", "text": "Validar migraciones", "done": true },
+          { "id": "chk-v1-2", "text": "Congelar fixture v1.0.0", "done": true }
+        ],
+        "createdAt": 1764192000000,
+        "updatedAt": 1764192500000
+      },
+      {
+        "id": "card-v1-2",
+        "title": "Sincronización entre Vistas y Lienzo",
+        "notes": "Asegurar que los cambios en Tabla o Tablero se reflejen en el Mapa y los bloques vivos.",
+        "x": 450,
+        "y": 120,
+        "width": 250,
+        "color": "#e87a4e",
+        "status": "In Progress",
+        "priority": "High",
+        "startDate": "2026-11-25",
+        "dueDate": "2026-12-01",
+        "tags": ["interfaz"],
+        "kind": "card",
+        "createdAt": 1764192100000,
+        "updatedAt": 1764192600000
+      },
+      {
+        "id": "card-v1-3",
+        "title": "Lista de verificación de lanzamiento",
+        "notes": "Revisar respaldos, cuarentena y QA final.",
+        "x": 450,
+        "y": 310,
+        "width": 250,
+        "color": "#417d9a",
+        "status": "Backlog",
+        "priority": "Medium",
+        "startDate": "2026-11-29",
+        "dueDate": "2026-12-05",
+        "tags": ["calidad", "lanzamiento"],
+        "kind": "card",
+        "createdAt": 1764192200000,
+        "updatedAt": 1764192700000
+      }
+    ],
+    "edges": [
+      { "id": "edge-v1-1", "source": "card-v1-1", "target": "card-v1-2", "label": "habilita" },
+      { "id": "edge-v1-2", "source": "card-v1-2", "target": "card-v1-3" }
+    ],
+    "strokes": [],
+    "comments": [
+      {
+        "id": "cmt-hilo-v1-1",
+        "text": "Confirmar persistencia de comentarios al importar Hilo completo.",
+        "createdAt": 1764193000000,
+        "resolved": false,
+        "x": 160,
+        "y": 140,
+        "anchor": {
+          "kind": "card",
+          "targetId": "card-v1-1",
+          "offsetX": 14,
+          "offsetY": -6
+        },
+        "replies": [
+          {
+            "id": "rep-hilo-v1-1",
+            "text": "Verificado en contrato O3.",
+            "createdAt": 1764193200000
+          }
+        ]
+      },
+      {
+        "id": "cmt-hilo-v1-2",
+        "text": "Pin libre en el mapa del Hilo.",
+        "createdAt": 1764193400000,
+        "resolved": false,
+        "x": 320,
+        "y": 240,
+        "replies": []
+      }
+    ],
+    "lienzo": {
+      "objects": [
+        {
+          "id": "obj-hilo-v1-1",
+          "type": "sticky",
+          "x": 100,
+          "y": 100,
+          "width": 220,
+          "height": 150,
+          "color": "#f4e8d0",
+          "title": "Hito v1.0.0",
+          "text": "Nota en Lienzo exportada dentro del Hilo completo."
+        },
+        {
+          "id": "obj-hilo-v1-2",
+          "type": "hilo-view",
+          "x": 380,
+          "y": 100,
+          "width": 420,
+          "height": 280,
+          "viewKind": "mindmap"
+        }
+      ],
+      "connectors": [
+        {
+          "id": "conn-hilo-v1-1",
+          "fromId": "obj-hilo-v1-1",
+          "toId": "obj-hilo-v1-2",
+          "color": "#2a9d8f",
+          "strokeStyle": "solid",
+          "endHead": "arrow",
+          "routing": "curved"
+        }
+      ],
+      "comments": [
+        {
+          "id": "cmt-lz-v1-1",
+          "text": "Comentario anclado a bloque Mapa vivo.",
+          "createdAt": 1764193600000,
+          "resolved": false,
+          "x": 395,
+          "y": 115,
+          "anchor": {
+            "kind": "object",
+            "targetId": "obj-hilo-v1-2",
+            "offsetX": 15,
+            "offsetY": 15
+          },
+          "replies": []
+        }
+      ],
+      "spaces": [],
+      "spaceMode": "off",
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    }
+  }
+}

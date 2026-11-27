@@ -2048,19 +2048,23 @@ export function HubPage() {
                   });
                   navigate(`/hilo/${created.id}`);
                 }}
-                onImportMindWeaverCardsHilo={(title, nodes, edges, lienzo) => {
+                onImportMindWeaverCardsHilo={(title, nodes, edges, lienzo, extra) => {
                   const created = createWeave(
                     title,
                     state.folders[0]?.id ?? null,
                     nodes,
                     lienzo,
                     {
-                      description: 'Importado desde archivo externo',
+                      description: extra?.description || 'Importado desde archivo externo',
                       lastMode: 'vistas',
                     }
                   );
-                  if (edges && edges.length > 0) {
-                    updateWeave(created.id, { edges });
+                  const patch: Partial<WeaveSpace> = {};
+                  if (edges && edges.length > 0) patch.edges = edges;
+                  if (extra?.strokes && extra.strokes.length > 0) patch.strokes = extra.strokes;
+                  if (extra?.comments && extra.comments.length > 0) patch.comments = extra.comments;
+                  if (Object.keys(patch).length > 0) {
+                    updateWeave(created.id, patch);
                   }
                   navigate(`/hilo/${created.id}`);
                 }}

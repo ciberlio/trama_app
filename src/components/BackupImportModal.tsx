@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
-import type { WeaveCardNode, WeaveEdge, WorkspaceState } from '../data/store';
+import type { WeaveCardNode, WeaveEdge, WeaveStroke, WorkspaceState } from '../data/store';
 import { t } from '../i18n/es';
-import type { HiloLienzoState } from '../types/lienzo';
+import type { HiloLienzoState, WorkspaceComment } from '../types/lienzo';
 import {
   buildTramaBackupPayload,
   detectJsonImportKind,
@@ -26,7 +26,8 @@ export interface BackupImportModalProps {
     title: string,
     nodes: WeaveCardNode[],
     edges?: WeaveEdge[],
-    lienzo?: HiloLienzoState
+    lienzo?: HiloLienzoState,
+    extra?: { strokes?: WeaveStroke[]; comments?: WorkspaceComment[]; description?: string }
   ) => void;
   onClose: () => void;
 }
@@ -126,7 +127,12 @@ export function BackupImportModal({
           hiloResult.title,
           hiloResult.nodes,
           hiloResult.edges,
-          hiloResult.lienzo
+          hiloResult.lienzo,
+          {
+            strokes: hiloResult.strokes,
+            comments: hiloResult.comments,
+            description: hiloResult.description,
+          }
         );
         setStatusMsg({ kind: 'ok', text: hiloResult.fidelityNotice });
         onClose();

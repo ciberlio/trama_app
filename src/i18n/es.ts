@@ -92,6 +92,7 @@ export const ES = {
     'El almacenamiento local está lleno y existe una copia de cuarentena ocupando espacio. Descárgala y descártala para liberar memoria.',
   'banner.dismiss': 'Entendido',
   'banner.corruptTitle': 'Modo de protección: los datos guardados están dañados',
+  'banner.corruptCollapsedTitle': 'Modo de protección (cambios sin guardar)',
   'banner.corruptBody':
     'Se detectó un error al leer tu espacio guardado. Los cambios de esta sesión no se guardarán hasta que elijas una opción.',
   'banner.corruptOnlyFullRestore':

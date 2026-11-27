@@ -46,9 +46,11 @@ import {
   slugifyFilename,
 } from '../utils/exporters';
 import {
+  computeImportFreeSpaceOffset,
   exportHiloCompleteJson,
   parseHiloImportFile,
   positionImportedNodesInFreeSpace,
+  shiftImportedComments,
 } from '../utils/hiloImporters';
 import { newId } from '../utils/ids';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
@@ -1152,6 +1154,9 @@ export function SpacePage() {
                         for (const connector of parsed.lienzo.connectors) {
                           cmds.push({ type: 'addConnector', connector });
                         }
+                        for (const comment of parsed.lienzo.comments) {
+                          cmds.push({ type: 'addComment', comment });
+                        }
                         if (cmds.length > 0) {
                           applyLienzoCommand(
                             weave.id,
@@ -1164,7 +1169,8 @@ export function SpacePage() {
                         return;
                       }
 
-                      // Opción A (aditiva): sumar tarjetas + conexiones en zona libre sin pisar existentes
+                      // Opción A (aditiva): sumar tarjetas + conexiones + comentarios en zona libre sin pisar existentes
+                      const { dx, dy } = computeImportFreeSpaceOffset(weave.nodes, parsed.nodes);
                       const positionedNodes = positionImportedNodesInFreeSpace(
                         weave.nodes,
                         parsed.nodes
@@ -1179,13 +1185,25 @@ export function SpacePage() {
                           weave.lastView
                         );
                       }
-                      if (parsed.lienzo && (parsed.lienzo.objects.length > 0 || parsed.lienzo.connectors.length > 0)) {
+                      if (parsed.comments && parsed.comments.length > 0) {
+                        const shifted = shiftImportedComments(parsed.comments, dx, dy);
+                        updateHiloComments(weave.id, (prev) => [...prev, ...shifted]);
+                      }
+                      if (
+                        parsed.lienzo &&
+                        (parsed.lienzo.objects.length > 0 ||
+                          parsed.lienzo.connectors.length > 0 ||
+                          parsed.lienzo.comments.length > 0)
+                      ) {
                         const cmds: LienzoCommand[] = [];
                         if (parsed.lienzo.objects.length > 0) {
                           cmds.push({ type: 'addObjects', objects: parsed.lienzo.objects });
                         }
                         for (const connector of parsed.lienzo.connectors) {
                           cmds.push({ type: 'addConnector', connector });
+                        }
+                        for (const comment of parsed.lienzo.comments) {
+                          cmds.push({ type: 'addComment', comment });
                         }
                         if (cmds.length > 0) {
                           applyLienzoCommand(

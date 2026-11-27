@@ -1165,12 +1165,13 @@ export function parseHiloImportFile(
  * Desplaza las tarjetas importadas a una zona libre a la derecha de las tarjetas existentes
  * conservando su geometría relativa y relaciones espaciales (Opción A).
  */
-export function positionImportedNodesInFreeSpace(
+export function computeImportFreeSpaceOffset(
   existingNodes: WeaveCardNode[],
   importedNodes: WeaveCardNode[]
-): WeaveCardNode[] {
-  if (importedNodes.length === 0) return [];
-  if (existingNodes.length === 0) return importedNodes;
+): { dx: number; dy: number } {
+  if (importedNodes.length === 0 || existingNodes.length === 0) {
+    return { dx: 0, dy: 0 };
+  }
 
   let maxRight = -Infinity;
   let minExistingY = Infinity;
@@ -1187,12 +1188,35 @@ export function positionImportedNodesInFreeSpace(
     if (n.y < minImpY) minImpY = n.y;
   }
 
-  const dx = Math.round(maxRight + 100 - minImpX);
-  const dy = Math.round((Number.isFinite(minExistingY) ? minExistingY : 120) - minImpY);
+  return {
+    dx: Math.round(maxRight + 100 - minImpX),
+    dy: Math.round((Number.isFinite(minExistingY) ? minExistingY : 120) - minImpY),
+  };
+}
 
+export function positionImportedNodesInFreeSpace(
+  existingNodes: WeaveCardNode[],
+  importedNodes: WeaveCardNode[]
+): WeaveCardNode[] {
+  if (importedNodes.length === 0) return [];
+  if (existingNodes.length === 0) return importedNodes;
+  const { dx, dy } = computeImportFreeSpaceOffset(existingNodes, importedNodes);
   return importedNodes.map((n) => ({
     ...n,
     x: n.x + dx,
     y: n.y + dy,
+  }));
+}
+
+export function shiftImportedComments(
+  comments: WorkspaceComment[],
+  dx: number,
+  dy: number
+): WorkspaceComment[] {
+  if (comments.length === 0 || (dx === 0 && dy === 0)) return comments;
+  return comments.map((c) => ({
+    ...c,
+    x: c.x + dx,
+    y: c.y + dy,
   }));
 }

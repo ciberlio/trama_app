@@ -97,7 +97,7 @@ export function WorkspaceBanners() {
               <div className="flex items-center gap-2 min-w-0">
                 <Icon name="warning" className="w-4 h-4 text-[#c9302c] shrink-0" />
                 <span className="font-bold text-[#7a1c19] truncate">
-                  {t('banner.corruptTitle')}
+                  {t('banner.corruptCollapsedTitle')}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">

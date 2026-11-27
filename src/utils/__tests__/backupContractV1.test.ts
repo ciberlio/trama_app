@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { WorkspaceState } from '../../data/store';
 import { detectJsonImportKind, rehydrateTramaBackup } from '../exporters';
+import { parseHiloImportFile, shiftImportedComments } from '../hiloImporters';
 import backupFixture from './__fixtures__/backup-v1.0.0.json';
+import hiloFixture from './__fixtures__/hilo-completo-v1.0.0.json';
 
 describe('backupContractV1 — Fixture congelado v1.0.0 (M4 / M13)', () => {
   it('detecta, importa y migra el respaldo congelado v1.0.0 preservando conteos y referencias estructurales', async () => {
@@ -67,5 +69,51 @@ describe('backupContractV1 — Fixture congelado v1.0.0 (M4 / M13)', () => {
     expect(anchoredEntComment).toBeDefined();
     expect(portalIds.has(anchoredEntComment!.anchor!.targetId)).toBe(true);
     expect(anchoredEntComment!.replies).toHaveLength(1);
+  });
+
+  it('O3: importa el fixture congelado hilo-completo-v1.0.0.json conservando tarjetas, edges, comentarios y Lienzo con IDs remapeados', () => {
+    const raw = JSON.stringify(hiloFixture);
+    const res = parseHiloImportFile('hilo-completo-v1.0.0.json', raw);
+    expect(res.kind).toBe('cards-graph');
+    if (res.kind !== 'cards-graph') return;
+
+    const expected = hiloFixture.hilo;
+    expect(res.title).toBe(expected.title);
+    expect(res.nodes).toHaveLength(expected.nodes.length);
+    expect(res.edges).toHaveLength(expected.edges.length);
+    expect(res.comments).toHaveLength(expected.comments.length);
+    expect(res.nodes[0].checklist).toHaveLength(2);
+    expect(res.edges[0].label).toBe('habilita');
+
+    // IDs remapeados + referencias íntegras en edges y comentarios de Hilo
+    const nodeIds = new Set(res.nodes.map((n) => n.id));
+    expect(res.nodes[0].id).not.toBe(expected.nodes[0].id);
+    for (const edge of res.edges) {
+      expect(nodeIds.has(edge.source)).toBe(true);
+      expect(nodeIds.has(edge.target)).toBe(true);
+    }
+    const anchoredCardComment = res.comments!.find((c) => c.anchor?.kind === 'card');
+    expect(anchoredCardComment).toBeDefined();
+    expect(nodeIds.has(anchoredCardComment!.anchor!.targetId)).toBe(true);
+    expect(anchoredCardComment!.replies).toHaveLength(1);
+
+    // Desplazamiento de pines de comentarios en importación aditiva
+    const shifted = shiftImportedComments(res.comments!, 300, 50);
+    expect(shifted[1].x).toBe(res.comments![1].x + 300);
+    expect(shifted[1].y).toBe(res.comments![1].y + 50);
+
+    // Integridad del Lienzo (objetos, conectores y comentarios anclados a objeto)
+    expect(res.lienzo).toBeDefined();
+    const objIds = new Set(res.lienzo!.objects.map((o) => o.id));
+    expect(res.lienzo!.objects).toHaveLength(expected.lienzo.objects.length);
+    expect(res.lienzo!.connectors).toHaveLength(expected.lienzo.connectors.length);
+    expect(res.lienzo!.comments).toHaveLength(expected.lienzo.comments.length);
+    for (const conn of res.lienzo!.connectors) {
+      expect(objIds.has(conn.fromId)).toBe(true);
+      expect(objIds.has(conn.toId)).toBe(true);
+    }
+    const anchoredObjComment = res.lienzo!.comments.find((c) => c.anchor?.kind === 'object');
+    expect(anchoredObjComment).toBeDefined();
+    expect(objIds.has(anchoredObjComment!.anchor!.targetId)).toBe(true);
   });
 });

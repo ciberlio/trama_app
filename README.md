@@ -4,7 +4,7 @@
 
 - **Vistas operativas sincronizadas (9 Vistas):** `Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck` y `Presentación` operando sobre una base común de tarjetas, con edición rápida inline en Mapa e historial Undo/Redo independiente.
 - **Lienzo espacial infinito:** 32+ tipos de objetos (notas, texto enriquecido, Markdown, código, formas, marcos, carriles, matrices, diagramas, 10 gráficos SVG, ecuaciones, embebidos y bloques vivos conectados al Hilo, incluido `Mapa vivo` con zoom y paneo interno), conectores compartidos e historial Undo/Redo por operaciones inversas.
-- **Entramado, Carpetas, Bolsillo y 102 Plantillas:** vista panorámica global en el Hub con carpetas arrastrables y Portales estáticos de solo lectura, Bolsillo transversal reutilizable entre Hilos y Lienzos, catálogo de 102 plantillas (creación de Hilo nuevo o inserción standalone en Lienzo) y motor global de **Comentarios con pines** (`Entramado`, `Lienzo`, `Mapa` y badges en `Documento`, `Tabla`, `Tablero` y `Galería`).
+- **Entramado, Carpetas, Bolsillo y 102 Plantillas:** vista panorámica global en el Hub con carpetas arrastrables y redimensionables (incluyendo automáticamente los Portales estáticos de sus Hilos), Bolsillo transversal reutilizable entre Hilos y Lienzos, catálogo de 102 plantillas (creación de Hilo nuevo o inserción standalone en Lienzo) y motor global de **Comentarios con pines** (`Entramado`, `Lienzo`, `Mapa` y badges en `Documento`, `Tabla`, `Tablero` y `Galería`).
 
 ---
 
@@ -56,20 +56,24 @@ TRAMA guarda todos tus datos localmente en el navegador, ligados estrictamente a
 **Advertencia sobre pérdida de datos locales:**
 - **Borrar los datos del sitio** en el navegador, abrir TRAMA en **otro puerto** o usar **otro navegador/perfil** equivale a no ver o perder los datos locales guardados.
 - Se recomienda **exportar respaldos completos `.json` periódicamente** desde el Hub (*Respaldo e importación*).
-- Si se detecta un archivo dañado en `localStorage`, TRAMA activa el modo de protección (pausa escrituras y limpieza de adjuntos, y retiene una copia en `trama_workspace_v1_corrupt`) para que puedas descargar los datos originales sin perder información.
+- Si se detecta un archivo dañado en `localStorage`, TRAMA activa el modo de protección (pausa escrituras y limpieza de adjuntos, retiene una copia única en `trama_workspace_v1_corrupt`, y ofrece descarga cruda, botón directo **«Restaurar respaldo (.json)»** y vista contraíble).
 
 ### Limitación conocida en `v1.0.0`
 - Los ajustes preestablecidos de tarjetas guardados en `mw_card_presets_v1` viven fuera de `WorkspaceState` y **no se incluyen en el respaldo `.json`** (previsto para el roadmap post-v1).
 
 ---
 
-## Respaldos y restauración
+## Respaldos, exportación e importación
 
-Desde **Hub → Respaldo e importación**:
-- **Exportar respaldo completo TRAMA (`.json`):** guarda Hilos, 9 Vistas, Lienzos, Entramado, Carpetas, Bolsillo, Comentarios con pines y (opcionalmente) archivos multimedia de IndexedDB.
+Desde **Hub → Respaldo / Importar**:
+- **Exportar respaldo completo TRAMA (`.json`):** guarda Hilos, 9 Vistas, Lienzos, Entramado (incl. marcos de carpetas redimensionados), Carpetas, Bolsillo, Comentarios con pines y (opcionalmente) archivos multimedia de IndexedDB.
 - **Restaurar respaldo completo (`.json` TRAMA):** valida y restaura el espacio completo (también saca a la aplicación del modo de protección si hubo corrupción de storage).
-- **Importadores adicionales:** tableros BoardOS (`.json`) y archivos `.md`, `.opml` y `.csv` (importados como nuevos Hilos).
-- **Exportaciones por Hilo** (desde el menú de acciones en la vista del Hilo): `.md`, `.csv`, `.ics`, `.png`, `.svg`, `.opml` y `.mmd` (Mermaid mapa y flujo).
+- **Tableros y archivos externos:** importa archivos **«Hilo completo (.json)»**, tableros de otras apps (`.json`) y archivos `.md`, `.opml`, `.csv` y diagramas Mermaid `.mmd` como nuevos Hilos conservando propiedades y relaciones (`edges`), además de migración completa desde otra app vía DevTools.
+
+Desde el menú de acciones dentro de un Hilo (**`…`**):
+- **Exportar «Hilo completo (.json)» (`format: 'trama-hilo'`):** respaldo nativo 100% fiel de un Hilo individual (tarjetas, posiciones, colores, checklists, conexiones `edges`, comentarios y Lienzo completo).
+- **Otras exportaciones por Hilo:** `.md`, `.csv` (con columnas opcionales `ID` y `ConectadoCon` para round-trip), `.ics`, `.png`, `.svg`, `.opml` (anidado por relaciones y con metadatos) y `.mmd` (Mermaid mapa y flujo).
+- **Importación aditiva en el Hilo actual (*Importar archivos…*):** al importar `.json` de Hilo/Lienzo, `.mmd`, `.opml`, `.csv` o `.md`, suma las tarjetas, conexiones (`edges`), comentarios y objetos del Lienzo en una zona libre a la derecha sin sobrescribir lo existente (y rechaza archivos binarios como `.png` con un aviso en español).
 
 ---
 
