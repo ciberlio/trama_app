@@ -1,4 +1,6 @@
-# TRAMA (`trama-app`) — Contexto Maestro del Proyecto (`v1.0.0`)
+# TRAMA (`trama-app`) — Contexto Maestro del Proyecto (`v1.0.0` Estable)
+
+> **Estado oficial:** **TRAMA `v1.0.0` estable** (ciclos `etapa-0`..`etapa-7d` + cierre QA completados, verificados y etiquetados en `main` con tag `v1.0.0`).
 
 ## 1. Qué es TRAMA, Alcance (v1) y Documento Rector
 **TRAMA** unifica las capacidades operativas multi-vista de `mindweaver-space` (escala micro/operativa) con el lienzo infinito multi-objeto de `boardos-app` (escala macro/espacial).

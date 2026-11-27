@@ -1,4 +1,6 @@
-# TRAMA (`trama-app`) — `v1.0.0`
+# TRAMA (`trama-app`) — `v1.0.0` Estable
+
+> **Estado:** Versión **`v1.0.0` estable** (local-first, 100% en español, estética Desert Dune, verificada en Chrome/Chromium).
 
 **TRAMA** es un espacio visual conectado y local-first en español (estética cálida **Desert Dune**) que unifica dos escalas de trabajo dentro de cada proyecto (**Hilo**):
 
