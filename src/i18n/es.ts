@@ -80,6 +80,7 @@ export const ES = {
   'nav.workspaceHub': 'Hub de TRAMA',
   'nav.sampleHilo': 'Hilo de ejemplo',
   'nav.toggleMenu': 'Abrir menú de navegación',
+  'nav.loadingView': 'Cargando vista...',
 
   // Banners globales (P3, Cuota, Cuarentena y Errores async)
   'banner.externalChange':

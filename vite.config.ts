@@ -4,6 +4,16 @@ import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
 import path from 'node:path';
 
+const packageJsonPath = path.resolve(__dirname, 'package.json');
+const appVersion = (() => {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')) as { version?: string };
+    return typeof parsed.version === 'string' && parsed.version.trim() ? parsed.version : '1.0.0';
+  } catch {
+    return '1.0.0';
+  }
+})();
+
 function emitStaticRouteHtml(): Plugin {
   return {
     name: 'emit-static-route-html',
@@ -24,7 +34,14 @@ function emitStaticRouteHtml(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), emitStaticRouteHtml()],
+  define: {
+    __APP_VERSION__: JSON.stringify(appVersion),
+  },
   server: {
+    port: 5175,
+    strictPort: true,
+  },
+  preview: {
     port: 5175,
     strictPort: true,
   },

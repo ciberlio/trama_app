@@ -32,8 +32,11 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="pt-6 text-[12px] text-muted-foreground">
+        <div className="pt-6 text-[12px] text-muted-foreground flex flex-wrap items-center justify-between gap-2">
           <p>{t('brand.footerNote')}</p>
+          <span className="font-mono text-[11px] opacity-75">
+            v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0'}
+          </span>
         </div>
       </div>
     </footer>

@@ -261,7 +261,10 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         >
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ee7c2b]/15 text-[#9a4408] text-[11px] font-bold uppercase tracking-wider">
-              {t('brand.name')}
+              <span>{t('brand.name')}</span>
+              <span className="opacity-70 font-mono normal-case">
+                v{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0'}
+              </span>
             </div>
             <h1 className="text-[22px] font-extrabold leading-tight">
               {t('error.appTitle')}
