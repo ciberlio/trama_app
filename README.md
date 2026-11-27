@@ -1,0 +1,82 @@
+# TRAMA (`trama-app`) — `v1.0.0`
+
+**TRAMA** es un espacio visual conectado y local-first en español (estética cálida **Desert Dune**) que unifica dos escalas de trabajo dentro de cada proyecto (**Hilo**):
+
+- **Vistas operativas sincronizadas (9 Vistas):** `Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck` y `Presentación` operando sobre una base común de tarjetas, con edición rápida inline en Mapa e historial Undo/Redo independiente.
+- **Lienzo espacial infinito:** 32+ tipos de objetos (notas, texto enriquecido, Markdown, código, formas, marcos, carriles, matrices, diagramas, 10 gráficos SVG, ecuaciones, embebidos y bloques vivos conectados al Hilo, incluido `Mapa vivo` con zoom y paneo interno), conectores compartidos e historial Undo/Redo por operaciones inversas.
+- **Entramado, Carpetas, Bolsillo y 102 Plantillas:** vista panorámica global en el Hub con carpetas arrastrables y Portales estáticos de solo lectura, Bolsillo transversal reutilizable entre Hilos y Lienzos, catálogo de 102 plantillas (creación de Hilo nuevo o inserción standalone en Lienzo) y motor global de **Comentarios con pines** (`Entramado`, `Lienzo`, `Mapa` y badges en `Documento`, `Tabla`, `Tablero` y `Galería`).
+
+---
+
+## Requisitos y navegador soportado
+
+- **Node.js:** `>= 20.0.0` (fijado en `package.json`).
+- **Navegador soportado en v1:** **Chrome / Chromium**.
+
+---
+
+## Comandos (Windows PowerShell)
+
+Ejecutar dentro de `trama-app` usando `npm.cmd` y `npx.cmd` para evitar bloqueos de política de ejecución de scripts `.ps1`:
+
+```powershell
+# Instalar dependencias
+npm.cmd install
+
+# Servidor de desarrollo (puerto fijo 5175)
+npm.cmd run dev
+
+# Comprobación de tipos TypeScript
+npx.cmd tsc -b
+
+# Suite de tests unitarios (Vitest)
+npm.cmd run test
+
+# Benchmark opcional de carga (50 Hilos, 2.000 tarjetas, 500 objetos)
+$env:BENCH='1'; npm.cmd run test; Remove-Item Env:BENCH
+
+# Build de producción (tsc -b && vite build)
+npm.cmd run build
+
+# Previsualización local del build de producción (puerto fijo 5175)
+npm.cmd run preview
+```
+
+---
+
+## Puerto fijo `http://localhost:5175` y persistencia local-first
+
+> **IMPORTANTE:** Tanto `npm.cmd run dev` como `npm.cmd run preview` están fijados en **`http://localhost:5175`** (`strictPort: true`).
+
+TRAMA guarda todos tus datos localmente en el navegador, ligados estrictamente al origen (`http://localhost:5175`):
+
+- **Estado del espacio de trabajo:** `localStorage` bajo la clave `trama_workspace_v1`.
+- **Adjuntos multimedia del Lienzo (`media://`):** IndexedDB bajo `trama_media_v1`.
+
+**Advertencia sobre pérdida de datos locales:**
+- **Borrar los datos del sitio** en el navegador, abrir TRAMA en **otro puerto** o usar **otro navegador/perfil** equivale a no ver o perder los datos locales guardados.
+- Se recomienda **exportar respaldos completos `.json` periódicamente** desde el Hub (*Respaldo e importación*).
+- Si se detecta un archivo dañado en `localStorage`, TRAMA activa el modo de protección (pausa escrituras y limpieza de adjuntos, y retiene una copia en `trama_workspace_v1_corrupt`) para que puedas descargar los datos originales sin perder información.
+
+### Limitación conocida en `v1.0.0`
+- Los ajustes preestablecidos de tarjetas guardados en `mw_card_presets_v1` viven fuera de `WorkspaceState` y **no se incluyen en el respaldo `.json`** (previsto para el roadmap post-v1).
+
+---
+
+## Respaldos y restauración
+
+Desde **Hub → Respaldo e importación**:
+- **Exportar respaldo completo TRAMA (`.json`):** guarda Hilos, 9 Vistas, Lienzos, Entramado, Carpetas, Bolsillo, Comentarios con pines y (opcionalmente) archivos multimedia de IndexedDB.
+- **Restaurar respaldo completo (`.json` TRAMA):** valida y restaura el espacio completo (también saca a la aplicación del modo de protección si hubo corrupción de storage).
+- **Importadores adicionales:** tableros BoardOS (`.json`) y archivos `.md`, `.opml` y `.csv` (importados como nuevos Hilos).
+- **Exportaciones por Hilo** (desde el menú de acciones en la vista del Hilo): `.md`, `.csv`, `.ics`, `.png`, `.svg`, `.opml` y `.mmd` (Mermaid mapa y flujo).
+
+---
+
+## Atajos de teclado principales
+
+- **`Ctrl/Cmd + Z`:** Deshacer (independiente en Vistas del Hilo y en Lienzo; fuera de campos de texto para respetar el deshacer nativo del navegador).
+- **`Ctrl/Cmd + Y` / `Ctrl/Cmd + Shift + Z`:** Rehacer.
+- **`Supr` / `Backspace`:** Eliminar elemento/conector seleccionado (fuera de campos editables).
+- **`Esc`:** Cancelar modo de pin, herramienta activa o cerrar menús/paneles flotantes.
+- **Rueda del ratón / arrastre en Lienzo, Entramado y bloque `Mapa vivo`:** Zoom alrededor del cursor y paneo espacial.
