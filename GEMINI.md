@@ -1,6 +1,8 @@
 # TRAMA (`trama-app`) — Contexto Maestro del Proyecto (`v1.0.0` Estable)
 
-> **Estado oficial:** **TRAMA `v1.0.0` estable** (ciclos `etapa-0`..`etapa-7d` + cierre QA completados, verificados y etiquetados en `main` con tag `v1.0.0`).
+> **Estado oficial:** **TRAMA `v1.0.0` estable** (ciclos `etapa-0`..`etapa-7d` + cierre QA completados, verificados y etiquetados en `main` con tag `v1.0.0`).  
+> **Alcance multi-root:** estas reglas aplican **exclusivamente a la raíz `trama-app/`** y no deben imponerse sobre otros repositorios del workspace.  
+> **Directorio de trabajo (`CWD`):** todo comando `npm.cmd` / `npx.cmd` / `git` referido a TRAMA debe ejecutarse dentro de `D:\NetworKnight\Documents\Antigravity\trama-app`.
 
 ## 1. Qué es TRAMA, Alcance (v1) y Documento Rector
 **TRAMA** unifica las capacidades operativas multi-vista de `mindweaver-space` (escala micro/operativa) con el lienzo infinito multi-objeto de `boardos-app` (escala macro/espacial).
