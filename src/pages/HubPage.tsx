@@ -6,6 +6,7 @@ import { BrandMark } from '../components/BrandMark';
 import { SiteFooter } from '../components/SiteFooter';
 import { useWorkspace } from '../data/WorkspaceContext';
 import { formatRelativeTime, getStorageStats, type WeaveSpace } from '../data/store';
+import type { PatternApplyReceipt } from '../types/patterns';
 import { useMediaUrl } from '../hooks/useMediaUrl';
 import {
   getLienzoTypeLabel,
@@ -21,6 +22,7 @@ import { isPocketCard, isPocketLienzoBlock } from '../utils/pocketOps';
 const LazyPlantillasGallery = lazyWithRetry(() => import('../components/PlantillasGallery'));
 const LazyEntramadoView = lazyWithRetry(() => import('../components/entramado/EntramadoView'));
 const LazyBackupImportModal = lazyWithRetry(() => import('../components/BackupImportModal'));
+const LazySavePatternModal = lazyWithRetry(() => import('../components/SavePatternModal'));
 
 type HubTab = 'dashboard' | 'all' | 'entramado' | 'pocket' | 'plantillas' | 'trash';
 type PocketViewMode = 'folders' | 'grid' | 'list' | 'graph';
@@ -79,6 +81,10 @@ export function HubPage() {
     setHiloUiPrefs,
     insertHybridTemplateIntoHilo,
     updateEntramado,
+    applyPattern,
+    revertPatternApply,
+    saveCustomPattern,
+    deleteCustomPattern,
     replaceWorkspaceState,
     resetAllData,
   } = useWorkspace();
@@ -107,6 +113,23 @@ export function HubPage() {
   const [entramadoRetryNonce, setEntramadoRetryNonce] = useState(0);
   const [plantillasRetryNonce, setPlantillasRetryNonce] = useState(0);
   const [backupRetryNonce, setBackupRetryNonce] = useState(0);
+  const [savePatternRetryNonce, setSavePatternRetryNonce] = useState(0);
+
+  // Punto 2 (Patrones): navegación a pestaña Patrones, auto-enfoque Entramado, modal captura y toast Revertir (12s)
+  const [plantillasSection, setPlantillasSection] = useState<'plantillas' | 'patrones'>('plantillas');
+  const [plantillasSectionNonce, setPlantillasSectionNonce] = useState(0);
+  const [entramadoFocusFolderId, setEntramadoFocusFolderId] = useState<string | null>(null);
+  const [entramadoFocusNonce, setEntramadoFocusNonce] = useState(0);
+  const [savePatternFolderId, setSavePatternFolderId] = useState<string | null | undefined>(undefined);
+  const [patternToast, setPatternToast] = useState<PatternApplyReceipt | null>(null);
+
+  useEffect(() => {
+    if (!patternToast) return;
+    const timer = window.setTimeout(() => {
+      setPatternToast(null);
+    }, 12000);
+    return () => window.clearTimeout(timer);
+  }, [patternToast]);
 
   // Modals / inline creation
   const [newWeaveOpen, setNewWeaveOpen] = useState(false);
@@ -1531,9 +1554,20 @@ export function HubPage() {
                   deckPanels={state.deckPanels}
                   entramado={state.entramado}
                   onUpdateEntramado={updateEntramado}
-                  onOpenHilo={(hiloId) => navigate(`/hilo/${hiloId}`)}
+                  onOpenHilo={(hiloId) => {
+                    setPatternToast(null);
+                    navigate(`/hilo/${hiloId}`);
+                  }}
                   onRestoreHilo={(hiloId) => trashWeave(hiloId, false)}
                   onNewHilo={() => setNewWeaveOpen(true)}
+                  focusFolderId={entramadoFocusFolderId}
+                  focusNonce={entramadoFocusNonce}
+                  onOpenPatternsCatalog={() => {
+                    setPlantillasSection('patrones');
+                    setPlantillasSectionNonce((n) => n + 1);
+                    setTab('plantillas');
+                  }}
+                  onSaveFolderAsPattern={(folderId) => setSavePatternFolderId(folderId)}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -1563,7 +1597,21 @@ export function HubPage() {
                   activeWeaves={activeWeaves}
                   folders={state.folders}
                   existingCardLabels={state.cardLabels}
+                  entramado={state.entramado}
+                  customPatterns={state.customPatterns ?? []}
+                  initialSection={plantillasSection}
+                  sectionNonce={plantillasSectionNonce}
                   onCreateBlankHilo={() => setNewWeaveOpen(true)}
+                  onApplyPattern={(payload) => {
+                    const receipt = applyPattern(payload);
+                    setEntramadoFocusFolderId(receipt.createdFolderId);
+                    setEntramadoFocusNonce((n) => n + 1);
+                    setPatternToast(receipt);
+                    setTab('entramado');
+                  }}
+                  onSaveCustomPattern={saveCustomPattern}
+                  onDeleteCustomPattern={deleteCustomPattern}
+                  onOpenSavePatternModal={(folderId) => setSavePatternFolderId(folderId ?? null)}
                   onCreateHiloFromTemplate={(payload) => {
                     if (payload.addedCardLabels.length > 0) {
                       setCardLabels((prev) => {
@@ -1706,6 +1754,16 @@ export function HubPage() {
                     />
                     <span>{fld.name}</span>
                   </button>
+                  {activeWeaves.some((w) => w.folderId === fld.id) && (
+                    <button
+                      type="button"
+                      onClick={() => setSavePatternFolderId(fld.id)}
+                      title="Guardar carpeta como Patrón propio"
+                      className="ml-0.5 w-5 h-5 rounded-full text-muted-foreground hover:text-[#2a9d8f] opacity-60 hover:opacity-100 flex items-center justify-center"
+                    >
+                      <Icon name="account_tree" className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                   {state.folders.length > 1 && (
                     <button
                       type="button"
@@ -2078,12 +2136,90 @@ export function HubPage() {
                   }
                   navigate(`/hilo/${created.id}`);
                 }}
+                onSaveCustomPattern={saveCustomPattern}
                 onClose={() => setBackupModalOpen(false)}
               />
             </Suspense>
           </ErrorBoundary>
         );
       })()}
+
+      {/* Modal Guardar como Patrón propio (lazy — Punto 2) */}
+      {savePatternFolderId !== undefined && (() => {
+        const SavePatternModalComp = LazySavePatternModal.getComponent(savePatternRetryNonce);
+        return (
+          <ErrorBoundary
+            scope="section"
+            sectionTitle="Guardar como Patrón"
+            onRetry={() => setSavePatternRetryNonce((n) => n + 1)}
+            onGoHub={() => setSavePatternFolderId(undefined)}
+          >
+            <Suspense fallback={null}>
+              <SavePatternModalComp
+                state={state}
+                initialFolderId={savePatternFolderId}
+                onSavePattern={saveCustomPattern}
+                onClose={() => setSavePatternFolderId(undefined)}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        );
+      })()}
+
+      {/* Toast post-aplicación de Patrón con Abrir Panel Ejecutivo y Revertir atómico (12s — M2) */}
+      {patternToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 right-5 z-[120] max-w-md rounded-2xl bg-[#2f2419] text-[#fffaf2] border border-[#ee7c2b]/50 shadow-2xl px-4 py-3.5 flex flex-col gap-2.5"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="text-[12.5px] font-bold">
+                Patrón «{patternToast.patternTitle}» aplicado
+              </div>
+              <div className="text-[11px] text-[#f2e1c1]/85">
+                1 carpeta · {patternToast.createdHiloIds.length}{' '}
+                {patternToast.createdHiloIds.length === 1 ? 'Hilo' : 'Hilos'} ·{' '}
+                {patternToast.createdConnectionIds.length} conexiones en Entramado
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Cerrar aviso"
+              onClick={() => setPatternToast(null)}
+              className="text-[#f2e1c1]/70 hover:text-white text-[12px] font-bold px-1"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {patternToast.executiveHiloId && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = patternToast.executiveHiloId;
+                  setPatternToast(null);
+                  if (target) navigate(`/hilo/${target}`);
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[#ee7c2b] text-white text-[11.5px] font-bold hover:opacity-90"
+              >
+                Abrir Panel Ejecutivo ↗
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                revertPatternApply(patternToast);
+                setPatternToast(null);
+              }}
+              className="px-3 py-1.5 rounded-full bg-[#fffaf2]/15 border border-[#fffaf2]/30 text-[#fffaf2] text-[11.5px] font-semibold hover:bg-[#fffaf2]/25"
+            >
+              Revertir
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -410,9 +410,12 @@ export function SpacePage() {
     });
   };
 
-  const navigateToHilo = (targetId: string) => {
+  const navigateToHilo = (targetId: string, targetView?: ViewLens) => {
     if (mode === 'lienzo') {
       lienzoRef.current?.flushAll();
+    }
+    if (targetView) {
+      setHiloUiPrefs(targetId, { lastMode: 'vistas', lastView: targetView });
     }
     navigate(`/hilo/${targetId}`);
   };

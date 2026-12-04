@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import type { CardLabelDef, WeaveCardNode } from '../../data/store';
+import type { CardLabelDef, WeaveCardNode, WeaveSpace } from '../../data/store';
 import { t } from '../../i18n/es';
 import type { ChartBindingMode, LienzoObject } from '../../types/lienzo';
-import { computeBoundChartData } from '../../utils/chartBinding';
+import { computeBoundChartData, resolveChartBindingSource } from '../../utils/chartBinding';
 import { DESERT_DUNE_CHART_COLORS } from '../../utils/paletteRemap';
 
 interface ChartWidgetProps {
@@ -11,6 +11,8 @@ interface ChartWidgetProps {
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
   hiloNodes?: WeaveCardNode[];
   cardLabels?: CardLabelDef[];
+  allWeaves?: WeaveSpace[];
+  currentHiloId?: string;
 }
 
 const DEFAULT_DATA = [
@@ -26,18 +28,27 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
   onUpdate,
   hiloNodes,
   cardLabels,
+  allWeaves,
+  currentHiloId,
 }) => {
   const [editing, setEditing] = useState(false);
   const kind = obj.chartKind || 'bar';
   const bindingMode: ChartBindingMode = obj.chartBinding?.mode ?? 'manual';
-  const boundData = useMemo(
+  const bindingSource = useMemo(
     () =>
-      hiloNodes
-        ? computeBoundChartData(hiloNodes, obj.chartBinding, cardLabels)
+      bindingMode !== 'manual'
+        ? resolveChartBindingSource(obj, hiloNodes, cardLabels, allWeaves, currentHiloId)
         : null,
-    [hiloNodes, obj.chartBinding, cardLabels]
+    [bindingMode, obj, hiloNodes, cardLabels, allWeaves, currentHiloId]
   );
-  const isLiveBound = boundData !== null;
+  const boundData = useMemo(() => {
+    if (!bindingSource || bindingSource.status !== 'ok') return null;
+    if (!bindingSource.isExternal && !hiloNodes) return null;
+    return computeBoundChartData(bindingSource.nodes, obj.chartBinding, bindingSource.cardLabels);
+  }, [bindingSource, hiloNodes, obj.chartBinding]);
+  const isLiveBound = bindingMode !== 'manual' && bindingSource !== null;
+  const externalUnavailableStatus =
+    bindingSource && bindingSource.status !== 'ok' ? bindingSource.status : null;
   const data = boundData ?? (obj.chartData && obj.chartData.length > 0 ? obj.chartData : DEFAULT_DATA);
   const isLineOrArea = kind === 'line' || kind === 'area';
   const hasSecondSeries = isLineOrArea && Boolean(obj.chartSeriesLabels);
@@ -402,18 +413,39 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
             )}
           </div>
           {isLiveBound ? (
-            <span
-              style={{
-                padding: '2px 7px',
-                borderRadius: 999,
-                background: 'rgba(42, 157, 143, 0.14)',
-                color: '#1f7a6f',
-                fontSize: 10,
-                fontWeight: 700,
-              }}
-            >
-              {t('lienzo.chart.liveBadge')}
-            </span>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  padding: '2px 7px',
+                  borderRadius: 999,
+                  background: 'rgba(42, 157, 143, 0.14)',
+                  color: '#1f7a6f',
+                  fontSize: 10,
+                  fontWeight: 700,
+                }}
+              >
+                {t('lienzo.chart.liveBadge')}
+              </span>
+              {bindingSource?.isExternal && bindingSource.sourceHiloTitle && (
+                <span
+                  title={bindingSource.sourceHiloTitle}
+                  style={{
+                    padding: '2px 7px',
+                    borderRadius: 999,
+                    background: 'rgba(59, 122, 158, 0.12)',
+                    color: '#2c5f7c',
+                    fontSize: 10,
+                    fontWeight: 600,
+                    maxWidth: 150,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {bindingSource.sourceHiloTitle}
+                </span>
+              )}
+            </div>
           ) : (
             <button type="button" className="icon-btn-sm" onClick={() => setEditing((v) => !v)}>
               {editing ? t('lienzo.chart.viewChart') : t('lienzo.chart.editData')}
@@ -422,7 +454,62 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
         </div>
       )}
 
-      {editing && !isLiveBound ? (
+      {readOnly && isLiveBound && bindingSource?.isExternal && bindingSource.sourceHiloTitle && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          <span
+            style={{
+              padding: '1px 6px',
+              borderRadius: 999,
+              background: 'rgba(42, 157, 143, 0.14)',
+              color: '#1f7a6f',
+              fontSize: 9.5,
+              fontWeight: 700,
+            }}
+          >
+            {t('lienzo.chart.liveBadge')}
+          </span>
+          <span
+            style={{
+              padding: '1px 6px',
+              borderRadius: 999,
+              background: 'rgba(59, 122, 158, 0.12)',
+              color: '#2c5f7c',
+              fontSize: 9.5,
+              fontWeight: 600,
+              maxWidth: 160,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {bindingSource.sourceHiloTitle}
+          </span>
+        </div>
+      )}
+
+      {externalUnavailableStatus ? (
+        <div
+          className="lienzo-stub-banner"
+          style={{
+            flex: 1,
+            justifyContent: 'center',
+            alignItems: 'center',
+            textAlign: 'center',
+            padding: 12,
+          }}
+        >
+          <strong style={{ color: 'var(--danger-color)', fontSize: 12 }}>
+            {externalUnavailableStatus === 'trashed'
+              ? 'Hilo origen en papelera'
+              : 'Hilo origen no disponible'}
+          </strong>
+          <span style={{ fontSize: 11 }}>
+            {externalUnavailableStatus === 'trashed'
+              ? 'Restaura el Hilo desde el Hub para volver a visualizar este gráfico en vivo.'
+              : 'El Hilo vinculado fue eliminado. Puedes reasignar otro Hilo origen desde Propiedades.'}
+          </span>
+        </div>
+      ) : editing && !isLiveBound ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, overflow: 'auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <button type="button" className="icon-btn-sm" onClick={addPoint}>

@@ -148,7 +148,7 @@ export interface LienzoWorkspaceProps {
   deckPanels?: DeckPanelItem[];
   onUpdateCard?: (hiloId: string, cardId: string, patch: Partial<WeaveCardNode>) => void;
   onOpenFullView?: (view: ViewLens) => void;
-  onNavigateToHilo?: (hiloId: string) => void;
+  onNavigateToHilo?: (hiloId: string, targetView?: ViewLens) => void;
   onRestoreHilo?: (hiloId: string) => void;
   onPromoteToCard?: (obj: LienzoObject) => PromoteToCardResult | null;
   // Etapa 3b universal Bolsillo
@@ -524,7 +524,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             setRedoStack([]);
           }}
           onOpenFullView={(v) => onOpenFullView?.(v)}
-          onNavigateToHilo={(targetId) => onNavigateToHilo?.(targetId)}
+          onNavigateToHilo={(targetId, targetView) => onNavigateToHilo?.(targetId, targetView)}
           onRestoreHilo={(targetId) => onRestoreHilo?.(targetId)}
         />
       );
@@ -1971,6 +1971,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       renderLiveBlock={resolvedLiveBlockRenderer}
                       hiloNodes={hilo?.nodes}
                       cardLabels={cardLabels}
+                      allWeaves={allWeaves}
+                      currentHiloId={hilo?.id}
                     />
                   </ErrorBoundary>
                 ))}
@@ -2869,6 +2871,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 readOnly={readOnly}
                 hiloNodes={hilo?.nodes}
                 allWeaves={allWeaves}
+                currentHiloId={hilo?.id}
                 onPromoteToCard={onPromoteToCard ? handlePromoteObject : undefined}
                 onSaveToPocket={onSaveToPocket ? handleSaveObjectToPocket : undefined}
                 onUpdate={handleUpdateObject}

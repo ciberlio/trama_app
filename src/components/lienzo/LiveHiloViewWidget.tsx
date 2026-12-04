@@ -40,7 +40,7 @@ export interface LiveHiloViewWidgetProps {
   onUpdateCard: (hiloId: string, cardId: string, patch: Partial<WeaveCardNode>) => void;
   onUpdateObject?: (id: string, patch: Partial<LienzoObject>) => void;
   onOpenFullView: (view: ViewLens) => void;
-  onNavigateToHilo: (hiloId: string) => void;
+  onNavigateToHilo: (hiloId: string, targetView?: ViewLens) => void;
   onRestoreHilo: (hiloId: string) => void;
 }
 
@@ -76,12 +76,18 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
 }) => {
   const [dragCardId, setDragCardId] = useState<string | null>(null);
 
+  const isExternalSource = Boolean(obj.sourceHiloId && obj.sourceHiloId !== hilo.id);
+  const externalSource = useMemo(() => {
+    if (!isExternalSource || !obj.sourceHiloId) return null;
+    return allWeaves.find((w) => w.id === obj.sourceHiloId) ?? null;
+  }, [isExternalSource, obj.sourceHiloId, allWeaves]);
+
   const sourceHilo = useMemo(() => {
-    if (obj.sourceHiloId && obj.sourceHiloId !== hilo.id) {
-      return allWeaves.find((w) => w.id === obj.sourceHiloId) ?? hilo;
+    if (isExternalSource) {
+      return externalSource ?? hilo;
     }
     return hilo;
-  }, [obj.sourceHiloId, hilo, allWeaves]);
+  }, [isExternalSource, externalSource, hilo]);
 
   const effectiveLabels = useMemo(
     () => sourceHilo.cardLabels ?? cardLabels,
@@ -358,12 +364,64 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
   }
 
   // --- 3. HILO-VIEW (Mini-vistas ligeras sincronizadas en vivo) ---
+  // R1 + R2-M1: evaluar 'missing' / 'trashed' para bloques cruzados antes de subdividir deck
+  if (isExternalSource) {
+    if (!externalSource) {
+      return (
+        <div
+          className="lienzo-stub-banner"
+          style={{ height: '100%', justifyContent: 'center', alignItems: 'center', textAlign: 'center', padding: 12 }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <strong style={{ color: 'var(--danger-color)', fontSize: 12 }}>
+            {t('lienzo.live.hiloUnavailable')}
+          </strong>
+          <span style={{ fontSize: 11 }}>{t('lienzo.live.hiloUnavailableHint')}</span>
+        </div>
+      );
+    }
+
+    if (externalSource.trashed) {
+      return (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            alignItems: 'center',
+            textAlign: 'center',
+            height: '100%',
+            gap: 8,
+            padding: 12,
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+            {externalSource.title}
+          </strong>
+          <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+            Hilo origen en papelera
+          </span>
+          {!readOnly && (
+            <button
+              type="button"
+              className="tool-btn primary-fill"
+              onClick={() => onRestoreHilo(externalSource.id)}
+            >
+              {t('lienzo.live.inTrashRestore')}
+            </button>
+          )}
+        </div>
+      );
+    }
+  }
+
   const viewKind = obj.viewKind || 'table';
 
   const headerBar = (targetFullView: ViewLens, extraBadge?: string) =>
     compact ? null : (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
         <span
           style={{
             padding: '2px 7px',
@@ -376,6 +434,25 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
         >
           {t('lienzo.chart.liveBadge')} · {t('lienzo.live.cardsCount', { count: filteredCards.length })}
         </span>
+        {isExternalSource && externalSource && (
+          <span
+            title={externalSource.title}
+            style={{
+              padding: '2px 7px',
+              borderRadius: 999,
+              background: 'rgba(59, 122, 158, 0.12)',
+              color: '#2c5f7c',
+              fontSize: 10,
+              fontWeight: 600,
+              maxWidth: 160,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {externalSource.title}
+          </span>
+        )}
         {(obj.originBlockId || (obj.filterLabels && obj.filterLabels.length > 0)) && (
           <span
             style={{
@@ -399,9 +476,13 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
       <button
         type="button"
         className="icon-btn-sm"
-        onClick={() => onOpenFullView(targetFullView)}
+        onClick={() =>
+          isExternalSource && externalSource
+            ? onNavigateToHilo(externalSource.id, targetFullView)
+            : onOpenFullView(targetFullView)
+        }
       >
-        {t('lienzo.live.openFullView')} ↗
+        {isExternalSource ? 'Abrir en Hilo origen' : t('lienzo.live.openFullView')} ↗
       </button>
     </div>
   );

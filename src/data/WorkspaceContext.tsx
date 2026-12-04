@@ -7,6 +7,11 @@ import {
   type LienzoCommand,
   type WorkspaceComment,
 } from '../types/lienzo';
+import type {
+  CustomPatternDefinition,
+  InstantiatedPatternPayload,
+  PatternApplyReceipt,
+} from '../types/patterns';
 import { newId } from '../utils/ids';
 import {
   assertPlainWorkspaceObject,
@@ -43,12 +48,16 @@ import {
 import {
   addCardsOp,
   applyLienzoCommandOp,
+  applyPatternToWorkspaceOp,
+  deleteCustomPatternOp,
   deleteFolderOp,
   deleteHiloPermanentlyOp,
   duplicateHiloOp,
   insertHybridTemplateIntoHiloOp,
   removeCardsOp,
   revertHybridTemplateInsertOp,
+  revertPatternApplyOp,
+  saveCustomPatternOp,
   setCardLabelsOp,
   setDeckPanelsOp,
   setHiddenViewsOp,
@@ -135,6 +144,11 @@ export interface WorkspaceContextValue {
   setDeckPanels: (updater: DeckPanelItem[] | ((prev: DeckPanelItem[]) => DeckPanelItem[])) => void;
   // Entramado
   updateEntramado: (updater: (prev: EntramadoState) => EntramadoState) => void;
+  // Patrones (Punto 2)
+  applyPattern: (payload: InstantiatedPatternPayload) => PatternApplyReceipt;
+  revertPatternApply: (receipt: PatternApplyReceipt) => void;
+  saveCustomPattern: (pattern: CustomPatternDefinition) => void;
+  deleteCustomPattern: (patternId: string) => void;
   // Folders, tasks, habits, draft, pocket
   createFolder: (name: string, color?: string) => WeaveFolder;
   deleteFolder: (id: string) => void;
@@ -606,6 +620,40 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const applyPattern = useCallback(
+    (payload: InstantiatedPatternPayload): PatternApplyReceipt => {
+      let receipt: PatternApplyReceipt = {
+        patternTitle: payload.patternTitle,
+        createdFolderId: payload.folder.id,
+        createdHiloIds: payload.weaves.map((w) => w.id),
+        createdPortalIds: payload.entramadoPortals.map((p) => p.id),
+        createdConnectionIds: payload.entramadoConnections.map((c) => c.id),
+        executiveHiloId: payload.executiveHiloId,
+      };
+      flushSync(() => {
+        setState((prev) => {
+          const applied = applyPatternToWorkspaceOp(prev, payload, Date.now());
+          receipt = applied.receipt;
+          return applied.state;
+        });
+      });
+      return receipt;
+    },
+    []
+  );
+
+  const revertPatternApply = useCallback((receipt: PatternApplyReceipt) => {
+    setState((prev) => revertPatternApplyOp(prev, receipt));
+  }, []);
+
+  const saveCustomPattern = useCallback((pattern: CustomPatternDefinition) => {
+    setState((prev) => saveCustomPatternOp(prev, pattern));
+  }, []);
+
+  const deleteCustomPattern = useCallback((patternId: string) => {
+    setState((prev) => deleteCustomPatternOp(prev, patternId));
+  }, []);
+
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       state,
@@ -639,6 +687,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setHiddenViews,
       setDeckPanels,
       updateEntramado,
+      applyPattern,
+      revertPatternApply,
+      saveCustomPattern,
+      deleteCustomPattern,
       createFolder,
       deleteFolder,
       addTask,
@@ -685,6 +737,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       setHiddenViews,
       setDeckPanels,
       updateEntramado,
+      applyPattern,
+      revertPatternApply,
+      saveCustomPattern,
+      deleteCustomPattern,
       createFolder,
       deleteFolder,
       addTask,

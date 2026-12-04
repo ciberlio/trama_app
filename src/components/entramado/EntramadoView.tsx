@@ -38,6 +38,15 @@ import {
   type CommentAnchorRect,
   type ResolvedCommentPin,
 } from '../../utils/commentsOps';
+import {
+  computeDefaultEntramadoPositions,
+  ENTRAMADO_FRAME_PAD_BOTTOM,
+  ENTRAMADO_FRAME_PAD_TOP,
+  ENTRAMADO_FRAME_PAD_X,
+  ENTRAMADO_NODE_H,
+  ENTRAMADO_NODE_W,
+  ENTRAMADO_UNFILED_KEY,
+} from '../../utils/entramadoLayout';
 import { newId } from '../../utils/ids';
 import { EntramadoPortalCard, PORTAL_MODE_OPTIONS } from './EntramadoPortalCard';
 
@@ -51,58 +60,22 @@ export interface EntramadoViewProps {
   onOpenHilo: (hiloId: string) => void;
   onRestoreHilo: (hiloId: string) => void;
   onNewHilo: () => void;
+  focusFolderId?: string | null;
+  focusNonce?: number;
+  onOpenPatternsCatalog?: () => void;
+  onSaveFolderAsPattern?: (folderId: string) => void;
 }
 
-const NODE_W = 264;
-const NODE_H = 138;
+const NODE_W = ENTRAMADO_NODE_W;
+const NODE_H = ENTRAMADO_NODE_H;
 const PORTAL_DEFAULT_W = 520;
 const PORTAL_DEFAULT_H = 340;
 const PORTAL_MIN_W = 340;
 const PORTAL_MIN_H = 240;
-const FRAME_PAD_X = 28;
-const FRAME_PAD_TOP = 50;
-const FRAME_PAD_BOTTOM = 26;
-const UNFILED_KEY = '__unfiled__';
-
-function computeDefaultPositions(
-  activeWeaves: WeaveSpace[],
-  folders: WeaveFolder[]
-): Record<string, EntramadoPosition> {
-  const result: Record<string, EntramadoPosition> = {};
-  const folderOrder: { key: string; items: WeaveSpace[] }[] = [];
-
-  for (const folder of folders) {
-    const items = activeWeaves.filter((w) => w.folderId === folder.id);
-    if (items.length > 0) {
-      folderOrder.push({ key: folder.id, items });
-    }
-  }
-  const unfiled = activeWeaves.filter(
-    (w) => !w.folderId || !folders.some((f) => f.id === w.folderId)
-  );
-  if (unfiled.length > 0) {
-    folderOrder.push({ key: UNFILED_KEY, items: unfiled });
-  }
-
-  let cursorX = 80;
-  const startY = 90;
-
-  for (const group of folderOrder) {
-    const cols = group.items.length > 3 ? 2 : 1;
-    group.items.forEach((w, idx) => {
-      const col = idx % cols;
-      const row = Math.floor(idx / cols);
-      result[w.id] = {
-        x: cursorX + col * (NODE_W + 32),
-        y: startY + row * (NODE_H + 28),
-      };
-    });
-    const groupWidth = cols * NODE_W + (cols - 1) * 32;
-    cursorX += groupWidth + 110;
-  }
-
-  return result;
-}
+const FRAME_PAD_X = ENTRAMADO_FRAME_PAD_X;
+const FRAME_PAD_TOP = ENTRAMADO_FRAME_PAD_TOP;
+const FRAME_PAD_BOTTOM = ENTRAMADO_FRAME_PAD_BOTTOM;
+const UNFILED_KEY = ENTRAMADO_UNFILED_KEY;
 
 export function EntramadoView({
   weaves,
@@ -114,8 +87,13 @@ export function EntramadoView({
   onOpenHilo,
   onRestoreHilo,
   onNewHilo,
+  focusFolderId,
+  focusNonce,
+  onOpenPatternsCatalog,
+  onSaveFolderAsPattern,
 }: EntramadoViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const lastFocusedNonceRef = useRef<number>(0);
 
   const activeWeaves = useMemo(() => weaves.filter((w) => !w.trashed), [weaves]);
   const weaveById = useMemo(() => {
@@ -165,7 +143,7 @@ export function EntramadoView({
 
   // Posiciones resueltas (guardadas + fallback automático para Hilos nuevos)
   const defaultPositions = useMemo(
-    () => computeDefaultPositions(activeWeaves, folders),
+    () => computeDefaultEntramadoPositions(activeWeaves, folders),
     [activeWeaves, folders]
   );
 
@@ -596,13 +574,39 @@ export function EntramadoView({
   };
 
   const handleAutoOrganize = () => {
-    const nextPositions = computeDefaultPositions(activeWeaves, folders);
+    const nextPositions = computeDefaultEntramadoPositions(activeWeaves, folders);
     onUpdateEntramado((prev) => ({
       ...prev,
       positions: nextPositions,
     }));
     handleFitView(nextPositions);
   };
+
+  // A3: Auto-encuadre seguro tras carga Suspense al aplicar un Patrón (se dispara exactamente una vez por focusNonce)
+  useEffect(() => {
+    if (!focusFolderId || !focusNonce || lastFocusedNonceRef.current === focusNonce) return;
+    const frame = folderFrames.find((f) => f.id === focusFolderId);
+    if (!frame) return;
+
+    lastFocusedNonceRef.current = focusNonce;
+    const rafId = window.requestAnimationFrame(() => {
+      const rect = containerRef.current?.getBoundingClientRect();
+      const width = rect && rect.width > 0 ? rect.width : 960;
+      const height = rect && rect.height > 0 ? rect.height : 540;
+      fitToBounds(
+        {
+          minX: frame.x,
+          minY: frame.y,
+          maxX: frame.x + frame.width,
+          maxY: frame.y + frame.height,
+        },
+        width,
+        height,
+        56
+      );
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [focusFolderId, focusNonce, folderFrames, fitToBounds]);
 
   const getViewportWorldCenter = () => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -1231,6 +1235,18 @@ export function EntramadoView({
             <span>{t('entramado.connectMode')}</span>
           </button>
 
+          {/* M6: Botón Aplicar Patrón -> navega a Hub -> Plantillas -> Patrones de Sistema (0 kB extra) */}
+          {onOpenPatternsCatalog && (
+            <button
+              type="button"
+              onClick={onOpenPatternsCatalog}
+              className="px-3 py-1.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 border bg-[#ee7c2b]/12 border-[#ee7c2b]/45 text-[#b85410] hover:bg-[#ee7c2b] hover:text-white transition-colors"
+            >
+              <Icon name="account_tree" className="w-3.5 h-3.5" />
+              <span>{t('patterns.applyFromEntramado')}</span>
+            </button>
+          )}
+
           {/* C12: Botón Insertar Portal junto a Conectar Hilos */}
           <div className="relative" data-menu-root>
             <button
@@ -1595,9 +1611,29 @@ export function EntramadoView({
                       />
                       <span>{frame.name}</span>
                     </span>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#fffaf2]/90 text-[#7a6855] border border-[#e2cfb0]">
-                      {frame.items.length}
-                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {onSaveFolderAsPattern &&
+                        frame.id !== UNFILED_KEY &&
+                        frame.items.length > 0 &&
+                        !connectMode &&
+                        !commentMode && (
+                          <button
+                            type="button"
+                            title={t('patterns.saveFolderAsPattern')}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSaveFolderAsPattern(frame.id);
+                            }}
+                            className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-[#fffaf2]/95 text-[#2a9d8f] border border-[#2a9d8f]/40 hover:bg-[#2a9d8f] hover:text-white transition-colors"
+                          >
+                            {t('patterns.saveFolderAsPattern')}
+                          </button>
+                        )}
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#fffaf2]/90 text-[#7a6855] border border-[#e2cfb0]">
+                        {frame.items.length}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Tirador inferior derecho para redimensionar el marco punteado (U-4) */}

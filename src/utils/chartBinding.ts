@@ -1,10 +1,75 @@
-import type { CardLabelDef, NodePriority, NodeStatus, WeaveCardNode } from '../data/store';
+import type {
+  CardLabelDef,
+  NodePriority,
+  NodeStatus,
+  WeaveCardNode,
+  WeaveSpace,
+} from '../data/store';
 import { getLienzoTypeLabel, getPriorityLabel, getStatusLabel } from '../i18n/es';
 import type { ChartBinding, ChartDatum, LienzoObject } from '../types/lienzo';
 import { newId } from './ids';
 
 const STATUS_ORDER: NodeStatus[] = ['Backlog', 'In Progress', 'Done'];
 const PRIORITY_ORDER: NodePriority[] = ['High', 'Medium', 'Low'];
+
+export interface ChartBindingSourceResolution {
+  status: 'ok' | 'trashed' | 'missing';
+  nodes: WeaveCardNode[];
+  cardLabels?: CardLabelDef[];
+  sourceHiloTitle?: string;
+  isExternal: boolean;
+}
+
+/**
+ * Resuelve la fuente real de un `ChartWidget` vinculado en vivo (C1).
+ * Soporta gráficos leyendo de otro Hilo vía `obj.chartBinding?.sourceHiloId`,
+ * tanto dentro de `LienzoWorkspace` como dentro de Portales estáticos en `EntramadoPortalCard`.
+ */
+export function resolveChartBindingSource(
+  obj: Pick<LienzoObject, 'chartBinding'>,
+  localNodes: WeaveCardNode[] | undefined,
+  localLabels: CardLabelDef[] | undefined,
+  allWeaves?: WeaveSpace[],
+  currentHiloId?: string
+): ChartBindingSourceResolution {
+  const sourceHiloId = obj.chartBinding?.sourceHiloId;
+  if (!sourceHiloId || (currentHiloId && sourceHiloId === currentHiloId)) {
+    return {
+      status: 'ok',
+      nodes: localNodes ?? [],
+      cardLabels: localLabels,
+      isExternal: false,
+    };
+  }
+
+  const found = allWeaves?.find((w) => w.id === sourceHiloId);
+  if (!found) {
+    return {
+      status: 'missing',
+      nodes: [],
+      cardLabels: localLabels,
+      isExternal: true,
+    };
+  }
+
+  if (found.trashed) {
+    return {
+      status: 'trashed',
+      nodes: [],
+      cardLabels: found.cardLabels ?? localLabels,
+      sourceHiloTitle: found.title,
+      isExternal: true,
+    };
+  }
+
+  return {
+    status: 'ok',
+    nodes: found.nodes,
+    cardLabels: found.cardLabels ?? localLabels,
+    sourceHiloTitle: found.title,
+    isExternal: true,
+  };
+}
 
 /**
  * Calcula los datos de un ChartWidget vinculado en vivo a las tarjetas operativas del Hilo.

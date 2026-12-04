@@ -66,6 +66,7 @@ interface PropertiesPanelProps {
   readOnly: boolean;
   hiloNodes?: WeaveCardNode[];
   allWeaves?: WeaveSpace[];
+  currentHiloId?: string;
   onPromoteToCard?: (obj: LienzoObject) => void;
   onSaveToPocket?: (obj: LienzoObject) => void;
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
@@ -94,6 +95,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   readOnly,
   hiloNodes,
   allWeaves,
+  currentHiloId,
   onPromoteToCard,
   onSaveToPocket,
   onUpdate,
@@ -116,6 +118,9 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   const canPromote = !disabled && Boolean(onPromoteToCard) && !NON_PROMOTABLE_TYPES.has(obj.type);
   const canSaveToPocket = Boolean(onSaveToPocket) && !NON_POCKET_TYPES.has(obj.type);
   const operationalCards = (hiloNodes ?? []).filter((n) => n.kind !== 'widget');
+  const otherActiveWeaves = (allWeaves ?? []).filter(
+    (w) => !w.trashed && (!currentHiloId || w.id !== currentHiloId)
+  );
   const typeLabel = getLienzoTypeLabel(obj.type);
 
   const baseName = (obj.title || obj.type).toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -282,6 +287,36 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
       {/* Live block options */}
       {obj.type === 'hilo-view' && !disabled && (
         <div className="prop-section">
+          {allWeaves && (
+            <>
+              <div className="sub-label">Hilo origen</div>
+              <select
+                className="dash-select"
+                style={{ width: '100%' }}
+                value={
+                  obj.sourceHiloId && obj.sourceHiloId !== currentHiloId
+                    ? obj.sourceHiloId
+                    : ''
+                }
+                onChange={(e) => {
+                  const nextSourceId = e.target.value || undefined;
+                  onUpdate(obj.id, {
+                    sourceHiloId: nextSourceId,
+                    originBlockId: undefined,
+                    filterLabels: undefined,
+                    visibleColumns: undefined,
+                  });
+                }}
+              >
+                <option value="">Este Hilo</option>
+                {otherActiveWeaves.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.title}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
           <div className="sub-label">{t('lienzo.props.liveViewKind')}</div>
           <select
             className="dash-select"
@@ -809,6 +844,39 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 <option value="by-priority">{t('lienzo.chart.source.byPriority')}</option>
                 <option value="by-label">{t('lienzo.chart.source.byLabel')}</option>
               </select>
+              {(obj.chartBinding?.mode ?? 'manual') !== 'manual' && allWeaves && (
+                <>
+                  <div className="sub-label">Hilo origen</div>
+                  <select
+                    className="dash-select"
+                    style={{ width: '100%' }}
+                    value={
+                      obj.chartBinding?.sourceHiloId &&
+                      obj.chartBinding.sourceHiloId !== currentHiloId
+                        ? obj.chartBinding.sourceHiloId
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const nextSourceId = e.target.value || undefined;
+                      onUpdate(obj.id, {
+                        chartBinding: {
+                          mode: obj.chartBinding?.mode ?? 'by-status',
+                          sourceHiloId: nextSourceId,
+                          originBlockId: undefined,
+                          filterLabels: undefined,
+                        },
+                      });
+                    }}
+                  >
+                    <option value="">Este Hilo</option>
+                    {otherActiveWeaves.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.title}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
             </>
           )}
           {(obj.chartBinding?.mode ?? 'manual') === 'manual' && (

@@ -7,6 +7,12 @@ import {
   type LienzoViewport,
   type WorkspaceComment,
 } from '../types/lienzo';
+import type {
+  CustomPatternDefinition,
+  InstantiatedPatternPayload,
+  PatternApplyReceipt,
+} from '../types/patterns';
+import { computeDefaultEntramadoPositions } from '../utils/entramadoLayout';
 import { newId, remapIds } from '../utils/ids';
 import {
   cloneCardLabels,
@@ -532,7 +538,8 @@ export function duplicateHiloOp(
 }
 
 /**
- * Elimina un Hilo permanentemente manteniendo integridad referencial con Entramado.
+ * Elimina un Hilo permanentemente manteniendo integridad referencial con Entramado (A5:
+ * limpia posiciones, Portales de ese Hilo, conexiones a Hilo/Portales y pines anclados).
  */
 export function deleteHiloPermanentlyOp(
   state: WorkspaceState,
@@ -540,14 +547,36 @@ export function deleteHiloPermanentlyOp(
 ): WorkspaceState {
   const nextWeaves = state.weaves.filter((w) => w.id !== hiloId);
   const hadPosition = Object.prototype.hasOwnProperty.call(state.entramado.positions, hiloId);
+
+  const prevPortals = state.entramado.portals ?? [];
+  const removedPortalIds = new Set<string>();
+  const nextPortals = prevPortals.filter((p) => {
+    if (p.hiloId === hiloId) {
+      removedPortalIds.add(p.id);
+      return false;
+    }
+    return true;
+  });
+
+  const removedEndpoints = new Set<string>([hiloId, ...removedPortalIds]);
   const nextConnections = state.entramado.connections.filter(
-    (c) => c.fromHiloId !== hiloId && c.toHiloId !== hiloId
+    (c) => !removedEndpoints.has(c.fromHiloId) && !removedEndpoints.has(c.toHiloId)
   );
+
+  const prevComments = state.entramado.comments ?? [];
+  const nextComments = prevComments.filter((cmt) => {
+    if (!cmt.anchor) return true;
+    if (cmt.anchor.kind === 'hilo' && cmt.anchor.targetId === hiloId) return false;
+    if (cmt.anchor.kind === 'portal' && removedPortalIds.has(cmt.anchor.targetId)) return false;
+    return true;
+  });
 
   if (
     nextWeaves.length === state.weaves.length &&
     !hadPosition &&
-    nextConnections.length === state.entramado.connections.length
+    nextPortals.length === prevPortals.length &&
+    nextConnections.length === state.entramado.connections.length &&
+    nextComments.length === prevComments.length
   ) {
     return state;
   }
@@ -561,7 +590,9 @@ export function deleteHiloPermanentlyOp(
     entramado: {
       ...state.entramado,
       positions: nextPositions,
+      portals: nextPortals,
       connections: nextConnections,
+      comments: nextComments,
     },
   };
 }
@@ -572,12 +603,33 @@ export function deleteFolderOp(
 ): WorkspaceState {
   const nextFolders = state.folders.filter((f) => f.id !== folderId);
   if (nextFolders.length === state.folders.length) return state;
+
+  const prevFrames = state.entramado.folderFrames ?? {};
+  const hasFrame = Object.prototype.hasOwnProperty.call(prevFrames, folderId);
+  const nextFrames = hasFrame ? { ...prevFrames } : prevFrames;
+  if (hasFrame) {
+    delete nextFrames[folderId];
+  }
+
+  const prevComments = state.entramado.comments ?? [];
+  const nextComments = prevComments.filter(
+    (cmt) => !(cmt.anchor?.kind === 'folder' && cmt.anchor.targetId === folderId)
+  );
+
   return {
     ...state,
     folders: nextFolders,
     weaves: state.weaves.map((w) =>
       w.folderId === folderId ? { ...w, folderId: null } : w
     ),
+    entramado:
+      hasFrame || nextComments.length !== prevComments.length
+        ? {
+            ...state.entramado,
+            folderFrames: nextFrames,
+            comments: nextComments,
+          }
+        : state.entramado,
   };
 }
 
@@ -942,4 +994,164 @@ export function revertHybridTemplateInsertOp(
       updatedAt: now,
     };
   });
+}
+
+// ============================================================================
+// OPERACIONES PURAS LIVIANAS DE PATRONES (Punto 2 — C2.1 / A1 / M2)
+// ============================================================================
+
+/**
+ * Aplica de forma estrictamente aditiva y atómica un Patrón ya instanciado:
+ * - C2.1: congela primero en `entramado.positions` las posiciones resueltas de los Hilos
+ *   preexistentes que no tenían entrada explícita (cero desplazamiento fantasma).
+ * - Inserta 1 Carpeta, N Hilos, posiciones, conexiones, Portales y marco opcional.
+ */
+export function applyPatternToWorkspaceOp(
+  state: WorkspaceState,
+  payload: InstantiatedPatternPayload,
+  now: number = Date.now()
+): { state: WorkspaceState; receipt: PatternApplyReceipt } {
+  const activeExisting = state.weaves.filter((w) => !w.trashed);
+  const defaultPrevPositions = computeDefaultEntramadoPositions(activeExisting, state.folders);
+
+  const nextPositions: Record<string, { x: number; y: number }> = {
+    ...state.entramado.positions,
+  };
+  for (const w of activeExisting) {
+    if (!Object.prototype.hasOwnProperty.call(nextPositions, w.id)) {
+      const resolved = defaultPrevPositions[w.id];
+      if (resolved) {
+        nextPositions[w.id] = { x: resolved.x, y: resolved.y };
+      }
+    }
+  }
+  for (const [hiloId, pos] of Object.entries(payload.entramadoPositions)) {
+    nextPositions[hiloId] = { x: pos.x, y: pos.y };
+  }
+
+  const stampedWeaves = payload.weaves.map((w) => ({
+    ...w,
+    folderId: payload.folder.id,
+    updatedAt: now,
+  }));
+
+  const nextFolderFrames = { ...(state.entramado.folderFrames ?? {}) };
+  if (payload.entramadoFolderFrame) {
+    nextFolderFrames[payload.folder.id] = { ...payload.entramadoFolderFrame };
+  }
+
+  const nextState: WorkspaceState = {
+    ...state,
+    folders: [...state.folders, { ...payload.folder }],
+    weaves: [...stampedWeaves, ...state.weaves],
+    entramado: {
+      ...state.entramado,
+      positions: nextPositions,
+      connections: [...state.entramado.connections, ...payload.entramadoConnections],
+      portals: [...(state.entramado.portals ?? []), ...payload.entramadoPortals],
+      folderFrames: nextFolderFrames,
+    },
+  };
+
+  return {
+    state: nextState,
+    receipt: {
+      patternTitle: payload.patternTitle,
+      createdFolderId: payload.folder.id,
+      createdHiloIds: stampedWeaves.map((w) => w.id),
+      createdPortalIds: payload.entramadoPortals.map((p) => p.id),
+      createdConnectionIds: payload.entramadoConnections.map((c) => c.id),
+      executiveHiloId: payload.executiveHiloId,
+    },
+  };
+}
+
+/**
+ * Revierte atómicamente un Patrón aplicado sin alterar Hilos o ediciones externas (C2.1 / M2).
+ */
+export function revertPatternApplyOp(
+  state: WorkspaceState,
+  receipt: PatternApplyReceipt
+): WorkspaceState {
+  const hiloIdSet = new Set(receipt.createdHiloIds);
+  const portalIdSet = new Set(receipt.createdPortalIds);
+  const connIdSet = new Set(receipt.createdConnectionIds);
+  const removedEndpoints = new Set<string>([
+    ...receipt.createdHiloIds,
+    ...receipt.createdPortalIds,
+  ]);
+
+  const nextFolders = state.folders.filter((f) => f.id !== receipt.createdFolderId);
+  const nextWeaves = state.weaves.filter((w) => !hiloIdSet.has(w.id));
+
+  const nextPositions = { ...state.entramado.positions };
+  for (const id of receipt.createdHiloIds) {
+    delete nextPositions[id];
+  }
+
+  const nextPortals = (state.entramado.portals ?? []).filter(
+    (p) => !portalIdSet.has(p.id) && !hiloIdSet.has(p.hiloId)
+  );
+
+  const nextConnections = state.entramado.connections.filter(
+    (c) =>
+      !connIdSet.has(c.id) &&
+      !removedEndpoints.has(c.fromHiloId) &&
+      !removedEndpoints.has(c.toHiloId)
+  );
+
+  const nextFolderFrames = { ...(state.entramado.folderFrames ?? {}) };
+  delete nextFolderFrames[receipt.createdFolderId];
+
+  const nextComments = (state.entramado.comments ?? []).filter((cmt) => {
+    if (!cmt.anchor) return true;
+    if (cmt.anchor.kind === 'folder' && cmt.anchor.targetId === receipt.createdFolderId) {
+      return false;
+    }
+    if (cmt.anchor.kind === 'hilo' && hiloIdSet.has(cmt.anchor.targetId)) return false;
+    if (cmt.anchor.kind === 'portal' && portalIdSet.has(cmt.anchor.targetId)) return false;
+    return true;
+  });
+
+  return {
+    ...state,
+    folders: nextFolders,
+    weaves: nextWeaves,
+    entramado: {
+      ...state.entramado,
+      positions: nextPositions,
+      portals: nextPortals,
+      connections: nextConnections,
+      folderFrames: nextFolderFrames,
+      comments: nextComments,
+    },
+  };
+}
+
+export function saveCustomPatternOp(
+  state: WorkspaceState,
+  pattern: CustomPatternDefinition
+): WorkspaceState {
+  const prev = state.customPatterns ?? [];
+  const exists = prev.some((p) => p.id === pattern.id);
+  const next = exists
+    ? prev.map((p) => (p.id === pattern.id ? pattern : p))
+    : [pattern, ...prev];
+  return {
+    ...state,
+    customPatterns: next,
+  };
+}
+
+export function deleteCustomPatternOp(
+  state: WorkspaceState,
+  patternId: string
+): WorkspaceState {
+  const prev = state.customPatterns ?? [];
+  const next = prev.filter((p) => p.id !== patternId);
+  if (next.length === prev.length) return state;
+  return {
+    ...state,
+    customPatterns: next.length > 0 ? next : undefined,
+  };
 }

@@ -803,7 +803,7 @@ export const ES = {
   'backup.exportSuccess': 'Respaldo descargado correctamente.',
   'backup.importJsonTitle': 'Respaldo de TRAMA o Tableros de otras Apps (.json)',
   'backup.importJsonDesc':
-    'Selecciona un respaldo completo de TRAMA (rehidrata archivos multimedia), un Hilo completo exportado (.json) o un tablero de otra app (.json).',
+    'Selecciona un respaldo completo de TRAMA (rehidrata archivos multimedia), un Patrón de Sistema (.json), un Hilo completo exportado (.json) o un tablero de otra app (.json).',
   'backup.importJsonBtn': 'Seleccionar archivo .json',
   'backup.importMwFileTitle': 'Archivos Importados (.md, .opml, .csv, .mmd)',
   'backup.importMwFileNotice':
@@ -817,6 +817,33 @@ export const ES = {
   'export.calendarIcs': 'Calendario (.ics)',
   'space.exportFullHilo': 'Hilo completo (.json)',
   'entramado.resizeFolderHint': 'Arrastra para cambiar el tamaño del marco de la carpeta',
+
+  // Patrones de Sistema (Punto 2)
+  'patterns.tab.templates': 'Plantillas de Hilo ({count})',
+  'patterns.tab.patterns': 'Patrones de Sistema ({count})',
+  'patterns.title': 'Patrones de Sistema',
+  'patterns.subtitle':
+    'Despliega sistemas multi-Hilo completos en 1 clic: Carpeta, Hilos sincronizados, Panel Ejecutivo vivo y topología en Entramado sin tocar tu trabajo existente.',
+  'patterns.searchPlaceholder': 'Buscar entre {count} patrones por nombre, disciplina o Hilo...',
+  'patterns.allCategories': 'Todos',
+  'patterns.myPatterns': 'Mis Patrones ({count})',
+  'patterns.saveCustomBtn': 'Guardar como Patrón propio',
+  'patterns.importBtn': 'Importar Patrón (.json)',
+  'patterns.applyFromEntramado': 'Aplicar Patrón',
+  'patterns.saveFolderAsPattern': 'Guardar como Patrón',
+  'patterns.sectionBuiltin': 'Patrones curados de TRAMA ({count})',
+  'patterns.sectionCustom': 'Mis Patrones propios ({count})',
+  'patterns.previewAndApply': 'Vista previa y aplicar',
+  'patterns.applyNow': 'Aplicar Patrón en Entramado',
+  'patterns.exportJson': 'Exportar .json',
+  'patterns.delete': 'Eliminar',
+  'patterns.confirmDelete': '¿Confirmar?',
+  'patterns.executiveBadge': 'Panel Ejecutivo vivo',
+  'patterns.additiveNotice':
+    'Aplicación 100% aditiva: se crea una carpeta nueva en una zona libre del Entramado sin modificar ni sobrescribir nada existente.',
+  'patterns.emptySearch': 'No encontramos patrones que coincidan con tu búsqueda.',
+  'patterns.emptyCustom':
+    'Aún no guardaste ningún Patrón propio. Puedes capturar cualquier Carpeta o selección de Hilos para reutilizarla en futuros proyectos.',
 
   // Comentarios globales con Pines (Etapas 6c–6d)
   'comments.title': 'Comentarios',
@@ -903,6 +930,16 @@ export const TEMPLATE_INCLUDE_LABELS_ES: Record<string, string> = {
   kanban: 'Kanban',
   gantt: 'Gantt',
 };
+
+export const PATTERN_CATEGORY_LABELS_ES: Record<string, string> = {
+  'obra-arquitectura': 'Arquitectura y Obra',
+  'estudio-operaciones': 'Estudio y Operaciones',
+  'proyectos-producto': 'Proyectos y Producto',
+};
+
+export function getPatternCategoryLabel(category: string): string {
+  return PATTERN_CATEGORY_LABELS_ES[category] ?? category;
+}
 
 export function getTemplateCategoryLabel(category: string): string {
   return TEMPLATE_CATEGORY_LABELS_ES[category] ?? category;

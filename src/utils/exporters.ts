@@ -257,6 +257,29 @@ function rewriteMediaUrisInWorkspace(
           }
         : item.card,
     })),
+    ...(state.customPatterns
+      ? {
+          customPatterns: state.customPatterns.map((pat) => ({
+            ...pat,
+            hilos: pat.hilos.map((h) => ({
+              ...h,
+              nodes: h.nodes.map((n) =>
+                n.media?.url
+                  ? { ...n, media: { ...n.media, url: swap(n.media.url) ?? n.media.url } }
+                  : n
+              ),
+              lienzo: h.lienzo
+                ? {
+                    ...h.lienzo,
+                    objects: h.lienzo.objects.map((o) =>
+                      o.url ? { ...o, url: swap(o.url) } : o
+                    ),
+                  }
+                : h.lienzo,
+            })),
+          })),
+        }
+      : {}),
   };
 }
 
@@ -298,12 +321,15 @@ export async function rehydrateTramaBackup(
 // 2. IMPORTADORES EXPLÍCITOS EN EL HUB (P4: TRAMA / BoardOS / Mind Weaver)
 // ============================================================================
 
-export type DetectedJsonImportKind = 'trama' | 'boardos' | 'unknown';
+export type DetectedJsonImportKind = 'trama' | 'trama-patron' | 'boardos' | 'unknown';
 
 export function detectJsonImportKind(raw: unknown): DetectedJsonImportKind {
   if (!raw || typeof raw !== 'object') return 'unknown';
   const obj = raw as Record<string, unknown>;
   if (obj.format === 'trama-backup' && obj.workspace) return 'trama';
+  if (obj.format === 'trama-patron' && obj.pattern && typeof obj.pattern === 'object') {
+    return 'trama-patron';
+  }
   if (Array.isArray(obj.weaves)) return 'trama';
 
   const nestedBoard =

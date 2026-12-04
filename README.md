@@ -6,7 +6,7 @@
 
 - **Vistas operativas sincronizadas (9 Vistas):** `Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck` y `Presentación` operando sobre una base común de tarjetas, con edición rápida inline en Mapa e historial Undo/Redo independiente.
 - **Lienzo espacial infinito:** 32+ tipos de objetos (notas, texto enriquecido, Markdown, código, formas, marcos, carriles, matrices, diagramas, 10 gráficos SVG, ecuaciones, embebidos y bloques vivos conectados al Hilo, incluido `Mapa vivo` con zoom y paneo interno), conectores compartidos e historial Undo/Redo por operaciones inversas.
-- **Entramado, Carpetas, Bolsillo y 54 Plantillas Curadas:** vista panorámica global en el Hub con carpetas arrastrables y redimensionables (incluyendo automáticamente los Portales estáticos de sus Hilos), Bolsillo transversal reutilizable entre Hilos y Lienzos, catálogo curado de **54 plantillas** (**21 Principales Híbridas** en 6 Pilares con base operativa + Lienzo sincronizado y etiquetas aisladas, más **33 Secundarias** visuales) y motor global de **Comentarios con pines** (`Entramado`, `Lienzo`, `Mapa` y badges en `Documento`, `Tabla`, `Tablero` y `Galería`).
+- **Entramado, Carpetas, Bolsillo, 54 Plantillas y Patrones de Sistema:** vista panorámica global en el Hub con carpetas arrastrables y redimensionables (incluyendo automáticamente los Portales estáticos de sus Hilos), Bolsillo transversal reutilizable entre Hilos y Lienzos, catálogo curado de **54 plantillas** (**21 Principales Híbridas** en 6 Pilares con base operativa + Lienzo sincronizado y etiquetas aisladas, más **33 Secundarias** visuales), **Patrones de Sistema** (**6 Patrones curados** multi-Hilo con Panel Ejecutivo vivo + **Mis Patrones propios** guardables desde Carpeta o selección y exportables en `.json` `trama-patron`) y motor global de **Comentarios con pines** (`Entramado`, `Lienzo`, `Mapa` y badges en `Documento`, `Tabla`, `Tablero` y `Galería`).
 
 ---
 
@@ -68,8 +68,9 @@ TRAMA guarda todos tus datos localmente en el navegador, ligados estrictamente a
 ## Respaldos, exportación e importación
 
 Desde **Hub → Respaldo / Importar**:
-- **Exportar respaldo completo TRAMA (`.json`):** guarda Hilos, 9 Vistas, Lienzos, Entramado (incl. marcos de carpetas redimensionados), Carpetas, Bolsillo, Comentarios con pines y (opcionalmente) archivos multimedia de IndexedDB.
+- **Exportar respaldo completo TRAMA (`.json`):** guarda Hilos, 9 Vistas, Lienzos, Entramado (incl. marcos de carpetas redimensionados), Carpetas, Bolsillo, **Patrones propios**, Comentarios con pines y (opcionalmente) archivos multimedia de IndexedDB.
 - **Restaurar respaldo completo (`.json` TRAMA):** valida y restaura el espacio completo (también saca a la aplicación del modo de protección si hubo corrupción de storage).
+- **Patrones de Sistema individuales (`format: 'trama-patron'`, `.json`):** exporta e importa Patrones propios reutilizables tanto desde **Hub → Plantillas → Patrones de Sistema** como desde **Hub → Respaldo / Importar**.
 - **Tableros y archivos externos:** importa archivos **«Hilo completo (.json)»**, tableros de otras apps (`.json`) y archivos `.md`, `.opml`, `.csv` y diagramas Mermaid `.mmd` como nuevos Hilos conservando propiedades y relaciones (`edges`), además de migración completa desde otra app vía DevTools.
 
 Desde el menú de acciones dentro de un Hilo (**`…`**):

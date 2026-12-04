@@ -10,6 +10,7 @@ import type {
 } from '../data/store';
 import { t } from '../i18n/es';
 import type { HiloLienzoState, WorkspaceComment } from '../types/lienzo';
+import type { CustomPatternDefinition } from '../types/patterns';
 import {
   buildTramaBackupPayload,
   detectJsonImportKind,
@@ -40,6 +41,7 @@ export interface BackupImportModalProps {
       cardLabels?: CardLabelDef[];
     }
   ) => void;
+  onSaveCustomPattern?: (pattern: CustomPatternDefinition) => void;
   onClose: () => void;
 }
 
@@ -48,6 +50,7 @@ export function BackupImportModal({
   onReplaceWorkspace,
   onImportBoardOsHilo,
   onImportMindWeaverCardsHilo,
+  onSaveCustomPattern,
   onClose,
 }: BackupImportModalProps) {
   const [activeTab, setActiveTab] = useState<'export' | 'import'>('export');
@@ -128,6 +131,31 @@ export function BackupImportModal({
           kind: 'ok',
           text: `Respaldo TRAMA restaurado (${restored.weaves.length} Hilos, ${restored.pocket.length} elementos en Bolsillo).`,
         });
+        return;
+      }
+
+      if (kind === 'trama-patron') {
+        // A2 + R4 + R2-M4: import dinámico para mantener fuera de index-*.js y mantener modal abierto mostrando statusMsg
+        const { parseTramaPatternFile } = await import('../utils/patternOps');
+        const patRes = parseTramaPatternFile(text);
+        if (!patRes.ok) {
+          setStatusMsg({ kind: 'err', text: patRes.message });
+          return;
+        }
+        if (onSaveCustomPattern) {
+          onSaveCustomPattern(patRes.pattern);
+          setStatusMsg({
+            kind: patRes.hasLocalMediaWarning ? 'warn' : 'ok',
+            text: patRes.hasLocalMediaWarning
+              ? `Patrón «${patRes.pattern.title}» importado en Mis Patrones (${patRes.pattern.hilos.length} Hilos). Nota: contenía referencias multimedia locales que pueden no estar disponibles en este navegador.`
+              : `Patrón «${patRes.pattern.title}» importado correctamente en Mis Patrones (${patRes.pattern.hilos.length} Hilos). Encuéntralo en Hub → Plantillas → Patrones de Sistema.`,
+          });
+        } else {
+          setStatusMsg({
+            kind: 'err',
+            text: 'No fue posible guardar el Patrón desde esta vista.',
+          });
+        }
         return;
       }
 
@@ -320,7 +348,7 @@ export function BackupImportModal({
                 {t('backup.exportDesc')}
               </p>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3 text-center">
                   <div className="text-[18px] font-extrabold text-[#2f2419]">
                     {state.weaves.filter((w) => !w.trashed).length}
@@ -338,6 +366,12 @@ export function BackupImportModal({
                     {state.cardLabels.length}
                   </div>
                   <div className="text-[11px] text-[#7a6855]">Etiquetas</div>
+                </div>
+                <div className="rounded-xl bg-[#f4e8d0]/70 border border-[#e2cfb0] p-3 text-center">
+                  <div className="text-[18px] font-extrabold text-[#2f2419]">
+                    {state.customPatterns?.length ?? 0}
+                  </div>
+                  <div className="text-[11px] text-[#7a6855]">Patrones propios</div>
                 </div>
               </div>
 

@@ -1082,6 +1082,15 @@ function parseJsonImport(
     };
   }
 
+  // 1b) Patrón de Sistema de TRAMA (A2: redirección clara al Hub)
+  if (obj.format === 'trama-patron') {
+    return {
+      kind: 'full-backup-redirect',
+      message:
+        'Este archivo es un Patrón de Sistema de TRAMA. Impórtalo desde Hub → Plantillas → Patrones de Sistema o desde Hub → Respaldo / Importar.',
+    };
+  }
+
   // 2) Hilo completo nativo de TRAMA (100% lossless con remapIds)
   if (obj.format === 'trama-hilo' && obj.hilo && typeof obj.hilo === 'object') {
     const rawHilo = obj.hilo as Partial<WeaveSpace>;

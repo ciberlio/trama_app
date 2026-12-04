@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ErrorBoundary } from './ErrorBoundary';
 import { Icon } from './Icon';
 import {
   PRINCIPAL_PILLARS,
@@ -29,7 +30,9 @@ import {
   getViewLabel,
   t,
 } from '../i18n/es';
-import type { HiloLienzoState, LienzoCommand } from '../types/lienzo';
+import type { EntramadoState, HiloLienzoState, LienzoCommand } from '../types/lienzo';
+import type { CustomPatternDefinition, InstantiatedPatternPayload } from '../types/patterns';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import {
   buildStandaloneTemplateInsert,
   computeInsertCenterForExistingLienzo,
@@ -38,6 +41,9 @@ import {
   instantiatePrincipalTemplate,
   type ConvertibleBlockInfo,
 } from '../utils/templateToHilo';
+
+const LazyPatronesGallery = lazyWithRetry(() => import('./PatronesGallery'));
+const BUILTIN_PATTERNS_COUNT = 6;
 
 export interface CreateHiloFromTemplatePayload {
   title: string;
@@ -59,6 +65,10 @@ export interface HubPlantillasProps {
   activeWeaves: WeaveSpace[];
   folders: WeaveFolder[];
   existingCardLabels: CardLabelDef[];
+  entramado?: EntramadoState;
+  customPatterns?: CustomPatternDefinition[];
+  initialSection?: 'plantillas' | 'patrones';
+  sectionNonce?: number;
   onCreateHiloFromTemplate: (payload: CreateHiloFromTemplatePayload) => void;
   onInsertIntoExistingHilo: (hiloId: string, command: LienzoCommand) => void;
   onInsertHybridIntoHilo: (
@@ -66,6 +76,10 @@ export interface HubPlantillasProps {
     payload: HybridTemplateInsertPayload,
     templateTitle: string
   ) => void;
+  onApplyPattern?: (payload: InstantiatedPatternPayload) => void;
+  onSaveCustomPattern?: (pattern: CustomPatternDefinition) => void;
+  onDeleteCustomPattern?: (patternId: string) => void;
+  onOpenSavePatternModal?: (folderId?: string | null) => void;
   onCreateBlankHilo?: () => void;
 }
 
@@ -86,9 +100,22 @@ type PrincipalActionTarget = 'new-hilo' | 'existing-hilo';
 type OptionBMode = 'visual-only' | 'hybrid';
 
 export function PlantillasGallery(props: PlantillasGalleryProps) {
+  const [activeSection, setActiveSection] = useState<'plantillas' | 'patrones'>(
+    props.mode === 'hub' && props.initialSection === 'patrones' ? 'patrones' : 'plantillas'
+  );
+  const [patronesRetryNonce, setPatronesRetryNonce] = useState(0);
   const [search, setSearch] = useState('');
   const [tierFilter, setTierFilter] = useState<'all' | TemplateTier>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | TemplateCategoryId>('all');
+
+  const hubInitialSection = props.mode === 'hub' ? props.initialSection : undefined;
+  const hubSectionNonce = props.mode === 'hub' ? props.sectionNonce : undefined;
+
+  useEffect(() => {
+    if (props.mode === 'hub' && hubInitialSection) {
+      setActiveSection(hubInitialSection);
+    }
+  }, [props.mode, hubInitialSection, hubSectionNonce]);
 
   // Modal de Vista Previa y Configuración (Plantillas Principales)
   const [principalModalTpl, setPrincipalModalTpl] = useState<TemplateDefinition | null>(null);
@@ -546,15 +573,59 @@ export function PlantillasGallery(props: PlantillasGalleryProps) {
             </span>
           )}
           <h2 className={isModal ? 'text-lg font-bold text-[#2f2419]' : 'text-2xl font-bold text-foreground'}>
-            {isModal ? t('templates.modalTitle') : t('hub.plantillas.title')}
+            {isModal
+              ? t('templates.modalTitle')
+              : activeSection === 'patrones'
+                ? t('patterns.title')
+                : t('hub.plantillas.title')}
           </h2>
           <p className="text-[12px] text-[#7a6855] mt-0.5 max-w-2xl">
-            {isModal ? t('templates.modalSubtitle') : t('hub.plantillas.subtitle')}
+            {isModal
+              ? t('templates.modalSubtitle')
+              : activeSection === 'patrones'
+                ? t('patterns.subtitle')
+                : t('hub.plantillas.subtitle')}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          {!isModal && props.onCreateBlankHilo && (
+        <div className="flex flex-wrap items-center gap-2">
+          {!isModal && props.mode === 'hub' && props.onApplyPattern && (
+            <div
+              role="tablist"
+              aria-label="Modalidad de catálogo"
+              className="flex items-center p-1 rounded-full bg-[#f4e8d0] border border-[#e2cfb0]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSection === 'plantillas'}
+                onClick={() => setActiveSection('plantillas')}
+                className={`px-3.5 py-1.5 rounded-full text-[12px] font-bold transition-colors ${
+                  activeSection === 'plantillas'
+                    ? 'bg-white text-[#2f2419] shadow-sm'
+                    : 'text-[#7a6855] hover:text-[#2f2419]'
+                }`}
+              >
+                {t('patterns.tab.templates', { count: TEMPLATES.length })}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeSection === 'patrones'}
+                onClick={() => setActiveSection('patrones')}
+                className={`px-3.5 py-1.5 rounded-full text-[12px] font-bold transition-colors ${
+                  activeSection === 'patrones'
+                    ? 'bg-[#ee7c2b] text-white shadow-sm'
+                    : 'text-[#7a6855] hover:text-[#2f2419]'
+                }`}
+              >
+                {t('patterns.tab.patterns', {
+                  count: BUILTIN_PATTERNS_COUNT + (props.customPatterns?.length ?? 0),
+                })}
+              </button>
+            </div>
+          )}
+          {!isModal && activeSection === 'plantillas' && props.onCreateBlankHilo && (
             <button
               type="button"
               onClick={props.onCreateBlankHilo}
@@ -577,6 +648,48 @@ export function PlantillasGallery(props: PlantillasGalleryProps) {
         </div>
       </div>
 
+      {/* Pestaña Patrones de Sistema (solo en Hub, cargada vía lazyWithRetry — A1) */}
+      {!isModal && props.mode === 'hub' && activeSection === 'patrones' && props.onApplyPattern ? (() => {
+        const PatronesGalleryComp = LazyPatronesGallery.getComponent(patronesRetryNonce);
+        return (
+          <ErrorBoundary
+            scope="section"
+            sectionTitle="Patrones de Sistema"
+            resetKeys={[activeSection]}
+            onRetry={() => setPatronesRetryNonce((n) => n + 1)}
+            onGoHub={() => setActiveSection('plantillas')}
+          >
+            <Suspense
+              fallback={
+                <div className="rounded-2xl bg-[#fffaf2] border border-[#e2cfb0] p-10 text-center text-[13px] font-medium text-[#7a6855]">
+                  Cargando Patrones de Sistema...
+                </div>
+              }
+            >
+              <PatronesGalleryComp
+                activeWeaves={props.activeWeaves}
+                folders={props.folders}
+                entramado={
+                  props.entramado ?? {
+                    positions: {},
+                    connections: [],
+                    portals: [],
+                    folderFrames: {},
+                    comments: [],
+                    viewport: { x: 0, y: 0, zoom: 1 },
+                  }
+                }
+                customPatterns={props.customPatterns ?? []}
+                onApplyPattern={props.onApplyPattern}
+                onSaveCustomPattern={(pat) => props.onSaveCustomPattern?.(pat)}
+                onDeleteCustomPattern={(id) => props.onDeleteCustomPattern?.(id)}
+                onOpenSavePatternModal={(folderId) => props.onOpenSavePatternModal?.(folderId)}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        );
+      })() : (
+      <>
       {/* Filtros minimalistas en 2 filas (§6.1) */}
       <div className={`space-y-2.5 ${isModal ? 'px-5 py-3 border-b border-[#e2cfb0]/70 shrink-0 bg-[#fffaf2]' : ''}`}>
         {/* Fila 1: Buscador + Selector segmentado de Rango */}
@@ -757,6 +870,8 @@ export function PlantillasGallery(props: PlantillasGalleryProps) {
           <div className={gridClass}>{filteredSecondaries.map(renderSecondaryCard)}</div>
         )}
       </div>
+      </>
+      )}
 
       {/* Modal de Vista Previa y Configuración para Plantillas Principales (§6.2) */}
       {principalModalTpl &&

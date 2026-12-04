@@ -341,6 +341,8 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
                       renderLiveBlock={readOnlyLiveBlock}
                       hiloNodes={hilo.nodes}
                       cardLabels={effectiveCardLabels}
+                      allWeaves={allWeaves}
+                      currentHiloId={hilo.id}
                     />
                   ))}
                 </div>

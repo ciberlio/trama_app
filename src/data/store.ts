@@ -6,6 +6,10 @@ import {
   type LienzoObject,
   type WorkspaceComment,
 } from '../types/lienzo';
+import type {
+  CustomPatternDefinition,
+  CustomPatternHiloSnapshot,
+} from '../types/patterns';
 import { isMediaUri } from './mediaStore';
 import { WORKSPACE_STORAGE_KEY } from './storageAdapter';
 import { CORRUPT_BACKUP_KEY, quarantineCorruptSnapshot } from '../utils/emergencyBackup';
@@ -259,6 +263,7 @@ export interface WorkspaceState {
   hiddenViews: ViewLens[];
   deckPanels: DeckPanelItem[];
   entramado: EntramadoState;
+  customPatterns?: CustomPatternDefinition[];
 }
 
 const isoOffset = (days: number, baseDate: Date = new Date()): string => {
@@ -717,6 +722,131 @@ function normalizeWeave(raw: WeaveSpace): WeaveSpace {
   };
 }
 
+function normalizeCustomPatternHilo(raw: unknown, idx: number): CustomPatternHiloSnapshot | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Partial<CustomPatternHiloSnapshot>;
+  const slotKey =
+    typeof obj.slotKey === 'string' && obj.slotKey.trim()
+      ? obj.slotKey.trim()
+      : `slot-${idx + 1}`;
+  return {
+    slotKey,
+    title: typeof obj.title === 'string' && obj.title.trim() ? obj.title : 'Hilo sin título',
+    description: typeof obj.description === 'string' ? obj.description : '',
+    lastView: obj.lastView ?? 'mindmap',
+    lastMode: obj.lastMode === 'lienzo' ? 'lienzo' : 'vistas',
+    nodes: Array.isArray(obj.nodes) ? obj.nodes : [],
+    edges: Array.isArray(obj.edges) ? obj.edges : [],
+    strokes: Array.isArray(obj.strokes) ? obj.strokes : [],
+    ...(Array.isArray(obj.cardLabels) && obj.cardLabels.length > 0
+      ? { cardLabels: cloneCardLabels(obj.cardLabels) }
+      : {}),
+    lienzo: normalizeLienzo(obj.lienzo),
+    ...(obj.isExecutivePanel ? { isExecutivePanel: true } : {}),
+  };
+}
+
+/**
+ * Validación estructural pura de `customPatterns` (R2-A1: sin importar dompurify/sanitizeHtml).
+ * Descarta entradas inválidas de forma defensiva sin romper el workspace.
+ */
+function normalizeCustomPatterns(raw: unknown): CustomPatternDefinition[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const valid: CustomPatternDefinition[] = [];
+  const seenIds = new Set<string>();
+  const now = Date.now();
+
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const pat = entry as Partial<CustomPatternDefinition>;
+    if (typeof pat.id !== 'string' || !pat.id.trim() || seenIds.has(pat.id)) continue;
+    if (!Array.isArray(pat.hilos) || pat.hilos.length === 0) continue;
+
+    const hilos: CustomPatternHiloSnapshot[] = [];
+    pat.hilos.forEach((h, idx) => {
+      const normalized = normalizeCustomPatternHilo(h, idx);
+      if (normalized) hilos.push(normalized);
+    });
+    if (hilos.length === 0) continue;
+
+    seenIds.add(pat.id);
+    const validFolderFrame =
+      pat.folderFrame &&
+      typeof pat.folderFrame === 'object' &&
+      typeof pat.folderFrame.offsetX === 'number' &&
+      typeof pat.folderFrame.offsetY === 'number' &&
+      typeof pat.folderFrame.width === 'number' &&
+      typeof pat.folderFrame.height === 'number' &&
+      Number.isFinite(pat.folderFrame.offsetX) &&
+      Number.isFinite(pat.folderFrame.offsetY) &&
+      Number.isFinite(pat.folderFrame.width) &&
+      Number.isFinite(pat.folderFrame.height)
+        ? {
+            offsetX: pat.folderFrame.offsetX,
+            offsetY: pat.folderFrame.offsetY,
+            width: pat.folderFrame.width,
+            height: pat.folderFrame.height,
+          }
+        : undefined;
+
+    valid.push({
+      id: pat.id.trim(),
+      title: typeof pat.title === 'string' && pat.title.trim() ? pat.title.trim() : 'Patrón sin título',
+      description: typeof pat.description === 'string' ? pat.description : '',
+      folderDefaultName:
+        typeof pat.folderDefaultName === 'string' && pat.folderDefaultName.trim()
+          ? pat.folderDefaultName.trim()
+          : typeof pat.title === 'string' && pat.title.trim()
+            ? pat.title.trim()
+            : 'Carpeta de patrón',
+      folderColor:
+        typeof pat.folderColor === 'string' && pat.folderColor.trim()
+          ? pat.folderColor.trim()
+          : '#ee7c2b',
+      createdAt:
+        typeof pat.createdAt === 'number' && Number.isFinite(pat.createdAt) ? pat.createdAt : now,
+      updatedAt:
+        typeof pat.updatedAt === 'number' && Number.isFinite(pat.updatedAt) ? pat.updatedAt : now,
+      captureMode: pat.captureMode === 'structure-only' ? 'structure-only' : 'with-data',
+      hilos,
+      layout: Array.isArray(pat.layout)
+        ? pat.layout.filter(
+            (l) =>
+              l &&
+              typeof l.slotKey === 'string' &&
+              typeof l.x === 'number' &&
+              typeof l.y === 'number' &&
+              Number.isFinite(l.x) &&
+              Number.isFinite(l.y)
+          )
+        : [],
+      connections: Array.isArray(pat.connections)
+        ? pat.connections.filter(
+            (c) =>
+              c &&
+              typeof c.fromSlot === 'string' &&
+              typeof c.toSlot === 'string'
+          )
+        : [],
+      portals: Array.isArray(pat.portals)
+        ? pat.portals.filter(
+            (p) =>
+              p &&
+              typeof p.portalKey === 'string' &&
+              typeof p.hiloSlotKey === 'string' &&
+              typeof p.x === 'number' &&
+              typeof p.y === 'number' &&
+              typeof p.width === 'number' &&
+              typeof p.height === 'number'
+          )
+        : [],
+      ...(validFolderFrame ? { folderFrame: validFolderFrame } : {}),
+    });
+  }
+
+  return valid.length > 0 ? valid : undefined;
+}
+
 export interface MigrateWorkspaceReport {
   state: WorkspaceState;
   droppedWeavesCount: number;
@@ -772,6 +902,7 @@ export function migrateWorkspaceWithReport(raw: unknown): MigrateWorkspaceReport
   const hiddenViews = Array.isArray(parsed.hiddenViews) ? parsed.hiddenViews : [];
   const deckPanels = Array.isArray(parsed.deckPanels) ? parsed.deckPanels : defaults.deckPanels;
   const entramado = normalizeEntramado(parsed.entramado);
+  const customPatterns = normalizeCustomPatterns(parsed.customPatterns);
 
   return {
     state: {
@@ -786,6 +917,7 @@ export function migrateWorkspaceWithReport(raw: unknown): MigrateWorkspaceReport
       hiddenViews,
       deckPanels,
       entramado,
+      ...(customPatterns ? { customPatterns } : {}),
     },
     droppedWeavesCount,
   };
@@ -904,6 +1036,11 @@ export function saveWorkspace(state: WorkspaceState, storageKey: string = WORKSP
 export function collectReferencedMediaUris(state: WorkspaceState): Set<string> {
   const uris = new Set<string>();
   for (const weave of state.weaves) {
+    for (const node of weave.nodes) {
+      if (isMediaUri(node.media?.url)) {
+        uris.add(node.media.url);
+      }
+    }
     const objects = weave.lienzo?.objects ?? [];
     for (const obj of objects) {
       if (isMediaUri(obj.url)) {
@@ -917,6 +1054,23 @@ export function collectReferencedMediaUris(state: WorkspaceState): Set<string> {
     }
     if (isMediaUri(item.lienzoObject?.url)) {
       uris.add(item.lienzoObject.url);
+    }
+    if (isMediaUri(item.card?.media?.url)) {
+      uris.add(item.card.media.url);
+    }
+  }
+  for (const pattern of state.customPatterns ?? []) {
+    for (const h of pattern.hilos) {
+      for (const node of h.nodes) {
+        if (isMediaUri(node.media?.url)) {
+          uris.add(node.media.url);
+        }
+      }
+      for (const obj of h.lienzo?.objects ?? []) {
+        if (isMediaUri(obj.url)) {
+          uris.add(obj.url);
+        }
+      }
     }
   }
   return uris;

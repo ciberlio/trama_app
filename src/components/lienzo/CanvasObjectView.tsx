@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { isMediaUri, saveMediaBlob } from '../../data/mediaStore';
-import type { CardLabelDef, WeaveCardNode } from '../../data/store';
+import type { CardLabelDef, WeaveCardNode, WeaveSpace } from '../../data/store';
 import { useMediaUrl } from '../../hooks/useMediaUrl';
 import { getLienzoTypeLabel, t } from '../../i18n/es';
 import type { LienzoObject } from '../../types/lienzo';
@@ -30,6 +30,8 @@ interface CanvasObjectViewProps {
   renderLiveBlock?: (obj: LienzoObject) => React.ReactNode;
   hiloNodes?: WeaveCardNode[];
   cardLabels?: CardLabelDef[];
+  allWeaves?: WeaveSpace[];
+  currentHiloId?: string;
 }
 
 /**
@@ -879,6 +881,8 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
   renderLiveBlock,
   hiloNodes,
   cardLabels,
+  allWeaves,
+  currentHiloId,
 }) => {
   const isContainer = obj.type === 'frame' || obj.type === 'swimlanes' || obj.type === 'matrix';
   const effectiveReadOnly = readOnly || Boolean(obj.locked);
@@ -1404,6 +1408,8 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
             onUpdate={onUpdate}
             hiloNodes={hiloNodes}
             cardLabels={cardLabels}
+            allWeaves={allWeaves}
+            currentHiloId={currentHiloId}
           />
         )}
       </div>
