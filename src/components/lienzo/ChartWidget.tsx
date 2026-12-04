@@ -39,10 +39,17 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
   );
   const isLiveBound = boundData !== null;
   const data = boundData ?? (obj.chartData && obj.chartData.length > 0 ? obj.chartData : DEFAULT_DATA);
+  const isLineOrArea = kind === 'line' || kind === 'area';
+  const hasSecondSeries = isLineOrArea && Boolean(obj.chartSeriesLabels);
+  const showSeries2Column = kind === 'stacked' || hasSecondSeries;
   const maxVal = Math.max(
     1,
     ...data.map((d) =>
-      kind === 'stacked' ? d.value + (d.value2 || 0) : Math.max(d.value, d.value2 || 0)
+      kind === 'stacked'
+        ? d.value + (d.value2 || 0)
+        : hasSecondSeries
+          ? Math.max(d.value, d.value2 || 0)
+          : d.value
     )
   );
 
@@ -55,8 +62,12 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
   };
 
   const addPoint = () => {
+    const nextPoint =
+      kind === 'stacked' || Boolean(obj.chartSeriesLabels)
+        ? { label: `P${data.length + 1}`, value: 50, value2: 25 }
+        : { label: `P${data.length + 1}`, value: 50 };
     onUpdate(obj.id, {
-      chartData: [...data, { label: `P${data.length + 1}`, value: 50, value2: 25 }],
+      chartData: [...data, nextPoint],
     });
   };
 
@@ -113,19 +124,53 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
       }));
       const lineStr = pts.map((p) => `${p.x},${p.y}`).join(' ');
       const areaStr = `30,130 ${lineStr} ${pts[pts.length - 1]?.x || 30},130`;
+      const pts2 = hasSecondSeries
+        ? data.map((d, i) => ({
+            x: 30 + i * step,
+            y: 130 - ((d.value2 ?? 0) / maxVal) * 105,
+          }))
+        : [];
+      const lineStr2 = pts2.map((p) => `${p.x},${p.y}`).join(' ');
+      const areaStr2 =
+        pts2.length > 0 ? `30,130 ${lineStr2} ${pts2[pts2.length - 1]?.x || 30},130` : '';
       return (
         <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: '100%', display: 'block' }}>
           <line x1="24" y1="130" x2="296" y2="130" stroke="#e2cfb0" strokeWidth="1.2" />
           {kind === 'area' && <polygon points={areaStr} fill="#ee7c2b" opacity="0.2" />}
+          {kind === 'area' && hasSecondSeries && areaStr2 && (
+            <polygon points={areaStr2} fill="#2a9d8f" opacity="0.16" />
+          )}
           <polyline fill="none" stroke="#ee7c2b" strokeWidth="2.5" points={lineStr} />
+          {hasSecondSeries && lineStr2 && (
+            <polyline fill="none" stroke="#2a9d8f" strokeWidth="2.5" points={lineStr2} />
+          )}
           {pts.map((p, i) => (
             <g key={i}>
-              <circle cx={p.x} cy={p.y} r="4" fill="#2a9d8f" stroke="#fffaf2" strokeWidth="1.2" />
+              <circle
+                cx={p.x}
+                cy={p.y}
+                r="4"
+                fill={hasSecondSeries ? '#ee7c2b' : '#2a9d8f'}
+                stroke="#fffaf2"
+                strokeWidth="1.2"
+              />
               <text x={p.x} y="148" textAnchor="middle" fill="#756357" fontSize="10">
                 {p.label}
               </text>
             </g>
           ))}
+          {hasSecondSeries &&
+            pts2.map((p, i) => (
+              <circle
+                key={`s2-${i}`}
+                cx={p.x}
+                cy={p.y}
+                r="4"
+                fill="#2a9d8f"
+                stroke="#fffaf2"
+                strokeWidth="1.2"
+              />
+            ))}
         </svg>
       );
     }
@@ -379,20 +424,80 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
 
       {editing && !isLiveBound ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, overflow: 'auto' }}>
-          <div style={{ display: 'flex', gap: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
             <button type="button" className="icon-btn-sm" onClick={addPoint}>
               {t('lienzo.chart.addRow')}
             </button>
             <button type="button" className="icon-btn-sm" onClick={removePoint} disabled={data.length <= 1}>
               {t('lienzo.chart.removeRow')}
             </button>
+            {isLineOrArea && (
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  fontSize: 10.5,
+                  fontWeight: 600,
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  marginLeft: 'auto',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={hasSecondSeries}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      onUpdate(obj.id, {
+                        chartSeriesLabels: [
+                          t('lienzo.chart.series1Default'),
+                          t('lienzo.chart.series2Default'),
+                        ],
+                      });
+                    } else {
+                      onUpdate(obj.id, { chartSeriesLabels: undefined });
+                    }
+                  }}
+                />
+                <span>{t('lienzo.chart.secondSeries')}</span>
+              </label>
+            )}
           </div>
+          {hasSecondSeries && obj.chartSeriesLabels && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+              <input
+                type="text"
+                className="table-cell-input"
+                value={obj.chartSeriesLabels[0]}
+                placeholder={t('lienzo.chart.series1Default')}
+                onChange={(e) =>
+                  onUpdate(obj.id, {
+                    chartSeriesLabels: [e.target.value, obj.chartSeriesLabels?.[1] ?? t('lienzo.chart.series2Default')],
+                  })
+                }
+              />
+              <input
+                type="text"
+                className="table-cell-input"
+                value={obj.chartSeriesLabels[1]}
+                placeholder={t('lienzo.chart.series2Default')}
+                onChange={(e) =>
+                  onUpdate(obj.id, {
+                    chartSeriesLabels: [obj.chartSeriesLabels?.[0] ?? t('lienzo.chart.series1Default'), e.target.value],
+                  })
+                }
+              />
+            </div>
+          )}
           <table className="mini-table">
             <thead>
               <tr>
                 <th>{t('lienzo.chart.colLabel')}</th>
-                <th>{t('lienzo.chart.colValue')}</th>
-                {kind === 'stacked' && <th>{t('lienzo.chart.colSeries2')}</th>}
+                <th>{obj.chartSeriesLabels?.[0] || t('lienzo.chart.colValue')}</th>
+                {showSeries2Column && (
+                  <th>{obj.chartSeriesLabels?.[1] || t('lienzo.chart.colSeries2')}</th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -414,7 +519,7 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
                       onChange={(e) => updatePoint(i, { value: Number(e.target.value) || 0 })}
                     />
                   </td>
-                  {kind === 'stacked' && (
+                  {showSeries2Column && (
                     <td>
                       <input
                         type="number"
@@ -430,7 +535,32 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
           </table>
         </div>
       ) : (
-        <div style={{ flex: 1, minHeight: 0 }}>{renderSvg()}</div>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {hasSecondSeries && obj.chartSeriesLabels && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 12,
+                fontSize: 10,
+                fontWeight: 700,
+                color: '#463f39',
+                flexShrink: 0,
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span style={{ width: 9, height: 9, borderRadius: 999, background: '#ee7c2b' }} />
+                {obj.chartSeriesLabels[0]}
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span style={{ width: 9, height: 9, borderRadius: 999, background: '#2a9d8f' }} />
+                {obj.chartSeriesLabels[1]}
+              </span>
+            </div>
+          )}
+          <div style={{ flex: 1, minHeight: 0 }}>{renderSvg()}</div>
+        </div>
       )}
     </div>
   );

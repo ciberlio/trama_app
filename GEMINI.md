@@ -13,17 +13,17 @@
 - **Documento rector y decisiones cerradas (`D1–D10`, `P1–P6`):** Ninguna implementación debe contradecir ni reabrir decisiones ya aprobadas sin instrucción explícita del usuario:
   - Inicio limpio con datos seed en español (sin auto-migración desde `localStorage` previo).
   - Bloques `hilo-view` en el Lienzo con mini-vistas ligeras propias (sin embeber el monolito de Vistas), incluido `Mapa vivo` interactivo (zoom/paneo interno) en el Lienzo frente a **Portales estrictamente estáticos** en el Entramado.
-  - 102 plantillas únicamente en tamaño estándar `M` en v1.
+  - Catálogo curado de **54 plantillas** (**21 Principales Híbridas** en 6 Pilares con base operativa + Lienzo sincronizado y etiquetas aisladas `weave.cardLabels`, más **33 Secundarias** visuales en 6 subcategorías) únicamente en tamaño estándar `M` en v1.
   - 9 Vistas unificadas en una sola barra principal (`Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck`, `Presentación`) + botón destacado `Lienzo` (en Vistas) o acceso directo `Entramado` (dentro del Lienzo).
-  - Avance incremental por sub-etapas verificadas: núcleo `etapa-0`..`etapa-4`, QA y mejoras `etapa-5a`..`etapa-5e`, Plan v4 `etapa-6a`..`etapa-6d` (+ ajustes de UI), y consolidación `etapa-7a`..`etapa-7d` → corte `v1.0.0`.
+  - Avance incremental por sub-etapas verificadas: núcleo `etapa-0`..`etapa-4`, QA y mejoras `etapa-5a`..`etapa-5e`, Plan v4 `etapa-6a`..`etapa-6d` (+ ajustes de UI), consolidación `etapa-7a`..`etapa-7d` → corte `v1.0.0`, y rediseño modular de Plantillas v2.
 
 ### Glosario Oficial
 - **Entramado** *(Nivel Hub)*: Tablero global en el Hub que visualiza, agrupa por Carpetas arrastrables e interrelaciona Hilos y Portales estáticos en modo estrictamente de visualización/conexión (con capa de comentarios por pines en `EntramadoState.comments`).
-- **Hilo** *(ex-Weave)*: Proyecto o espacio de trabajo individual con una base de datos común de Tarjetas Operativas (`nodes`) y comentarios propios (`comments`).
+- **Hilo** *(ex-Weave)*: Proyecto o espacio de trabajo individual con una base de datos común de Tarjetas Operativas (`nodes`), etiquetas aisladas opcionales (`cardLabels`) y comentarios propios (`comments`).
 - **Vistas** *(ex-Lenses)*: 9 Vistas unificadas en la barra principal (`Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck`, `Presentación`), con edición inline rápida de título y cuerpo en `Mapa`.
 - **Lienzo** *(ex-MacroBoard)*: Botón destacado junto a las Vistas que abre el espacio infinito macro dentro de cada Hilo.
 - **Bolsillo** *(ex-My Pocket)*: Contenedor transversal rápido para guardar y reutilizar tarjetas y objetos entre Hilos y Lienzos.
-- **Plantillas** *(ex-Templates)*: Catálogo de 102 estructuras (tamaño estándar `M` en v1) para crear un **Hilo nuevo** o insertar **standalone** en un Lienzo.
+- **Plantillas** *(ex-Templates)*: Catálogo curado de **54 estructuras** (**21 Principales Híbridas** con modos *Con ejemplo realista* / *Solo estructura mínima* e inserción Opción B, más **33 Secundarias** visuales) en tamaño estándar `M` para crear un **Hilo nuevo** o insertar en un Lienzo/Hilo existente.
 
 ---
 
@@ -38,9 +38,9 @@
 ---
 
 ## 3. Estructura de Carpetas
-- `src/data/` — `store.ts` (incl. `loadWorkspaceSafe`, `migrateWorkspaceWithReport`), `WorkspaceContext.tsx`, `workspaceOps.ts` (reductores puros), `storageAdapter.ts`, `mediaStore.ts` (IndexedDB), `templates.ts`.
-- `src/types/` — `lienzo.ts` (tipos del Lienzo, comandos inversibles `H1`, Comentarios globales y Entramado).
-- `src/utils/` — `ids.ts` (`newId`, `remapIds`), `paletteRemap.ts`, `mathEval.ts`, `sanitizeHtml.ts`, `chartBinding.ts`, `templateToHilo.ts`, `exporters.ts`, `hiloImporters.ts` (importación fiel `.mmd`/`.opml`/`.csv`/`.md`/`.json` y formato «Hilo completo (.json)» `format: 'trama-hilo'`), `pocketOps.ts`, `commentsOps.ts`, `liveMiniViews.ts`, `connectorGeometry.ts`, `lienzoEnhancements.ts`, `cardProperties.ts`, `emergencyBackup.ts`, `lazyWithRetry.ts`, `globalErrorGuard.ts`.
+- `src/data/` — `store.ts` (incl. `loadWorkspaceSafe`, `migrateWorkspaceWithReport`, `WeaveSpace.cardLabels` aisladas), `WorkspaceContext.tsx`, `workspaceOps.ts` (reductores puros incl. `insertHybridTemplateIntoHiloOp` / `revertHybridTemplateInsertOp`), `storageAdapter.ts`, `mediaStore.ts` (IndexedDB), `templates.ts` (barrel v2) y `templates/` (`types.ts`, `builders.ts`, `catalog.ts`, `secondaries.ts` y `principals/{pm,operations,architecture,construction,crewsInventory,legal}.ts`).
+- `src/types/` — `lienzo.ts` (tipos del Lienzo, `filterLabels`, `visibleColumns`, `chartSeriesLabels`, comandos inversibles `H1`, Comentarios globales y Entramado).
+- `src/utils/` — `ids.ts` (`newId`, `remapIds`), `paletteRemap.ts`, `mathEval.ts`, `sanitizeHtml.ts`, `urlSafety.ts` (`toSafeExternalHref`), `chartBinding.ts`, `templateToHilo.ts` (`instantiatePrincipalTemplate` + conversión P6), `exporters.ts`, `hiloImporters.ts` (importación fiel `.mmd`/`.opml`/`.csv`/`.md`/`.json` y formato «Hilo completo (.json)» `format: 'trama-hilo'`), `pocketOps.ts`, `commentsOps.ts`, `liveMiniViews.ts`, `connectorGeometry.ts`, `lienzoEnhancements.ts`, `cardProperties.ts`, `emergencyBackup.ts`, `lazyWithRetry.ts`, `globalErrorGuard.ts`.
 - `src/i18n/` — `es.ts` y formatters `Intl`.
 - `src/hooks/` — `useMediaUrl.ts`, `useCanvasViewport.ts`, `useHiloHistory.ts`, `useWorkspaceShortcuts.ts`.
 - `src/components/InteractiveWorkspace.tsx` — Motor de Vistas (monolito heredado de **8.431 líneas**). **PROHIBIDO agregar lógica del Lienzo o hacer crecer este archivo fuera del contrato mínimo.**

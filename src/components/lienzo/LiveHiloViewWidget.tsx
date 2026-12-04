@@ -11,7 +11,16 @@ import type {
 } from '../../data/store';
 import { getPriorityLabel, getStatusLabel, getViewLabel, t } from '../../i18n/es';
 import type { DeckLivePanelKind, LienzoObject } from '../../types/lienzo';
+import {
+  collectTablePropertyColumns,
+  computeSystemPropertyDisplay,
+  findCardProperty,
+  isSystemPropertyType,
+  upsertCardPropertyValue,
+  type TablePropertyColDef,
+} from '../../utils/cardProperties';
 import { DECK_LIVE_PANEL_OPTIONS, resolveDeckSubViews } from '../../utils/liveMiniViews';
+import { toSafeExternalHref } from '../../utils/urlSafety';
 import {
   LiveMiniCalendarView,
   LiveMiniDocView,
@@ -74,22 +83,35 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
     return hilo;
   }, [obj.sourceHiloId, hilo, allWeaves]);
 
+  const effectiveLabels = useMemo(
+    () => sourceHilo.cardLabels ?? cardLabels,
+    [sourceHilo.cardLabels, cardLabels]
+  );
+
   const filteredCards = useMemo(() => {
+    const filterLabelSet =
+      obj.filterLabels && obj.filterLabels.length > 0
+        ? new Set(obj.filterLabels.map((l) => l.trim().toLowerCase()).filter(Boolean))
+        : null;
     return sourceHilo.nodes.filter((n) => {
       if (n.kind === 'widget') return false;
       if (obj.originBlockId && n.originBlockId !== obj.originBlockId) return false;
+      if (filterLabelSet && filterLabelSet.size > 0) {
+        const cardLbl = (n.label ?? '').trim().toLowerCase();
+        if (!cardLbl || !filterLabelSet.has(cardLbl)) return false;
+      }
       return true;
     });
-  }, [sourceHilo.nodes, obj.originBlockId]);
+  }, [sourceHilo.nodes, obj.originBlockId, obj.filterLabels]);
 
   const labelByKey = useMemo(() => {
     const map = new Map<string, CardLabelDef>();
-    for (const def of cardLabels) {
+    for (const def of effectiveLabels) {
       map.set(def.id.toLowerCase(), def);
       map.set(def.name.toLowerCase(), def);
     }
     return map;
-  }, [cardLabels]);
+  }, [effectiveLabels]);
 
   // --- 1. HILO-REF (Referencia viva a otro Hilo) ---
   if (obj.type === 'hilo-ref') {
@@ -354,7 +376,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
         >
           {t('lienzo.chart.liveBadge')} · {t('lienzo.live.cardsCount', { count: filteredCards.length })}
         </span>
-        {obj.originBlockId && (
+        {(obj.originBlockId || (obj.filterLabels && obj.filterLabels.length > 0)) && (
           <span
             style={{
               padding: '2px 6px',
@@ -397,6 +419,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
           hiloId={sourceHilo.id}
           labelByKey={labelByKey}
           readOnly={readOnly}
+          compact={compact}
           onUpdateCard={onUpdateCard}
         />
       </div>
@@ -512,7 +535,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
                   hilo={hilo}
                   allWeaves={allWeaves}
                   folders={folders}
-                  cardLabels={cardLabels}
+                  cardLabels={effectiveLabels}
                   readOnly={readOnly}
                   compact
                   onUpdateCard={onUpdateCard}
@@ -528,8 +551,382 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
     );
   }
 
-  // 3a. Mini-Tabla
+  // 3a. Mini-Tabla (soporta M6 `visibleColumns` con edición inline y nombres nativos)
   if (viewKind === 'table') {
+    const requestedCols =
+      obj.visibleColumns && obj.visibleColumns.length > 0
+        ? obj.visibleColumns.map((c) => c.trim()).filter(Boolean).slice(0, 5)
+        : [];
+
+    if (requestedCols.length > 0) {
+      const propColDefs = collectTablePropertyColumns(filteredCards, effectiveLabels);
+      const colDefByKey = new Map<string, TablePropertyColDef>();
+      for (const def of propColDefs) {
+        colDefByKey.set(def.name.trim().toLowerCase(), def);
+      }
+
+      const hasExplicitStatusCol = requestedCols.some(
+        (c) => c.toLowerCase() === 'estado' || c.toLowerCase() === 'status'
+      );
+      const showTrailingStatus = requestedCols.length <= 4 && !hasExplicitStatusCol;
+
+      const getColMinWidth = (colName: string): number => {
+        const lower = colName.toLowerCase();
+        if (lower === 'vencimiento' || lower === 'due') return 112;
+        if (lower === 'estado' || lower === 'status' || lower === 'prioridad' || lower === 'priority') {
+          return 104;
+        }
+        const def = colDefByKey.get(lower);
+        switch (def?.type) {
+          case 'checkbox':
+            return 64;
+          case 'number':
+            return 88;
+          case 'date':
+            return 112;
+          case 'select':
+            return 118;
+          case 'url':
+            return 140;
+          case 'multiselect':
+            return 128;
+          default:
+            return 112;
+        }
+      };
+
+      const renderCustomCell = (card: WeaveCardNode, colName: string) => {
+        const lower = colName.toLowerCase();
+
+        if (lower === 'vencimiento' || lower === 'due') {
+          return (
+            <input
+              type="date"
+              className="table-cell-input"
+              style={{ fontSize: 10 }}
+              value={card.dueDate || ''}
+              readOnly={readOnly}
+              onChange={(e) => onUpdateCard(sourceHilo.id, card.id, { dueDate: e.target.value })}
+            />
+          );
+        }
+
+        if (lower === 'estado' || lower === 'status') {
+          return (
+            <select
+              className="dash-select"
+              style={{ padding: '1px 4px', fontSize: 10.5 }}
+              value={card.status}
+              disabled={readOnly}
+              onChange={(e) =>
+                onUpdateCard(sourceHilo.id, card.id, {
+                  status: e.target.value as NodeStatus,
+                })
+              }
+            >
+              {STATUS_VALUES.map((st) => (
+                <option key={st} value={st}>
+                  {getStatusLabel(st)}
+                </option>
+              ))}
+            </select>
+          );
+        }
+
+        if (lower === 'prioridad' || lower === 'priority') {
+          return (
+            <select
+              className="dash-select"
+              style={{ padding: '1px 4px', fontSize: 10.5 }}
+              value={card.priority}
+              disabled={readOnly}
+              onChange={(e) =>
+                onUpdateCard(sourceHilo.id, card.id, {
+                  priority: e.target.value as NodePriority,
+                })
+              }
+            >
+              {PRIORITY_VALUES.map((pr) => (
+                <option key={pr} value={pr}>
+                  {getPriorityLabel(pr)}
+                </option>
+              ))}
+            </select>
+          );
+        }
+
+        const existingProp = findCardProperty(card, colName);
+        const colDef: TablePropertyColDef = colDefByKey.get(lower) ?? {
+          id: `prop:${colName}`,
+          name: colName,
+          type: existingProp?.type ?? 'text',
+          options: existingProp?.options,
+          isSystem: isSystemPropertyType(existingProp?.type ?? 'text'),
+        };
+        const effectiveType = existingProp?.type ?? colDef.type;
+
+        if (isSystemPropertyType(effectiveType)) {
+          return (
+            <span style={{ fontSize: 10.5, color: 'var(--text-muted)' }}>
+              {computeSystemPropertyDisplay(card, sourceHilo.edges, effectiveType)}
+            </span>
+          );
+        }
+
+        const commitProp = (
+          nextValue: string | number | boolean | string[],
+          extraOptions?: string[]
+        ) => {
+          if (readOnly) return;
+          const nextProps = upsertCardPropertyValue(
+            card,
+            { ...colDef, type: effectiveType },
+            nextValue,
+            extraOptions
+          );
+          onUpdateCard(sourceHilo.id, card.id, { properties: nextProps });
+        };
+
+        if (effectiveType === 'checkbox') {
+          const checked = Boolean(existingProp?.value);
+          return (
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 10.5,
+                cursor: readOnly ? 'default' : 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={readOnly}
+                onChange={(e) => commitProp(e.target.checked)}
+              />
+              <span>{checked ? 'Sí' : 'No'}</span>
+            </label>
+          );
+        }
+
+        if (effectiveType === 'number') {
+          const numStr =
+            existingProp?.value === undefined || existingProp?.value === ''
+              ? ''
+              : String(existingProp.value);
+          return (
+            <input
+              type="number"
+              className="table-cell-input"
+              style={{ fontSize: 10.5 }}
+              value={numStr}
+              readOnly={readOnly}
+              placeholder="0"
+              onChange={(e) =>
+                commitProp(e.target.value === '' ? '' : Number(e.target.value))
+              }
+            />
+          );
+        }
+
+        if (effectiveType === 'date') {
+          const dateVal = typeof existingProp?.value === 'string' ? existingProp.value : '';
+          return (
+            <input
+              type="date"
+              className="table-cell-input"
+              style={{ fontSize: 10 }}
+              value={dateVal}
+              readOnly={readOnly}
+              onChange={(e) => commitProp(e.target.value)}
+            />
+          );
+        }
+
+        if (effectiveType === 'select') {
+          const selVal = typeof existingProp?.value === 'string' ? existingProp.value : '';
+          const options = Array.from(
+            new Set([
+              ...(existingProp?.options ?? colDef.options ?? []),
+              ...(selVal ? [selVal] : []),
+            ])
+          );
+          return (
+            <select
+              className="dash-select"
+              style={{ padding: '1px 4px', fontSize: 10.5, width: '100%' }}
+              value={selVal}
+              disabled={readOnly}
+              onChange={(e) => commitProp(e.target.value, options)}
+            >
+              <option value="">—</option>
+              {options.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          );
+        }
+
+        if (effectiveType === 'url') {
+          const urlVal = typeof existingProp?.value === 'string' ? existingProp.value : '';
+          const safeHref = toSafeExternalHref(urlVal);
+          return (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+              <input
+                type="url"
+                className="table-cell-input"
+                style={{ fontSize: 10.5, flex: 1, minWidth: 80 }}
+                value={urlVal}
+                readOnly={readOnly}
+                placeholder="https://..."
+                onChange={(e) => commitProp(e.target.value)}
+              />
+              {safeHref && (
+                <a
+                  href={safeHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={t('lienzo.live.openDoc')}
+                  onClick={(e) => e.stopPropagation()}
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    color: '#3b7a9e',
+                    textDecoration: 'none',
+                    padding: '0 3px',
+                    flexShrink: 0,
+                  }}
+                >
+                  ↗
+                </a>
+              )}
+            </div>
+          );
+        }
+
+        if (effectiveType === 'multiselect') {
+          const values = Array.isArray(existingProp?.value) ? existingProp.value : [];
+          if (values.length === 0) {
+            return <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>—</span>;
+          }
+          return (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+              {values.map((item) => (
+                <span
+                  key={item}
+                  style={{
+                    padding: '1px 5px',
+                    borderRadius: 999,
+                    fontSize: 9.5,
+                    fontWeight: 600,
+                    background: 'var(--bg-surface-2)',
+                    border: '1px solid var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  {item}
+                </span>
+              ))}
+            </div>
+          );
+        }
+
+        // text / user / relation
+        const textVal =
+          existingProp?.value === undefined || Array.isArray(existingProp.value)
+            ? ''
+            : String(existingProp.value);
+        return (
+          <input
+            type="text"
+            className="table-cell-input"
+            style={{ fontSize: 10.5 }}
+            value={textVal}
+            readOnly={readOnly}
+            onChange={(e) => commitProp(e.target.value)}
+          />
+        );
+      };
+
+      return (
+        <div
+          style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          {headerBar('table')}
+          {filteredCards.length === 0 ? (
+            <div style={{ padding: 12, fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {t('lienzo.live.emptyCards')}
+            </div>
+          ) : (
+            <div style={{ flex: 1, overflow: 'auto' }}>
+              <table className="mini-table" style={{ width: 'max-content', minWidth: '100%' }}>
+                <thead>
+                  <tr>
+                    <th style={{ minWidth: 148 }}>{t('lienzo.live.colTitle')}</th>
+                    {requestedCols.map((colName) => (
+                      <th key={colName} style={{ minWidth: getColMinWidth(colName) }}>
+                        {colName}
+                      </th>
+                    ))}
+                    {showTrailingStatus && (
+                      <th style={{ minWidth: 104 }}>{t('lienzo.live.colStatus')}</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCards.map((card) => (
+                    <tr key={card.id}>
+                      <td style={{ minWidth: 148 }}>
+                        <input
+                          type="text"
+                          className="table-cell-input"
+                          value={card.title}
+                          readOnly={readOnly}
+                          onChange={(e) =>
+                            onUpdateCard(sourceHilo.id, card.id, { title: e.target.value })
+                          }
+                        />
+                      </td>
+                      {requestedCols.map((colName) => (
+                        <td key={colName} style={{ minWidth: getColMinWidth(colName) }}>
+                          {renderCustomCell(card, colName)}
+                        </td>
+                      ))}
+                      {showTrailingStatus && (
+                        <td style={{ minWidth: 104 }}>
+                          <select
+                            className="dash-select"
+                            style={{ padding: '1px 4px', fontSize: 10.5 }}
+                            value={card.status}
+                            disabled={readOnly}
+                            onChange={(e) =>
+                              onUpdateCard(sourceHilo.id, card.id, {
+                                status: e.target.value as NodeStatus,
+                              })
+                            }
+                          >
+                            {STATUS_VALUES.map((st) => (
+                              <option key={st} value={st}>
+                                {getStatusLabel(st)}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div
         style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
@@ -669,7 +1066,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
         }
       }
       if (orderedKeys.length === 0 && !hasUnlabeled) {
-        for (const def of cardLabels.slice(0, 3)) {
+        for (const def of effectiveLabels.slice(0, 3)) {
           orderedKeys.push(def.name);
         }
       }

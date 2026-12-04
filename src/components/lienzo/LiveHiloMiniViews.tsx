@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
   CardLabelDef,
+  CardProperty,
   WeaveCardNode,
   WeaveEdge,
 } from '../../data/store';
@@ -13,6 +14,67 @@ import {
   zoomMiniMapAroundPoint,
   type MiniMapViewport,
 } from '../../utils/liveMiniViews';
+import { toSafeExternalHref } from '../../utils/urlSafety';
+
+function formatDocPropValue(prop: CardProperty): string | null {
+  if (prop.value === undefined || prop.value === null) return null;
+  if (typeof prop.value === 'boolean') return prop.value ? 'Sí' : 'No';
+  if (Array.isArray(prop.value)) {
+    const joined = prop.value.map((v) => v.trim()).filter(Boolean).join(', ');
+    return joined || null;
+  }
+  if (typeof prop.value === 'number') {
+    return Number.isFinite(prop.value) ? String(prop.value) : null;
+  }
+  const str = String(prop.value).trim();
+  return str || null;
+}
+
+function resolveGalleryDocAttachment(
+  card: WeaveCardNode
+): { rawUrl: string; shortName: string; isPdf: boolean } | null {
+  const pickShortName = (raw: string, explicitName?: string): string => {
+    if (explicitName?.trim()) return explicitName.trim();
+    const cleaned = raw.trim();
+    try {
+      const u = new URL(cleaned);
+      const segs = u.pathname.split('/').filter(Boolean);
+      const last = segs[segs.length - 1];
+      return last ? decodeURIComponent(last) : u.hostname;
+    } catch {
+      const segs = cleaned.split(/[\\/]/).filter(Boolean);
+      return segs[segs.length - 1] || cleaned;
+    }
+  };
+
+  if (card.media?.kind === 'pdf' && card.media.url?.trim()) {
+    return {
+      rawUrl: card.media.url.trim(),
+      shortName: pickShortName(card.media.url, card.media.name),
+      isPdf: true,
+    };
+  }
+  if (card.url?.trim()) {
+    const raw = card.url.trim();
+    return {
+      rawUrl: raw,
+      shortName: pickShortName(raw),
+      isPdf: /\.pdf(\?|#|$)/i.test(raw),
+    };
+  }
+  const urlProp = (card.properties ?? []).find(
+    (p) => p.type === 'url' && typeof p.value === 'string' && p.value.trim().length > 0
+  );
+  if (urlProp && typeof urlProp.value === 'string') {
+    const raw = urlProp.value.trim();
+    return {
+      rawUrl: raw,
+      shortName: pickShortName(raw),
+      isPdf: /\.pdf(\?|#|$)/i.test(raw),
+    };
+  }
+  return null;
+}
 
 function statusBadgeColor(status: WeaveCardNode['status']): string {
   if (status === 'Done') return '#2a9d8f';
@@ -41,8 +103,39 @@ export const LiveMiniDocView: React.FC<{
   hiloId: string;
   labelByKey: Map<string, CardLabelDef>;
   readOnly: boolean;
+  compact?: boolean;
   onUpdateCard: (hiloId: string, cardId: string, patch: Partial<WeaveCardNode>) => void;
-}> = ({ cards, hiloId, labelByKey, readOnly, onUpdateCard }) => {
+}> = ({ cards, hiloId, labelByKey, readOnly, compact = false, onUpdateCard }) => {
+  const [defaultCollapsed, setDefaultCollapsed] = useState<boolean>(() => Boolean(compact));
+  const [toggledIds, setToggledIds] = useState<Set<string>>(() => new Set());
+  const prevCompactRef = useRef<boolean>(Boolean(compact));
+
+  useEffect(() => {
+    const nextCompact = Boolean(compact);
+    if (prevCompactRef.current !== nextCompact) {
+      prevCompactRef.current = nextCompact;
+      setDefaultCollapsed(nextCompact);
+      setToggledIds(new Set());
+    }
+  }, [compact]);
+
+  const isCardCollapsed = (cardId: string): boolean =>
+    defaultCollapsed ? !toggledIds.has(cardId) : toggledIds.has(cardId);
+
+  const toggleCard = (cardId: string) => {
+    setToggledIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(cardId)) {
+        next.delete(cardId);
+      } else {
+        next.add(cardId);
+      }
+      return next;
+    });
+  };
+
+  const allCollapsed = cards.length > 0 && cards.every((c) => isCardCollapsed(c.id));
+
   if (cards.length === 0) {
     return (
       <div style={{ padding: 12, fontSize: 11.5, color: 'var(--text-muted)' }}>
@@ -52,99 +145,235 @@ export const LiveMiniDocView: React.FC<{
   }
 
   return (
-    <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 8, paddingRight: 2 }}>
-      {cards.map((card) => {
-        const lbl = card.label ? labelByKey.get(card.label.toLowerCase()) : undefined;
-        return (
-          <div
-            key={card.id}
-            style={{
-              padding: '8px 10px',
-              borderRadius: 8,
-              background: 'var(--bg-input)',
-              border: '1px solid var(--border-subtle)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 5,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-              {readOnly ? (
-                <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--text-primary)', flex: 1, minWidth: 0 }}>
-                  {card.title}
-                </div>
-              ) : (
-                <input
-                  type="text"
-                  className="table-cell-input header"
-                  style={{ fontSize: 12, flex: 1 }}
-                  value={card.title}
-                  onChange={(e) => onUpdateCard(hiloId, card.id, { title: e.target.value })}
-                />
-              )}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                {lbl && (
-                  <span
-                    style={{
-                      padding: '1px 6px',
-                      borderRadius: 999,
-                      fontSize: 9.5,
-                      fontWeight: 700,
-                      background: `${lbl.color}22`,
-                      color: lbl.color,
-                    }}
-                  >
-                    {lbl.name}
-                  </span>
-                )}
-                <span
-                  style={{
-                    padding: '1px 6px',
-                    borderRadius: 999,
-                    fontSize: 9.5,
-                    fontWeight: 700,
-                    background: `${statusBadgeColor(card.status)}1f`,
-                    color: statusBadgeColor(card.status),
-                  }}
-                >
-                  {getStatusLabel(card.status)}
-                </span>
-              </div>
-            </div>
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 5 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 4 }}>
+        <button
+          type="button"
+          className="icon-btn-sm"
+          style={{ fontSize: 10, padding: '1px 7px' }}
+          onClick={() => {
+            setDefaultCollapsed(!allCollapsed);
+            setToggledIds(new Set());
+          }}
+        >
+          {allCollapsed ? t('lienzo.live.expandAll') : t('lienzo.live.collapseAll')}
+        </button>
+      </div>
+      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 7, paddingRight: 2 }}>
+        {cards.map((card) => {
+          const lbl = card.label ? labelByKey.get(card.label.toLowerCase()) : undefined;
+          const collapsed = isCardCollapsed(card.id);
+          const visibleProps = (card.properties ?? [])
+            .map((p) => ({ name: p.name, display: formatDocPropValue(p) }))
+            .filter((entry): entry is { name: string; display: string } => entry.display !== null);
 
-            {readOnly ? (
-              <div
-                style={{
-                  fontSize: 11,
-                  lineHeight: 1.45,
-                  color: 'var(--text-secondary)',
-                  whiteSpace: 'pre-wrap',
-                }}
-              >
-                {card.notes || '—'}
+          return (
+            <div
+              key={card.id}
+              style={{
+                padding: collapsed ? '6px 9px' : '8px 10px',
+                borderRadius: 8,
+                background: 'var(--bg-input)',
+                border: '1px solid var(--border-subtle)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 5,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flex: 1, minWidth: 0 }}>
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    style={{
+                      padding: '0 4px',
+                      minWidth: 18,
+                      height: 18,
+                      fontSize: 10,
+                      lineHeight: '16px',
+                      flexShrink: 0,
+                    }}
+                    aria-label={collapsed ? t('lienzo.live.expand') : t('lienzo.live.collapse')}
+                    aria-expanded={!collapsed}
+                    onClick={() => toggleCard(card.id)}
+                  >
+                    {collapsed ? '▸' : '▾'}
+                  </button>
+                  {readOnly || collapsed ? (
+                    <div
+                      onClick={collapsed ? () => toggleCard(card.id) : undefined}
+                      style={{
+                        fontWeight: 700,
+                        fontSize: 12,
+                        color: 'var(--text-primary)',
+                        flex: 1,
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        cursor: collapsed ? 'pointer' : 'default',
+                      }}
+                      title={card.title}
+                    >
+                      {card.title}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      className="table-cell-input header"
+                      style={{ fontSize: 12, flex: 1 }}
+                      value={card.title}
+                      onChange={(e) => onUpdateCard(hiloId, card.id, { title: e.target.value })}
+                    />
+                  )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                  {lbl && (
+                    <span
+                      style={{
+                        padding: '1px 6px',
+                        borderRadius: 999,
+                        fontSize: 9.5,
+                        fontWeight: 700,
+                        background: `${lbl.color}22`,
+                        color: lbl.color,
+                      }}
+                    >
+                      {lbl.name}
+                    </span>
+                  )}
+                  {collapsed && visibleProps.length > 0 && (
+                    <span
+                      style={{
+                        padding: '1px 6px',
+                        borderRadius: 999,
+                        fontSize: 9,
+                        fontWeight: 700,
+                        background: 'var(--bg-surface-2)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      {t('lienzo.live.propsCount', { count: visibleProps.length })}
+                    </span>
+                  )}
+                  {!collapsed && (
+                    <span
+                      style={{
+                        padding: '1px 6px',
+                        borderRadius: 999,
+                        fontSize: 9.5,
+                        fontWeight: 700,
+                        background: `${statusBadgeColor(card.status)}1f`,
+                        color: statusBadgeColor(card.status),
+                      }}
+                    >
+                      {getStatusLabel(card.status)}
+                    </span>
+                  )}
+                </div>
               </div>
-            ) : (
-              <textarea
-                rows={2}
-                value={card.notes || ''}
-                placeholder={t('lienzo.live.notesPlaceholder')}
-                onChange={(e) => onUpdateCard(hiloId, card.id, { notes: e.target.value })}
-                style={{
-                  width: '100%',
-                  border: '1px solid transparent',
-                  background: 'transparent',
-                  fontSize: 11,
-                  lineHeight: 1.4,
-                  color: 'var(--text-secondary)',
-                  resize: 'vertical',
-                  outline: 'none',
-                  padding: 2,
-                }}
-              />
-            )}
-          </div>
-        );
-      })}
+
+              {!collapsed && (
+                <>
+                  {visibleProps.length > 0 && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: 4,
+                        paddingTop: 2,
+                      }}
+                    >
+                      {visibleProps.map((entry, pIdx) => (
+                        <span
+                          key={`${entry.name}-${pIdx}`}
+                          style={{
+                            fontSize: 10,
+                            padding: '2px 6px',
+                            borderRadius: 6,
+                            background: 'var(--bg-surface-2)',
+                            border: '1px solid var(--border-subtle)',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          <strong style={{ color: 'var(--text-primary)', fontWeight: 700 }}>
+                            {entry.name}:
+                          </strong>{' '}
+                          {entry.display}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {readOnly ? (
+                    <div
+                      style={{
+                        fontSize: 11,
+                        lineHeight: 1.45,
+                        color: 'var(--text-secondary)',
+                        whiteSpace: 'pre-wrap',
+                      }}
+                    >
+                      {card.notes || '—'}
+                    </div>
+                  ) : (
+                    <textarea
+                      rows={2}
+                      value={card.notes || ''}
+                      placeholder={t('lienzo.live.notesPlaceholder')}
+                      onChange={(e) => onUpdateCard(hiloId, card.id, { notes: e.target.value })}
+                      style={{
+                        width: '100%',
+                        border: '1px solid transparent',
+                        background: 'transparent',
+                        fontSize: 11,
+                        lineHeight: 1.4,
+                        color: 'var(--text-secondary)',
+                        resize: 'vertical',
+                        outline: 'none',
+                        padding: 2,
+                      }}
+                    />
+                  )}
+
+                  {card.checklist && card.checklist.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, paddingTop: 2 }}>
+                      {card.checklist.map((item) => (
+                        <label
+                          key={item.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 5,
+                            fontSize: 10.5,
+                            color: item.done ? 'var(--text-muted)' : 'var(--text-secondary)',
+                            textDecoration: item.done ? 'line-through' : 'none',
+                            cursor: readOnly ? 'default' : 'pointer',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={item.done}
+                            disabled={readOnly}
+                            onChange={(e) => {
+                              if (readOnly || !card.checklist) return;
+                              const nextChecklist = card.checklist.map((c) =>
+                                c.id === item.id ? { ...c, done: e.target.checked } : c
+                              );
+                              onUpdateCard(hiloId, card.id, { checklist: nextChecklist });
+                            }}
+                          />
+                          <span>{item.text}</span>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };
@@ -329,10 +558,58 @@ export const LiveMiniGalleryView: React.FC<{
         const lbl = card.label ? labelByKey.get(card.label.toLowerCase()) : undefined;
         const imgSrc =
           card.imageUrl || (card.media?.kind === 'image' ? card.media.url : undefined);
+        const docAttachment = !imgSrc ? resolveGalleryDocAttachment(card) : null;
+        const safeDocHref = docAttachment ? toSafeExternalHref(docAttachment.rawUrl) : null;
         const accent =
           card.color && card.color !== '#f4e8d0'
             ? card.color
             : lbl?.color ?? statusBadgeColor(card.status);
+        const docHeaderBody = docAttachment ? (
+          <div
+            style={{
+              height: 64,
+              background: '#f4e8d0',
+              borderBottom: '1px solid var(--border-subtle)',
+              padding: '6px 8px',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: 4,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+              <span
+                style={{
+                  padding: '1px 6px',
+                  borderRadius: 999,
+                  fontSize: 9,
+                  fontWeight: 800,
+                  letterSpacing: '0.04em',
+                  background: docAttachment.isPdf ? '#c46d5e' : '#3b7a9e',
+                  color: '#ffffff',
+                }}
+              >
+                {docAttachment.isPdf ? 'PDF' : 'DOC / LINK'}
+              </span>
+              {safeDocHref && (
+                <span style={{ fontSize: 10, fontWeight: 700, color: '#ee7c2b' }}>↗</span>
+              )}
+            </div>
+            <div
+              style={{
+                fontSize: 10,
+                fontWeight: 600,
+                color: '#463f39',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+              title={docAttachment.shortName}
+            >
+              {docAttachment.shortName}
+            </div>
+          </div>
+        ) : null;
         return (
           <div
             key={card.id}
@@ -353,6 +630,22 @@ export const LiveMiniGalleryView: React.FC<{
                   style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                 />
               </div>
+            ) : docHeaderBody ? (
+              safeDocHref ? (
+                <a
+                  href={safeDocHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={t('lienzo.live.openDoc')}
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}
+                >
+                  {docHeaderBody}
+                </a>
+              ) : (
+                docHeaderBody
+              )
             ) : (
               <div style={{ height: 10, background: accent }} />
             )}

@@ -20,6 +20,7 @@ import {
 import { clearAllMedia, gcUnusedMedia } from './mediaStore';
 import { createStorageAdapter, WORKSPACE_STORAGE_KEY } from './storageAdapter';
 import {
+  cloneCardLabels,
   collectReferencedMediaUris,
   createInitialWorkspaceState,
   loadWorkspaceSafe,
@@ -45,10 +46,13 @@ import {
   deleteFolderOp,
   deleteHiloPermanentlyOp,
   duplicateHiloOp,
+  insertHybridTemplateIntoHiloOp,
   removeCardsOp,
+  revertHybridTemplateInsertOp,
   setCardLabelsOp,
   setDeckPanelsOp,
   setHiddenViewsOp,
+  setHiloCardLabelsOp,
   setHiloUiPrefsOp,
   updateCardOp,
   updateEntramadoOp,
@@ -57,6 +61,9 @@ import {
   updateWeaveNodesAndEdgesOp,
   type CardPatchOrUpdater,
   type HiloUiPrefsPatch,
+  type HybridTemplateInsertPayload,
+  type HybridTemplateInsertReceipt,
+  type InsertHybridTemplateOptions,
 } from './workspaceOps';
 
 export interface CorruptedSnapshotInfo {
@@ -86,6 +93,8 @@ export interface WorkspaceContextValue {
       description?: string;
       lastMode?: HiloViewMode;
       lastView?: ViewLens;
+      initialEdges?: WeaveEdge[];
+      initialCardLabels?: CardLabelDef[];
     }
   ) => WeaveSpace;
   updateWeave: (id: string, patch: Partial<WeaveSpace>) => void;
@@ -110,6 +119,16 @@ export interface WorkspaceContextValue {
   applyLienzoCommand: (hiloId: string, command: LienzoCommand) => void;
   updateLienzo: (hiloId: string, updater: (prev: HiloLienzoState) => HiloLienzoState) => void;
   setHiloUiPrefs: (hiloId: string, prefs: HiloUiPrefsPatch) => void;
+  setHiloCardLabels: (
+    hiloId: string,
+    updater: CardLabelDef[] | ((prev: CardLabelDef[]) => CardLabelDef[])
+  ) => void;
+  insertHybridTemplateIntoHilo: (
+    hiloId: string,
+    payload: HybridTemplateInsertPayload,
+    options?: InsertHybridTemplateOptions
+  ) => HybridTemplateInsertReceipt | null;
+  revertHybridTemplateInsert: (receipt: HybridTemplateInsertReceipt) => void;
   // Unified UI prefs (M3)
   setCardLabels: (updater: CardLabelDef[] | ((prev: CardLabelDef[]) => CardLabelDef[])) => void;
   setHiddenViews: (updater: ViewLens[] | ((prev: ViewLens[]) => ViewLens[])) => void;
@@ -235,6 +254,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         description?: string;
         lastMode?: HiloViewMode;
         lastView?: ViewLens;
+        initialEdges?: WeaveEdge[];
+        initialCardLabels?: CardLabelDef[];
       }
     ) => {
       const id = newId('wv');
@@ -270,8 +291,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         lastView: options?.lastView ?? 'mindmap',
         lastMode: options?.lastMode ?? 'vistas',
         nodes,
-        edges: [],
+        edges: options?.initialEdges ? [...options.initialEdges] : [],
         strokes: [],
+        ...(options?.initialCardLabels && options.initialCardLabels.length > 0
+          ? { cardLabels: cloneCardLabels(options.initialCardLabels) }
+          : {}),
         lienzo: initialLienzo ?? createEmptyLienzoState(),
       };
       setState((prev) => ({ ...prev, weaves: [weave, ...prev.weaves] }));
@@ -364,6 +388,49 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const setHiloUiPrefs = useCallback((hiloId: string, prefs: HiloUiPrefsPatch) => {
     setState((prev) => setHiloUiPrefsOp(prev, hiloId, prefs));
   }, []);
+
+  const setHiloCardLabels = useCallback(
+    (
+      hiloId: string,
+      updater: CardLabelDef[] | ((prev: CardLabelDef[]) => CardLabelDef[])
+    ) => {
+      setState((prev) => setHiloCardLabelsOp(prev, hiloId, updater));
+    },
+    []
+  );
+
+  const insertHybridTemplateIntoHilo = useCallback(
+    (
+      hiloId: string,
+      payload: HybridTemplateInsertPayload,
+      options?: InsertHybridTemplateOptions
+    ): HybridTemplateInsertReceipt | null => {
+      let capturedReceipt: HybridTemplateInsertReceipt | null = null;
+      setState((prev) => {
+        const res = insertHybridTemplateIntoHiloOp(prev, hiloId, payload, options);
+        capturedReceipt = res.receipt;
+        return res.state;
+      });
+      if (!capturedReceipt) {
+        const preview = insertHybridTemplateIntoHiloOp(
+          stateRef.current,
+          hiloId,
+          payload,
+          options
+        );
+        capturedReceipt = preview.receipt;
+      }
+      return capturedReceipt;
+    },
+    []
+  );
+
+  const revertHybridTemplateInsert = useCallback(
+    (receipt: HybridTemplateInsertReceipt) => {
+      setState((prev) => revertHybridTemplateInsertOp(prev, receipt));
+    },
+    []
+  );
 
   const setCardLabels = useCallback(
     (updater: CardLabelDef[] | ((prev: CardLabelDef[]) => CardLabelDef[])) => {
@@ -565,6 +632,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       applyLienzoCommand,
       updateLienzo,
       setHiloUiPrefs,
+      setHiloCardLabels,
+      insertHybridTemplateIntoHilo,
+      revertHybridTemplateInsert,
       setCardLabels,
       setHiddenViews,
       setDeckPanels,
@@ -608,6 +678,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       applyLienzoCommand,
       updateLienzo,
       setHiloUiPrefs,
+      setHiloCardLabels,
+      insertHybridTemplateIntoHilo,
+      revertHybridTemplateInsert,
       setCardLabels,
       setHiddenViews,
       setDeckPanels,

@@ -77,6 +77,7 @@ export function HubPage() {
     applyLienzoCommand,
     setCardLabels,
     setHiloUiPrefs,
+    insertHybridTemplateIntoHilo,
     updateEntramado,
     replaceWorkspaceState,
     resetAllData,
@@ -1539,7 +1540,7 @@ export function HubPage() {
           );
         })()}
 
-        {/* Pestaña Plantillas (catálogo lazy de 102 plantillas estándar M + diálogo P6) */}
+        {/* Pestaña Plantillas (catálogo lazy de 54 plantillas curadas: 21 Principales Híbridas + 33 Secundarias) */}
         {tab === 'plantillas' && (() => {
           const PlantillasGalleryComp = LazyPlantillasGallery.getComponent(plantillasRetryNonce);
           return (
@@ -1585,12 +1586,20 @@ export function HubPage() {
                       {
                         description: payload.description,
                         lastMode: payload.lastMode,
+                        lastView: payload.lastView,
+                        initialEdges: payload.edges,
+                        initialCardLabels: payload.hiloCardLabels,
                       }
                     );
                     navigate(`/hilo/${created.id}`);
                   }}
                   onInsertIntoExistingHilo={(targetHiloId, cmd) => {
                     applyLienzoCommand(targetHiloId, cmd);
+                    setHiloUiPrefs(targetHiloId, { lastMode: 'lienzo' });
+                    navigate(`/hilo/${targetHiloId}`);
+                  }}
+                  onInsertHybridIntoHilo={(targetHiloId, payload) => {
+                    insertHybridTemplateIntoHilo(targetHiloId, payload);
                     setHiloUiPrefs(targetHiloId, { lastMode: 'lienzo' });
                     navigate(`/hilo/${targetHiloId}`);
                   }}
@@ -2057,10 +2066,11 @@ export function HubPage() {
                     {
                       description: extra?.description || 'Importado desde archivo externo',
                       lastMode: 'vistas',
+                      initialEdges: edges,
+                      initialCardLabels: extra?.cardLabels,
                     }
                   );
                   const patch: Partial<WeaveSpace> = {};
-                  if (edges && edges.length > 0) patch.edges = edges;
                   if (extra?.strokes && extra.strokes.length > 0) patch.strokes = extra.strokes;
                   if (extra?.comments && extra.comments.length > 0) patch.comments = extra.comments;
                   if (Object.keys(patch).length > 0) {

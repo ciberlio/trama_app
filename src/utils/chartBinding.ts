@@ -17,9 +17,18 @@ export function computeBoundChartData(
 ): ChartDatum[] | null {
   if (!binding || binding.mode === 'manual') return null;
 
+  const filterLabelSet =
+    binding.filterLabels && binding.filterLabels.length > 0
+      ? new Set(binding.filterLabels.map((l) => l.trim().toLowerCase()).filter(Boolean))
+      : null;
+
   const operational = nodes.filter((n) => {
     if (n.kind === 'widget') return false;
     if (binding.originBlockId && n.originBlockId !== binding.originBlockId) return false;
+    if (filterLabelSet && filterLabelSet.size > 0) {
+      const cardLbl = (n.label ?? '').trim().toLowerCase();
+      if (!cardLbl || !filterLabelSet.has(cardLbl)) return false;
+    }
     return true;
   });
 

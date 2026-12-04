@@ -80,7 +80,19 @@ export interface CardLabelDef {
   id: string;
   name: string;
   color: string;
-  defaultProperties?: { name: string; type: CardPropertyType }[];
+  defaultProperties?: { name: string; type: CardPropertyType; options?: string[] }[];
+}
+
+export function cloneCardLabels(labels: CardLabelDef[]): CardLabelDef[] {
+  return labels.map((l) => ({
+    ...l,
+    defaultProperties: l.defaultProperties
+      ? l.defaultProperties.map((p) => ({
+          ...p,
+          ...(p.options ? { options: [...p.options] } : {}),
+        }))
+      : undefined,
+  }));
 }
 
 export const DEFAULT_CARD_LABELS: CardLabelDef[] = [
@@ -197,6 +209,7 @@ export interface WeaveSpace {
   edges: WeaveEdge[];
   strokes: WeaveStroke[];
   comments?: WorkspaceComment[];
+  cardLabels?: CardLabelDef[];
   lienzo?: HiloLienzoState;
 }
 
@@ -331,7 +344,7 @@ export function createHeroWeave(now: number = Date.now()): WeaveSpace {
       {
         id: 'n-start',
         title: 'Organiza todo desde el Hub',
-        notes: 'Agrupa tus Hilos en Carpetas, visualiza sus relaciones en el Entramado y arranca desde 102 Plantillas.',
+        notes: 'Agrupa tus Hilos en Carpetas, visualiza sus relaciones en el Entramado y arranca desde 54 Plantillas curadas.',
         x: 700,
         y: 55,
         width: 240,
@@ -621,10 +634,7 @@ export function createInitialWorkspaceState(now: number = Date.now()): Workspace
         itemType: 'note',
       },
     ],
-    cardLabels: DEFAULT_CARD_LABELS.map((l) => ({
-      ...l,
-      defaultProperties: l.defaultProperties ? l.defaultProperties.map((p) => ({ ...p })) : undefined,
-    })),
+    cardLabels: cloneCardLabels(DEFAULT_CARD_LABELS),
     hiddenViews: [],
     deckPanels: DEFAULT_DECK_PANELS.map((p) => ({ ...p })),
     entramado: createEmptyEntramadoState(),
@@ -699,6 +709,10 @@ function normalizeWeave(raw: WeaveSpace): WeaveSpace {
     edges: Array.isArray(raw.edges) ? raw.edges : [],
     strokes: Array.isArray(raw.strokes) ? raw.strokes : [],
     comments: Array.isArray(raw.comments) ? raw.comments : [],
+    cardLabels:
+      Array.isArray(raw.cardLabels) && raw.cardLabels.length > 0
+        ? cloneCardLabels(raw.cardLabels)
+        : undefined,
     lienzo: normalizeLienzo(raw.lienzo),
   };
 }

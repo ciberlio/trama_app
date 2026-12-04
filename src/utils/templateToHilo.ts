@@ -1,5 +1,15 @@
-import type { CardLabelDef, NodePriority, NodeStatus, WeaveCardNode } from '../data/store';
+import {
+  cloneCardLabels,
+  type CardLabelDef,
+  type HiloViewMode,
+  type NodePriority,
+  type NodeStatus,
+  type ViewLens,
+  type WeaveCardNode,
+  type WeaveEdge,
+} from '../data/store';
 import type { TemplateBuildResult, TemplateItem } from '../data/templates';
+import type { TemplateDefinition, TemplatePopulateMode } from '../data/templates/types';
 import { getLienzoTypeLabel } from '../i18n/es';
 import {
   createEmptyLienzoState,
@@ -539,7 +549,7 @@ export function convertTemplateToHilo(
  * aplica `paletteRemap` + `remapIds` y centra la caja delimitadora en `anchorCenter`.
  */
 export function buildStandaloneTemplateInsert(
-  template: TemplateItem,
+  template: { buildObjects: () => TemplateBuildResult },
   anchorCenter?: { x: number; y: number }
 ): TemplateBuildResult {
   const built = template.buildObjects();
@@ -597,5 +607,187 @@ export function computeInsertCenterForExistingLienzo(
   return {
     x: Math.round(maxX + 420),
     y: Math.round((minY + maxY) / 2),
+  };
+}
+
+// ============================================================================
+// Motor de instanciación v2 para Plantillas Principales Híbridas (§2.3)
+// ============================================================================
+
+export type InstantiateScope = 'new-hilo' | 'insert-existing';
+
+export interface InstantiatePrincipalOptions {
+  scope: InstantiateScope;
+  now?: number;
+}
+
+export interface InstantiatedHybridResult {
+  nodes: WeaveCardNode[];
+  edges: WeaveEdge[];
+  lienzo: HiloLienzoState;
+  cardLabels: CardLabelDef[];
+  defaultView: ViewLens;
+  defaultMode: HiloViewMode;
+}
+
+/**
+ * Instancia una Plantilla Principal Híbrida aplicando:
+ * 1) Remapeo de paleta Desert Dune en objetos del Lienzo.
+ * 2) Clonación profunda y remapeo de IDs en tarjetas (`card`), propiedades (`prop`), checklists (`chk`) y edges (`edge`).
+ * 3) Remapeo de objetos, sub-IDs y conectores del Lienzo vía `remapIds`.
+ * 4) Política de `originBlockId` según `scope` (C2):
+ *    - `new-hilo`: sin `originBlockId` (`undefined`) para que nuevas tarjetas del usuario entren automáticamente.
+ *    - `insert-existing`: inyecta `originBlockId` fresco (`newId('blk')`) en tarjetas, `hilo-view` y gráficos vinculados.
+ * 5) Clonación profunda de `cardLabels` aisladas del Hilo con IDs frescos (`lbl`).
+ */
+export function instantiatePrincipalTemplate(
+  tpl: TemplateDefinition,
+  mode: TemplatePopulateMode,
+  options: InstantiatePrincipalOptions
+): InstantiatedHybridResult {
+  const now = options.now ?? Date.now();
+
+  if (!tpl.buildHilo) {
+    const built = tpl.buildObjects();
+    const paletteObjects = built.objects.map((o) => remapLienzoObjectColors(o));
+    const { objects, connectors } = remapIds(paletteObjects, built.connectors);
+    return {
+      nodes: [],
+      edges: [],
+      lienzo: {
+        ...createEmptyLienzoState(),
+        objects,
+        connectors,
+      },
+      cardLabels: [],
+      defaultView: tpl.preview.defaultView,
+      defaultMode: tpl.preview.defaultMode,
+    };
+  }
+
+  const raw = tpl.buildHilo(mode, now);
+
+  // 5. Política originBlockId según scope (C2)
+  const insertBlockId = options.scope === 'insert-existing' ? newId('blk') : undefined;
+  const blockMap = new Map<string, string>();
+  const resolveBlockId = (oldId?: string): string | undefined => {
+    if (options.scope === 'new-hilo') return undefined;
+    if (!oldId) return insertBlockId;
+    const existing = blockMap.get(oldId);
+    if (existing) return existing;
+    const created = newId('blk');
+    blockMap.set(oldId, created);
+    return created;
+  };
+
+  // 2. Clonación profunda y sub-IDs en nodes
+  const nodeIdMap = new Map<string, string>();
+  for (const n of raw.nodes) {
+    nodeIdMap.set(n.id, newId('card'));
+  }
+
+  const nodes: WeaveCardNode[] = raw.nodes.map((n) => {
+    const nextOriginBlockId = resolveBlockId(n.originBlockId);
+    const cloned: WeaveCardNode = {
+      ...n,
+      id: nodeIdMap.get(n.id) ?? newId('card'),
+      tags: [...n.tags],
+      media: n.media ? { ...n.media } : undefined,
+      properties: n.properties
+        ? n.properties.map((p) => ({
+            ...p,
+            id: newId('prop'),
+            value: Array.isArray(p.value) ? [...p.value] : p.value,
+            options: p.options ? [...p.options] : undefined,
+          }))
+        : undefined,
+      docTables: n.docTables
+        ? n.docTables.map((tb) => ({
+            ...tb,
+            id: newId('tbl'),
+            headers: [...tb.headers],
+            rows: tb.rows.map((r) => [...r]),
+          }))
+        : undefined,
+      checklist: n.checklist
+        ? n.checklist.map((item) => ({
+            ...item,
+            id: newId('chk'),
+          }))
+        : undefined,
+      createdAt: now,
+      updatedAt: now,
+    };
+    if (nextOriginBlockId !== undefined) {
+      cloned.originBlockId = nextOriginBlockId;
+    } else {
+      delete cloned.originBlockId;
+    }
+    return cloned;
+  });
+
+  // 3. Edges del Mapa (descartando huérfanos)
+  const validNodeIds = new Set(nodes.map((n) => n.id));
+  const edges: WeaveEdge[] = raw.edges
+    .map((e) => ({
+      ...e,
+      id: newId('edge'),
+      source: nodeIdMap.get(e.source) ?? '',
+      target: nodeIdMap.get(e.target) ?? '',
+    }))
+    .filter((e) => validNodeIds.has(e.source) && validNodeIds.has(e.target));
+
+  // 1 & 4. Colores Desert Dune + remapIds en Lienzo
+  const paletteObjects = raw.lienzo.objects.map((o) => remapLienzoObjectColors(o));
+  const remapped = remapIds(paletteObjects, raw.lienzo.connectors);
+
+  const finalObjects: LienzoObject[] = remapped.objects.map((obj) => {
+    const next: LienzoObject = { ...obj };
+
+    if (next.type === 'hilo-card' && next.targetCardId && nodeIdMap.has(next.targetCardId)) {
+      next.targetCardId = nodeIdMap.get(next.targetCardId);
+    }
+
+    if (options.scope === 'new-hilo') {
+      delete next.originBlockId;
+      if (next.chartBinding) {
+        const cleanedBinding = { ...next.chartBinding };
+        delete cleanedBinding.originBlockId;
+        next.chartBinding = cleanedBinding;
+      }
+    } else {
+      if (next.type === 'hilo-view') {
+        next.originBlockId = resolveBlockId(next.originBlockId);
+      } else {
+        delete next.originBlockId;
+      }
+      if (next.chartBinding && next.chartBinding.mode !== 'manual') {
+        next.chartBinding = {
+          ...next.chartBinding,
+          originBlockId: resolveBlockId(next.chartBinding.originBlockId),
+        };
+      }
+    }
+
+    return next;
+  });
+
+  // 6. Etiquetas aisladas del Hilo clonadas con IDs frescos
+  const cardLabels: CardLabelDef[] = cloneCardLabels(raw.cardLabels).map((lbl) => ({
+    ...lbl,
+    id: newId('lbl'),
+  }));
+
+  return {
+    nodes,
+    edges,
+    lienzo: {
+      ...createEmptyLienzoState(),
+      objects: finalObjects,
+      connectors: remapped.connectors,
+    },
+    cardLabels,
+    defaultView: raw.defaultView,
+    defaultMode: raw.defaultMode,
   };
 }

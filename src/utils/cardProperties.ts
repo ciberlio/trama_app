@@ -55,7 +55,8 @@ export function isSystemPropertyType(type: CardPropertyType): boolean {
 export function createDefaultProperty(
   name: string,
   type: CardPropertyType,
-  todayIso: string = new Date().toISOString().slice(0, 10)
+  todayIso: string = new Date().toISOString().slice(0, 10),
+  options?: string[]
 ): CardProperty {
   const trimmed =
     name.trim() || PROPERTY_TYPE_OPTIONS.find((opt) => opt.type === type)?.label || 'Propiedad';
@@ -67,6 +68,11 @@ export function createDefaultProperty(
       type,
     };
   }
+
+  const normalizedOptions =
+    options && options.length > 0
+      ? Array.from(new Set(options.map((o) => o.trim()).filter(Boolean)))
+      : [];
 
   return {
     id: newId('prop'),
@@ -84,7 +90,9 @@ export function createDefaultProperty(
               : '',
     options:
       type === 'select' || type === 'multiselect'
-        ? ['Opción 1', 'Opción 2', 'Opción 3']
+        ? normalizedOptions.length > 0
+          ? normalizedOptions
+          : ['Opción 1', 'Opción 2', 'Opción 3']
         : undefined,
   };
 }
@@ -132,7 +140,7 @@ export function collectTablePropertyColumns(
 
   for (const label of labels) {
     for (const defProp of label.defaultProperties ?? []) {
-      register(defProp.name, defProp.type);
+      register(defProp.name, defProp.type, defProp.options);
     }
   }
 

@@ -8,16 +8,17 @@ import {
   type WorkspaceComment,
 } from '../types/lienzo';
 import { newId, remapIds } from '../utils/ids';
-import type {
-  CardLabelDef,
-  DeckPanelItem,
-  HiloViewMode,
-  ViewLens,
-  WeaveCardNode,
-  WeaveEdge,
-  WeaveSpace,
-  WeaveStroke,
-  WorkspaceState,
+import {
+  cloneCardLabels,
+  type CardLabelDef,
+  type DeckPanelItem,
+  type HiloViewMode,
+  type ViewLens,
+  type WeaveCardNode,
+  type WeaveEdge,
+  type WeaveSpace,
+  type WeaveStroke,
+  type WorkspaceState,
 } from './store';
 
 export type CardPatchOrUpdater =
@@ -396,6 +397,14 @@ export function duplicateHiloOp(
 
   const newHiloId = newId('wv');
   const nodeIdMap: Record<string, string> = {};
+  const originBlockMap: Record<string, string> = {};
+  const remapOriginBlockId = (oldId?: string): string | undefined => {
+    if (!oldId) return undefined;
+    if (!originBlockMap[oldId]) {
+      originBlockMap[oldId] = newId('blk');
+    }
+    return originBlockMap[oldId];
+  };
 
   const clonedNodes: WeaveCardNode[] = src.nodes.map((node) => {
     const nextNodeId = newId('n');
@@ -403,6 +412,7 @@ export function duplicateHiloOp(
     return {
       ...node,
       id: nextNodeId,
+      originBlockId: remapOriginBlockId(node.originBlockId),
       tags: [...node.tags],
       media: node.media ? { ...node.media } : undefined,
       properties: node.properties
@@ -453,8 +463,18 @@ export function duplicateHiloOp(
     if (next.sourceHiloId === src.id) {
       next.sourceHiloId = newHiloId;
     }
-    if (next.chartBinding?.sourceHiloId === src.id) {
-      next.chartBinding = { ...next.chartBinding, sourceHiloId: newHiloId };
+    if (next.originBlockId) {
+      next.originBlockId = remapOriginBlockId(next.originBlockId);
+    }
+    if (next.chartBinding) {
+      const nextBinding = { ...next.chartBinding };
+      if (nextBinding.sourceHiloId === src.id) {
+        nextBinding.sourceHiloId = newHiloId;
+      }
+      if (nextBinding.originBlockId) {
+        nextBinding.originBlockId = remapOriginBlockId(nextBinding.originBlockId);
+      }
+      next.chartBinding = nextBinding;
     }
     return next;
   });
@@ -484,6 +504,11 @@ export function duplicateHiloOp(
           : undefined,
   }));
 
+  const clonedCardLabels =
+    src.cardLabels && src.cardLabels.length > 0
+      ? cloneCardLabels(src.cardLabels).map((lbl) => ({ ...lbl, id: newId('lbl') }))
+      : undefined;
+
   const duplicated: WeaveSpace = {
     ...src,
     id: newHiloId,
@@ -493,6 +518,7 @@ export function duplicateHiloOp(
     edges: clonedEdges,
     strokes: clonedStrokes,
     comments: clonedHiloComments,
+    cardLabels: clonedCardLabels,
     lienzo: clonedLienzo,
   };
 
@@ -601,6 +627,318 @@ export function updateHiloCommentsOp(
     return {
       ...hilo,
       comments: nextComments,
+      updatedAt: now,
+    };
+  });
+}
+
+/**
+ * Fusiona etiquetas entrantes sobre un conjunto base de etiquetas de Hilo (R2-M1):
+ * - Si el nombre no existe (case-insensitive), agrega la etiqueta clonada.
+ * - Si ya existe una homónima, conserva su `id` y `color` y fusiona sus `defaultProperties`
+ *   deduplicando por `name.toLowerCase()` y uniendo `options`.
+ */
+export function mergeHiloCardLabels(
+  baseLabels: CardLabelDef[],
+  incomingLabels: CardLabelDef[]
+): CardLabelDef[] {
+  const result = cloneCardLabels(baseLabels);
+  const indexByName = new Map<string, number>();
+  result.forEach((lbl, idx) => {
+    const key = lbl.name.trim().toLowerCase();
+    if (key && !indexByName.has(key)) {
+      indexByName.set(key, idx);
+    }
+  });
+
+  for (const rawInc of incomingLabels) {
+    const inc = cloneCardLabels([rawInc])[0];
+    const key = inc.name.trim().toLowerCase();
+    if (!key) continue;
+
+    const existingIdx = indexByName.get(key);
+    if (existingIdx === undefined) {
+      indexByName.set(key, result.length);
+      result.push(inc);
+      continue;
+    }
+
+    const existing = result[existingIdx];
+    const incProps = inc.defaultProperties ?? [];
+    if (incProps.length === 0) continue;
+
+    const mergedProps = existing.defaultProperties
+      ? existing.defaultProperties.map((p) => ({
+          ...p,
+          ...(p.options ? { options: [...p.options] } : {}),
+        }))
+      : [];
+    const propIdxByName = new Map<string, number>();
+    mergedProps.forEach((p, idx) => {
+      const pKey = p.name.trim().toLowerCase();
+      if (pKey && !propIdxByName.has(pKey)) {
+        propIdxByName.set(pKey, idx);
+      }
+    });
+
+    for (const defProp of incProps) {
+      const pKey = defProp.name.trim().toLowerCase();
+      if (!pKey) continue;
+      const pIdx = propIdxByName.get(pKey);
+      if (pIdx === undefined) {
+        propIdxByName.set(pKey, mergedProps.length);
+        mergedProps.push({
+          ...defProp,
+          ...(defProp.options ? { options: [...defProp.options] } : {}),
+        });
+      } else if (defProp.options && defProp.options.length > 0) {
+        const currentProp = mergedProps[pIdx];
+        mergedProps[pIdx] = {
+          ...currentProp,
+          options: Array.from(
+            new Set([...(currentProp.options ?? []), ...defProp.options])
+          ),
+        };
+      }
+    }
+
+    result[existingIdx] = {
+      ...existing,
+      defaultProperties: mergedProps.length > 0 ? mergedProps : existing.defaultProperties,
+    };
+  }
+
+  return result;
+}
+
+/**
+ * Actualiza las etiquetas aisladas de un Hilo (`weave.cardLabels`, C1).
+ */
+export function setHiloCardLabelsOp(
+  state: WorkspaceState,
+  hiloId: string,
+  updater: CardLabelDef[] | ((prev: CardLabelDef[]) => CardLabelDef[]),
+  now: number = Date.now()
+): WorkspaceState {
+  return updateHiloById(state, hiloId, (hilo) => {
+    const base = hilo.cardLabels ?? state.cardLabels;
+    const next = typeof updater === 'function' ? updater(base) : updater;
+    if (next === hilo.cardLabels) return hilo;
+    return {
+      ...hilo,
+      cardLabels: cloneCardLabels(next),
+      updatedAt: now,
+    };
+  });
+}
+
+export interface HybridTemplateInsertPayload {
+  nodes: WeaveCardNode[];
+  edges: WeaveEdge[];
+  lienzo: HiloLienzoState;
+  cardLabels: CardLabelDef[];
+}
+
+export interface InsertHybridTemplateOptions {
+  viewportCenter?: { x: number; y: number };
+  now?: number;
+}
+
+export interface HybridTemplateInsertReceipt {
+  hiloId: string;
+  cardIds: string[];
+  edgeIds: string[];
+  objectIds: string[];
+  connectorIds: string[];
+  /** Conserva exactamente `undefined` si `targetHilo.cardLabels` era `undefined` (R2-m1). */
+  prevCardLabels: CardLabelDef[] | undefined;
+}
+
+function computeLienzoCenterForInsert(existingObjects: LienzoObject[]): { x: number; y: number } {
+  if (existingObjects.length === 0) {
+    return { x: 460, y: 300 };
+  }
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const o of existingObjects) {
+    if (o.x + o.width > maxX) maxX = o.x + o.width;
+    if (o.y < minY) minY = o.y;
+    if (o.y + o.height > maxY) maxY = o.y + o.height;
+  }
+  return {
+    x: Math.round(maxX + 420),
+    y: Math.round((minY + maxY) / 2),
+  };
+}
+
+function shiftObjectsToCenter(
+  objects: LienzoObject[],
+  targetCenter: { x: number; y: number }
+): LienzoObject[] {
+  if (objects.length === 0) return [];
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const o of objects) {
+    if (o.x < minX) minX = o.x;
+    if (o.y < minY) minY = o.y;
+    if (o.x + o.width > maxX) maxX = o.x + o.width;
+    if (o.y + o.height > maxY) maxY = o.y + o.height;
+  }
+  const bboxCenterX = (minX + maxX) / 2;
+  const bboxCenterY = (minY + maxY) / 2;
+  const dx = Math.round(targetCenter.x - bboxCenterX);
+  const dy = Math.round(targetCenter.y - bboxCenterY);
+  if (dx === 0 && dy === 0) return objects;
+  return objects.map((o) => ({
+    ...o,
+    x: o.x + dx,
+    y: o.y + dy,
+    ...(o.points ? { points: o.points.map((pt) => ({ x: pt.x + dx, y: pt.y + dy })) } : {}),
+  }));
+}
+
+/**
+ * Inserta atómicamente una plantilla híbrida (tarjetas + edges + etiquetas aisladas + Lienzo)
+ * dentro de un Hilo existente sin sobrescribir ni contaminar `state.cardLabels` global (A3 / R2-M1 / R2-m1).
+ */
+export function insertHybridTemplateIntoHiloOp(
+  state: WorkspaceState,
+  hiloId: string,
+  payload: HybridTemplateInsertPayload,
+  options: InsertHybridTemplateOptions = {}
+): { state: WorkspaceState; receipt: HybridTemplateInsertReceipt | null } {
+  const targetHilo = state.weaves.find((w) => w.id === hiloId);
+  if (!targetHilo) return { state, receipt: null };
+
+  const now = options.now ?? Date.now();
+  const prevCardLabels =
+    targetHilo.cardLabels !== undefined ? cloneCardLabels(targetHilo.cardLabels) : undefined;
+
+  const existingNodeIds = new Set(targetHilo.nodes.map((n) => n.id));
+  const nodeOffsetY =
+    targetHilo.nodes.length > 0
+      ? Math.max(...targetHilo.nodes.map((n) => n.y)) + 220
+      : 0;
+
+  const addedNodes: WeaveCardNode[] = payload.nodes
+    .filter((n) => !existingNodeIds.has(n.id))
+    .map((n) => ({
+      ...n,
+      y: n.y + nodeOffsetY,
+      createdAt: n.createdAt ?? now,
+      updatedAt: now,
+    }));
+
+  const existingEdgeIds = new Set(targetHilo.edges.map((e) => e.id));
+  const validNodeIds = new Set([
+    ...targetHilo.nodes.map((n) => n.id),
+    ...addedNodes.map((n) => n.id),
+  ]);
+  const addedEdges: WeaveEdge[] = payload.edges.filter(
+    (e) => !existingEdgeIds.has(e.id) && validNodeIds.has(e.source) && validNodeIds.has(e.target)
+  );
+
+  const currentLienzo = targetHilo.lienzo ?? createEmptyLienzoState();
+  const targetCenter =
+    options.viewportCenter ?? computeLienzoCenterForInsert(currentLienzo.objects);
+  const existingObjIds = new Set(currentLienzo.objects.map((o) => o.id));
+  const freshObjects = payload.lienzo.objects.filter((o) => !existingObjIds.has(o.id));
+  const shiftedObjects = shiftObjectsToCenter(freshObjects, targetCenter);
+
+  const existingConnIds = new Set(currentLienzo.connectors.map((c) => c.id));
+  const freshConnectors = payload.lienzo.connectors.filter((c) => !existingConnIds.has(c.id));
+
+  const batchCommands: LienzoCommand[] = [];
+  if (shiftedObjects.length > 0) {
+    batchCommands.push({ type: 'addObjects', objects: shiftedObjects });
+  }
+  for (const connector of freshConnectors) {
+    batchCommands.push({ type: 'addConnector', connector });
+  }
+
+  const nextLienzo =
+    batchCommands.length > 0
+      ? applyLienzoCommand(currentLienzo, { type: 'batch', commands: batchCommands })
+      : currentLienzo;
+
+  const nextCardLabels =
+    payload.cardLabels.length > 0
+      ? mergeHiloCardLabels(targetHilo.cardLabels ?? state.cardLabels, payload.cardLabels)
+      : targetHilo.cardLabels;
+
+  const nextState = updateHiloById(state, hiloId, (hilo) => ({
+    ...hilo,
+    nodes: addedNodes.length > 0 ? [...hilo.nodes, ...addedNodes] : hilo.nodes,
+    edges: addedEdges.length > 0 ? [...hilo.edges, ...addedEdges] : hilo.edges,
+    cardLabels: nextCardLabels,
+    lienzo: nextLienzo,
+    updatedAt: now,
+  }));
+
+  return {
+    state: nextState,
+    receipt: {
+      hiloId,
+      cardIds: addedNodes.map((n) => n.id),
+      edgeIds: addedEdges.map((e) => e.id),
+      objectIds: shiftedObjects.map((o) => o.id),
+      connectorIds: freshConnectors.map((c) => c.id),
+      prevCardLabels,
+    },
+  };
+}
+
+/**
+ * Revierte atómicamente una inserción híbrida en un Hilo existente,
+ * restaurando `prevCardLabels` exacto (incluido `undefined`, R2-m1).
+ */
+export function revertHybridTemplateInsertOp(
+  state: WorkspaceState,
+  receipt: HybridTemplateInsertReceipt,
+  now: number = Date.now()
+): WorkspaceState {
+  const cardIdSet = new Set(receipt.cardIds);
+  const edgeIdSet = new Set(receipt.edgeIds);
+  const objIdSet = new Set(receipt.objectIds);
+  const connIdSet = new Set(receipt.connectorIds);
+
+  return updateHiloById(state, receipt.hiloId, (hilo) => {
+    const nextNodes =
+      cardIdSet.size > 0 ? hilo.nodes.filter((n) => !cardIdSet.has(n.id)) : hilo.nodes;
+    const nextEdges =
+      edgeIdSet.size > 0 || cardIdSet.size > 0
+        ? hilo.edges.filter(
+            (e) =>
+              !edgeIdSet.has(e.id) && !cardIdSet.has(e.source) && !cardIdSet.has(e.target)
+          )
+        : hilo.edges;
+
+    const currentLienzo = hilo.lienzo ?? createEmptyLienzoState();
+    const removedObjects = currentLienzo.objects.filter((o) => objIdSet.has(o.id));
+    const removedConnectors = currentLienzo.connectors.filter((c) => connIdSet.has(c.id));
+    const revertCommands: LienzoCommand[] = [
+      ...removedConnectors.map((connector) => ({ type: 'removeConnector' as const, connector })),
+      ...(removedObjects.length > 0
+        ? [{ type: 'removeObjects' as const, objects: removedObjects }]
+        : []),
+    ];
+    const nextLienzo =
+      revertCommands.length > 0
+        ? applyLienzoCommand(currentLienzo, { type: 'batch', commands: revertCommands })
+        : currentLienzo;
+
+    return {
+      ...hilo,
+      nodes: nextNodes,
+      edges: nextEdges,
+      cardLabels:
+        receipt.prevCardLabels !== undefined
+          ? cloneCardLabels(receipt.prevCardLabels)
+          : undefined,
+      lienzo: nextLienzo,
       updatedAt: now,
     };
   });

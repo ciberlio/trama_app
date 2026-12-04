@@ -116,6 +116,7 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
   onRestoreHilo,
 }) => {
   const folder = hilo ? folders.find((f) => f.id === hilo.folderId) ?? null : null;
+  const effectiveCardLabels = hilo?.cardLabels ?? cardLabels;
   const lienzo = hilo?.lienzo ?? createEmptyLienzoState();
   const bodyW = Math.max(240, portal.width - 16);
   const bodyH = Math.max(150, portal.height - 54);
@@ -162,7 +163,7 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
         hilo={hilo}
         allWeaves={allWeaves}
         folders={folders}
-        cardLabels={cardLabels}
+        cardLabels={effectiveCardLabels}
         deckPanels={deckPanels}
         readOnly
         compact
@@ -172,7 +173,7 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
         onRestoreHilo={noop}
       />
     );
-  }, [hilo, allWeaves, folders, cardLabels, deckPanels]);
+  }, [hilo, allWeaves, folders, effectiveCardLabels, deckPanels]);
 
   const syntheticViewObj: LienzoObject | null = useMemo(() => {
     if (!hilo || portal.mode === 'lienzo') return null;
@@ -339,7 +340,7 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
                       onUpdate={noop}
                       renderLiveBlock={readOnlyLiveBlock}
                       hiloNodes={hilo.nodes}
-                      cardLabels={cardLabels}
+                      cardLabels={effectiveCardLabels}
                     />
                   ))}
                 </div>
@@ -357,7 +358,7 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
                 hilo={hilo}
                 allWeaves={allWeaves}
                 folders={folders}
-                cardLabels={cardLabels}
+                cardLabels={effectiveCardLabels}
                 deckPanels={deckPanels}
                 readOnly
                 compact

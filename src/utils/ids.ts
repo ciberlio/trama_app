@@ -44,11 +44,31 @@ export function cloneAndRemapObject(
   if (obj.columnOrder) {
     cloned.columnOrder = [...obj.columnOrder];
   }
+  if (obj.visibleColumns) {
+    cloned.visibleColumns = [...obj.visibleColumns];
+  }
+  if (obj.filterLabels) {
+    cloned.filterLabels = [...obj.filterLabels];
+  }
+  if (obj.deckSubViews) {
+    cloned.deckSubViews = [...obj.deckSubViews];
+  }
+  if (obj.flowchartArrowDirs) {
+    cloned.flowchartArrowDirs = [...obj.flowchartArrowDirs];
+  }
+  if (obj.chartSeriesLabels) {
+    cloned.chartSeriesLabels = [obj.chartSeriesLabels[0], obj.chartSeriesLabels[1]];
+  }
   if (obj.chartData) {
     cloned.chartData = obj.chartData.map((d) => ({ ...d }));
   }
   if (obj.chartBinding) {
-    cloned.chartBinding = { ...obj.chartBinding };
+    cloned.chartBinding = {
+      ...obj.chartBinding,
+      ...(obj.chartBinding.filterLabels
+        ? { filterLabels: [...obj.chartBinding.filterLabels] }
+        : {}),
+    };
   }
   if (obj.points) {
     cloned.points = obj.points.map((pt) => ({ ...pt }));

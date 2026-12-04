@@ -165,9 +165,9 @@ export const ES = {
   'landing.pillar.entramado.title': 'Entramado y Carpetas',
   'landing.pillar.entramado.desc':
     'Organiza todos tus Hilos por Carpetas y visualiza sus relaciones globales desde el Entramado en el Hub.',
-  'landing.pillar.bolsillo.title': 'Bolsillo y 102 Plantillas',
+  'landing.pillar.bolsillo.title': 'Bolsillo y 54 Plantillas',
   'landing.pillar.bolsillo.desc':
-    'Guarda tarjetas o bloques en tu Bolsillo para reutilizarlos entre Hilos y arranca proyectos desde 102 plantillas.',
+    'Guarda tarjetas o bloques en tu Bolsillo para reutilizarlos entre Hilos y arranca proyectos desde 54 plantillas curadas.',
   'landing.ctaTitle': 'Tu espacio local listo para trabajar',
   'landing.ctaSubtitle': 'Todos tus Hilos, Carpetas y archivos permanecen en tu navegador sin registros ni suscripciones.',
 
@@ -186,10 +186,10 @@ export const ES = {
     'Aquí visualizarás tus Carpetas como marcos, arrastrarás Hilos y trazarás conexiones entre proyectos.',
   'hub.entramado.badge': 'Vista panorámica',
   'hub.entramado.summary': '{hilos} Hilos activos en {folders} Carpetas.',
-  'hub.plantillas.title': 'Catálogo de 102 Plantillas',
+  'hub.plantillas.title': 'Catálogo de 54 Plantillas',
   'hub.plantillas.subtitle':
-    'Crea un Hilo nuevo convirtiendo bloques en tarjetas vivas o inserta estructuras directamente en un Lienzo.',
-  'hub.plantillas.badge': '102 estructuras listas',
+    '21 Plantillas Principales Híbridas (Hilo + Lienzo sincronizados) y 33 Secundarias visuales listas para usar.',
+  'hub.plantillas.badge': '54 estructuras curadas',
   'hub.plantillas.createBlank': 'Crear Hilo en blanco',
 
   // Espacio de Hilo (SpacePage)
@@ -304,8 +304,8 @@ export const ES = {
   'lienzo.present.next': 'Siguiente',
   'lienzo.present.exit': 'Salir',
   'lienzo.templates.insertBtn': 'Insertar plantilla →',
-  'lienzo.templates.stubTitle': 'Catálogo de Plantillas (Etapa 3c)',
-  'lienzo.templates.stubBody': 'La galería de 102 plantillas estándar M de TRAMA se conectará en la Etapa 3c.',
+  'lienzo.templates.stubTitle': 'Catálogo de Plantillas',
+  'lienzo.templates.stubBody': 'Explora las 54 plantillas curadas de TRAMA para insertar marcos visuales o estructuras híbridas.',
   'lienzo.overview.title': 'Resumen',
   'lienzo.overview.toggle': 'Mostrar u ocultar resumen',
   'lienzo.overview.navigateHint': 'Haz clic o arrastra para navegar el Lienzo',
@@ -467,6 +467,9 @@ export const ES = {
   'lienzo.chart.colLabel': 'Etiqueta',
   'lienzo.chart.colValue': 'Valor',
   'lienzo.chart.colSeries2': 'Serie 2',
+  'lienzo.chart.secondSeries': '2.ª serie',
+  'lienzo.chart.series1Default': 'Serie 1',
+  'lienzo.chart.series2Default': 'Serie 2',
   'lienzo.chart.defaultTarget': 'Meta',
 
   // Lienzo — Diagramas y Procesos
@@ -654,6 +657,14 @@ export const ES = {
   'lienzo.add.liveGallery': 'Galería',
   'lienzo.add.liveDeck': 'Deck',
   'lienzo.live.unscheduledCount': '{count} sin fecha',
+  'lienzo.live.collapse': 'Plegar',
+  'lienzo.live.expand': 'Desplegar',
+  'lienzo.live.collapseAll': 'Plegar todo',
+  'lienzo.live.expandAll': 'Desplegar todo',
+  'lienzo.live.openDoc': 'Abrir documento',
+  'lienzo.live.propsCount': '{count} props',
+  'table.addSelectOption': '+ Nueva opción...',
+  'table.newOptionPlaceholder': 'Nueva opción...',
   'lienzo.props.liveTargetCard': 'Tarjeta vinculada',
   'lienzo.props.liveTargetHilo': 'Hilo referenciado',
   'lienzo.props.selectCard': 'Selecciona una tarjeta...',
@@ -674,11 +685,22 @@ export const ES = {
   'pocket.badge.card': 'Tarjeta',
   'pocket.badge.lienzo': 'Lienzo',
 
-  // Plantillas y Diálogo P6 (Etapa 3c)
-  'templates.searchPlaceholder': 'Buscar entre {count} plantillas...',
+  // Plantillas, Vista Previa y Opción B (Catálogo Curado v2)
+  'templates.searchPlaceholder': 'Buscar entre {count} plantillas por título, pilar o propiedad...',
   'templates.allGroups': 'Todas',
   'templates.group.standard': 'Estándar',
   'templates.group.specialty': 'Especialidades e industria',
+  'templates.tier.all': 'Todas ({count})',
+  'templates.tier.principal': 'Principales ({count})',
+  'templates.tier.secundaria': 'Secundarias ({count})',
+  'templates.section.principals': 'Plantillas Principales',
+  'templates.section.principalsDesc':
+    'Híbridas completas: base operativa (tarjetas, propiedades y etiquetas aisladas) + Lienzo sincronizado.',
+  'templates.section.secondaries': 'Complementarias y Visuales',
+  'templates.section.secondariesDesc':
+    'Marcos rápidos, diagramas y lienzos visuales listos para inserción directa.',
+  'templates.badge.principalHybrid': 'Principal Híbrida',
+  'templates.badge.secondaryVisual': 'Visual',
   'templates.allCategories': 'Todas las categorías',
   'templates.includesLabel': 'Incluye',
   'templates.clearFilters': 'Limpiar filtros',
@@ -687,9 +709,43 @@ export const ES = {
   'templates.createHilo': 'Crear Hilo',
   'templates.insertInHilo': 'Insertar en Hilo',
   'templates.insertHere': 'Insertar en el Lienzo',
+  'templates.previewBtn': 'Vista previa',
+  'templates.configureBtn': 'Configurar y usar',
   'templates.modalTitle': 'Insertar plantilla en el Lienzo',
-  'templates.modalSubtitle': 'Los bloques se insertan de forma autónoma en el centro de tu vista actual sin modificar las tarjetas de Vistas.',
+  'templates.modalSubtitle':
+    'Inserta marcos visuales en tu vista actual o suma una Plantilla Principal Híbrida con tarjetas y bloques vivos a este Hilo.',
   'templates.insertedToast': 'Plantilla insertada: {title}',
+  'templates.hybridInsertedToast': 'Plantilla híbrida sumada: {title} (+{cards} tarjetas)',
+  'templates.hybridRevertedToast': 'Inserción híbrida revertida',
+  'templates.preview.defaultView': 'Vista recomendada: {view}',
+  'templates.preview.hiloColTitle': 'Base operativa (Hilo)',
+  'templates.preview.hiloColDesc':
+    '{sample} tarjetas de ejemplo ({skeleton} en estructura mínima) y etiquetas aisladas para este Hilo.',
+  'templates.preview.keyPropsLabel': 'Propiedades clave',
+  'templates.preview.lienzoColTitle': 'Espacio visual (Lienzo)',
+  'templates.preview.lienzoColDesc':
+    'Bloques vivos, gráficos vinculados y zonas curadas sincronizadas con tus tarjetas.',
+  'templates.preview.actionLabel': 'Destino',
+  'templates.preview.actionNewHilo': 'Crear Hilo nuevo',
+  'templates.preview.actionExistingHilo': 'Insertar en Hilo existente',
+  'templates.preview.targetHiloLabel': 'Hilo destino',
+  'templates.preview.populateLabel': 'Contenido inicial',
+  'templates.preview.modeSample': 'Con ejemplo realista ({count} tarjetas)',
+  'templates.preview.modeSkeleton': 'Solo estructura mínima ({count} tarjetas)',
+  'templates.preview.optionBLabel': 'Modo de inserción en el Hilo',
+  'templates.preview.optionBVisualOnly': 'Solo capa visual en Lienzo',
+  'templates.preview.optionBVisualOnlyDesc':
+    'Agrega el marco visual estático al Lienzo sin crear tarjetas ni tocar etiquetas del Hilo.',
+  'templates.preview.optionBHybrid': 'Sumar tarjetas, etiquetas y Lienzo al Hilo actual',
+  'templates.preview.optionBHybridDesc':
+    'Inserta las tarjetas y bloques vivos filtrados en este Hilo sin afectar a otros Hilos.',
+  'templates.preview.confirmCreate': 'Crear Hilo',
+  'templates.preview.confirmInsertVisual': 'Insertar solo en Lienzo',
+  'templates.preview.confirmInsertHybrid': 'Sumar al Hilo y abrir Lienzo',
+  'templates.preview.confirmInsertHybridHere': 'Sumar a este Hilo',
+  'templates.secondaryPreview.objectsCount': '{objects} objetos · {connectors} conectores',
+  'templates.secondaryPreview.desc':
+    'Plantilla visual liviana lista para insertar directamente en un Lienzo o crear un Hilo nuevo.',
   'templates.p6.title': 'Configurar bloques convertibles',
   'templates.p6.subtitle': 'Esta plantilla contiene bloques estructurados. Elige cuáles convertir en Tarjetas vivas del Hilo (visibles en Vistas y sincronizadas en el Lienzo):',
   'templates.p6.hiloTitleLabel': 'Nombre del Hilo',
@@ -821,23 +877,20 @@ export function getViewLabel(view: ViewLens | 'lienzo'): string {
 }
 
 export const TEMPLATE_CATEGORY_LABELS_ES: Record<string, string> = {
-  workspaces: 'Espacios de trabajo',
+  // 6 Pilares Principales
   'project-management': 'Gestión de proyectos',
+  'operations-accounting': 'Operaciones y contabilidad',
+  'architecture-design': 'Arquitectura y diseño',
+  'construction-site': 'Obra y sitio',
+  'crews-inventory': 'Cuadrillas e inventario',
+  'legal-docs': 'Legales y documentación',
+  // 6 Subcategorías Secundarias
   'strategy-business': 'Estrategia y negocio',
-  'operations-process': 'Operaciones y procesos',
-  'product-design': 'Producto y diseño',
-  'marketing-sales': 'Marketing y ventas',
-  'finance-accounting': 'Finanzas y contabilidad',
-  research: 'Investigación',
-  'meetings-agile': 'Reuniones y ágil',
-  education: 'Educación',
-  brainstorming: 'Lluvia de ideas',
-  'personal-life': 'Personal y vida',
-  legal: 'Legal',
-  'real-estate': 'Bienes raíces',
-  manufacturing: 'Manufactura',
-  'logistics-supply': 'Logística y cadena de suministro',
-  construction: 'Construcción',
+  'diagrams-process': 'Diagramas y procesos',
+  'ideation-meetings': 'Ideación y reuniones',
+  'product-research': 'Producto, UX e investigación',
+  'commercial-marketing': 'Comercial y marketing',
+  'other-visual': 'Inmobiliaria, logística y personal',
 };
 
 export const TEMPLATE_INCLUDE_LABELS_ES: Record<string, string> = {

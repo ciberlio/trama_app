@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
-import type { WeaveCardNode, WeaveEdge, WeaveStroke, WorkspaceState } from '../data/store';
+import type {
+  CardLabelDef,
+  WeaveCardNode,
+  WeaveEdge,
+  WeaveStroke,
+  WorkspaceState,
+} from '../data/store';
 import { t } from '../i18n/es';
 import type { HiloLienzoState, WorkspaceComment } from '../types/lienzo';
 import {
@@ -27,7 +33,12 @@ export interface BackupImportModalProps {
     nodes: WeaveCardNode[],
     edges?: WeaveEdge[],
     lienzo?: HiloLienzoState,
-    extra?: { strokes?: WeaveStroke[]; comments?: WorkspaceComment[]; description?: string }
+    extra?: {
+      strokes?: WeaveStroke[];
+      comments?: WorkspaceComment[];
+      description?: string;
+      cardLabels?: CardLabelDef[];
+    }
   ) => void;
   onClose: () => void;
 }
@@ -132,6 +143,7 @@ export function BackupImportModal({
             strokes: hiloResult.strokes,
             comments: hiloResult.comments,
             description: hiloResult.description,
+            cardLabels: hiloResult.cardLabels,
           }
         );
         setStatusMsg({ kind: 'ok', text: hiloResult.fidelityNotice });
@@ -193,7 +205,12 @@ export function BackupImportModal({
         });
         return;
       }
-      onImportMindWeaverCardsHilo(res.title, res.nodes, res.edges, res.lienzo);
+      onImportMindWeaverCardsHilo(res.title, res.nodes, res.edges, res.lienzo, {
+        strokes: res.strokes,
+        comments: res.comments,
+        description: res.description,
+        cardLabels: res.cardLabels,
+      });
       setStatusMsg({
         kind: 'ok',
         text: `Hilo «${res.title}» creado. ${res.fidelityNotice}`,

@@ -58,7 +58,7 @@ import {
   Workflow,
   X,
 } from 'lucide-react';
-import { invertLienzoCommand } from '../../data/workspaceOps';
+import { invertLienzoCommand, type HybridTemplateInsertPayload } from '../../data/workspaceOps';
 import type {
   CardLabelDef,
   DeckPanelItem,
@@ -153,6 +153,11 @@ export interface LienzoWorkspaceProps {
   onPromoteToCard?: (obj: LienzoObject) => PromoteToCardResult | null;
   // Etapa 3b universal Bolsillo
   onSaveToPocket?: (obj: LienzoObject) => void;
+  // Punto 1 (R2-M4): Inserción Opción B Modo 2 (híbrida atómica en el Hilo actual)
+  onInsertHybridIntoHilo?: (
+    payload: HybridTemplateInsertPayload,
+    templateTitle: string
+  ) => void;
 }
 
 type ToolMode = 'select' | 'pan' | 'draw' | 'erase' | 'connect' | 'comment';
@@ -253,6 +258,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       onRestoreHilo,
       onPromoteToCard,
       onSaveToPocket,
+      onInsertHybridIntoHilo,
     },
     ref
   ) {
@@ -3021,7 +3027,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
               </div>
             )}
 
-            {/* Modal lazy de 102 Plantillas (inserción standalone sin tocar hilo.nodes) */}
+            {/* Modal lazy de 54 Plantillas (inserción visual standalone o híbrida Opción B) */}
             {templatesModalOpen && (() => {
               const PlantillasGalleryComp = LazyPlantillasGallery.getComponent(templatesRetryNonce);
               return (
@@ -3063,6 +3069,14 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                         setTemplatesModalOpen(false);
                         showToast(t('templates.insertedToast', { title: templateTitle }));
                       }}
+                      onInsertHybridIntoHilo={
+                        onInsertHybridIntoHilo
+                          ? (payload, templateTitle) => {
+                              setTemplatesModalOpen(false);
+                              onInsertHybridIntoHilo(payload, templateTitle);
+                            }
+                          : undefined
+                      }
                       onClose={() => setTemplatesModalOpen(false)}
                     />
                   </Suspense>

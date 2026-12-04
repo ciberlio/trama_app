@@ -52,6 +52,7 @@ export interface ChartBinding {
   mode: ChartBindingMode;
   sourceHiloId?: string;
   originBlockId?: string;
+  filterLabels?: string[];
 }
 
 export type ConnectorKind = 'arrow' | 'branch';
@@ -208,6 +209,7 @@ export interface LienzoObject {
   diagramKind?: string;
   chartKind?: ChartKind;
   chartData?: ChartDatum[];
+  chartSeriesLabels?: [string, string];
   chartBinding?: ChartBinding;
   processNodes?: ProcessNode[];
   processEdges?: ProcessEdge[];
@@ -220,6 +222,8 @@ export interface LienzoObject {
   deckSubViews?: DeckLivePanelKind[];
   sourceHiloId?: string;
   originBlockId?: string;
+  filterLabels?: string[];
+  visibleColumns?: string[];
   groupBy?: HiloKanbanGroupBy;
   columnOrder?: string[];
   targetCardId?: string;

@@ -1,0 +1,444 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createInitialWorkspaceState,
+  migrateWorkspace,
+  type WeaveSpace,
+} from '../../store';
+import { insertHybridTemplateIntoHiloOp } from '../../workspaceOps';
+import {
+  PRINCIPAL_TEMPLATES,
+  SECONDARY_TEMPLATES,
+  TEMPLATES_V2,
+} from '../catalog';
+import { makeCard } from '../builders';
+import { computeBoundChartData } from '../../../utils/chartBinding';
+import { buildTramaBackupPayload } from '../../../utils/exporters';
+import { exportHiloCompleteJson, parseHiloImportFile } from '../../../utils/hiloImporters';
+import { instantiatePrincipalTemplate } from '../../../utils/templateToHilo';
+
+const RETIRED_IDS = new Set([
+  // 26 Absorbidos
+  'project-command-center',
+  'agile-sprint-workspace',
+  'kanban-board',
+  'project-timeline',
+  'risk-register',
+  'raci-matrix',
+  'project-charter',
+  'budget-vs-actual',
+  'cash-flow-forecast',
+  'expense-report',
+  'invoice-tracker',
+  'month-end-close',
+  'project-bid',
+  'sop',
+  'build-phases',
+  'punch-list',
+  'site-safety-plan',
+  'subcontractor-tracker',
+  'bill-of-materials',
+  'warehouse-layout',
+  'fleet-schedule',
+  'contract-review',
+  'matter-tracker',
+  'compliance-checklist',
+  'due-diligence',
+  'case-timeline',
+  // 43 Podados
+  'team-kanban',
+  'sales-pipeline-hq',
+  'okr-metrics-dashboard',
+  'campaign-command',
+  'product-launch-workspace',
+  'data-hub',
+  'now-next-later',
+  'pros-cons',
+  'daily-standup',
+  'start-stop-continue',
+  '4-ls-retro',
+  'sailboat-retro',
+  'mad-sad-glad',
+  'daily-plan',
+  'meal-planner',
+  'grocery-list',
+  'yearly-goals',
+  'travel-planner',
+  'moving-checklist',
+  'gratitude-journal',
+  'lesson-plan',
+  'kwl-chart',
+  'frayer-model',
+  'cornell-notes',
+  'exit-ticket',
+  'storyboard',
+  'stakeholder-grid',
+  'pestle-analysis',
+  'porters-five-forces',
+  'kpi-tracker',
+  'rice-prioritization',
+  'moscow-prioritization',
+  'marketing-funnel',
+  'literature-review',
+  'research-poster',
+  'property-listing',
+  'buyer-needs',
+  'production-plan',
+  'process-flow',
+  '5s-audit',
+  'quality-control-plan',
+  'supply-chain-map',
+  'route-plan',
+]);
+
+const LABEL_SELECT_ALIGNMENT: Record<string, string> = {
+  'pm-project-lifecycle': 'Macro-fase',
+  'pm-raid-decisions': 'Tipo RAID',
+  'ops-construction-budget': 'Rubro Costo',
+  'arch-building-catalog': 'Subsistema',
+  'crew-capacity-planner': 'Disponibilidad',
+};
+
+describe('Catálogo Modular Plantillas v2 (completo B0–B3)', () => {
+  it('contiene exactamente 54 plantillas (21 Principales + 33 Secundarias) sin IDs retirados ni duplicados', () => {
+    expect(PRINCIPAL_TEMPLATES).toHaveLength(21);
+    expect(SECONDARY_TEMPLATES).toHaveLength(33);
+    expect(TEMPLATES_V2).toHaveLength(54);
+    const ids = new Set<string>();
+    for (const tpl of TEMPLATES_V2) {
+      expect(ids.has(tpl.id)).toBe(false);
+      expect(RETIRED_IDS.has(tpl.id)).toBe(false);
+      ids.add(tpl.id);
+    }
+    for (const sec of SECONDARY_TEMPLATES) {
+      expect(sec.tier).toBe('secundaria');
+      expect(sec.profile).toBe('canvas');
+      const built = sec.buildObjects();
+      expect(built.objects.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('cumple prohibiciones globales (0 OPEX, 0 Retención %, 0 prop Vencimiento/Fecha Pago, 0 =SUM)', () => {
+    const fixedNow = 1_760_000_000_000;
+    for (const tpl of TEMPLATES_V2) {
+      const serializedParts: string[] = [tpl.title, tpl.description, JSON.stringify(tpl.buildObjects())];
+      if (tpl.buildHilo) {
+        const sample = tpl.buildHilo('sample', fixedNow);
+        const skeleton = tpl.buildHilo('skeleton', fixedNow);
+        serializedParts.push(JSON.stringify(sample), JSON.stringify(skeleton));
+
+        for (const payload of [sample, skeleton]) {
+          for (const lbl of payload.cardLabels) {
+            for (const dp of lbl.defaultProperties ?? []) {
+              const lower = dp.name.trim().toLowerCase();
+              expect(lower).not.toBe('vencimiento');
+              expect(lower).not.toBe('fecha pago');
+              expect(lower).not.toContain('retención');
+            }
+          }
+          for (const node of payload.nodes) {
+            for (const p of node.properties ?? []) {
+              const lower = p.name.trim().toLowerCase();
+              expect(lower).not.toBe('vencimiento');
+              expect(lower).not.toBe('fecha pago');
+              expect(lower).not.toContain('retención');
+            }
+          }
+        }
+      }
+      const haystack = serializedParts.join('\n');
+      expect(haystack).not.toMatch(/\bOPEX\b/i);
+      expect(haystack).not.toMatch(/Retenci[oó]n\s*%/i);
+      expect(haystack).not.toMatch(/=SUM\s*\(/i);
+    }
+  });
+
+  it('valida instanciación (sample + skeleton, new-hilo + insert-existing), contención frame/sticky y alineación label↔select en todas las Principales presentes', () => {
+    const fixedNow = 1_760_000_000_000;
+    for (const tpl of PRINCIPAL_TEMPLATES) {
+      expect(tpl.tier).toBe('principal');
+      expect(tpl.profile).toBe('hybrid');
+      expect(typeof tpl.buildHilo).toBe('function');
+
+      // Fallback Solo Lienzo siempre tiene objetos
+      expect(tpl.buildObjects().objects.length).toBeGreaterThan(0);
+
+      for (const mode of ['sample', 'skeleton'] as const) {
+        const asNew = instantiatePrincipalTemplate(tpl, mode, { scope: 'new-hilo', now: fixedNow });
+        const expectedCount =
+          mode === 'sample' ? tpl.preview.sampleCardCount : tpl.preview.skeletonCardCount;
+        expect(asNew.nodes).toHaveLength(expectedCount);
+        expect(asNew.cardLabels.length).toBeGreaterThan(0);
+        expect(asNew.nodes.every((n) => n.originBlockId === undefined)).toBe(true);
+        expect(asNew.lienzo.objects.every((o) => o.originBlockId === undefined)).toBe(true);
+
+        // Ninguna tarjeta de #17 nace sin label
+        if (tpl.id === 'crew-subcontractors') {
+          expect(asNew.nodes.every((n) => Boolean(n.label && n.label.trim()))).toBe(true);
+          expect(asNew.cardLabels[0].name.startsWith('Cuadrilla')).toBe(true);
+        }
+
+        // Alineación label ↔ propiedad select
+        const alignedProp = LABEL_SELECT_ALIGNMENT[tpl.id];
+        if (alignedProp) {
+          for (const card of asNew.nodes) {
+            const prop = (card.properties ?? []).find((p) => p.name === alignedProp);
+            expect(prop).toBeDefined();
+            const val = String(prop?.value ?? '');
+            const lbl = String(card.label ?? '');
+            expect(val.length).toBeGreaterThan(0);
+            expect(lbl.length).toBeGreaterThan(0);
+            // El prefijo o contenido clave coincide entre label y select
+            const normLbl = lbl.toLowerCase().slice(0, 5);
+            const normVal = val.toLowerCase().slice(0, 5);
+            expect(normVal).toBe(normLbl);
+          }
+        }
+
+        // Validación geométrica de contención sticky dentro de frame (M-5)
+        const frames = asNew.lienzo.objects.filter((o) => o.type === 'frame');
+        const stickies = asNew.lienzo.objects.filter((o) => o.type === 'sticky');
+        for (const frame of frames) {
+          const frameIdx = asNew.lienzo.objects.indexOf(frame);
+          const inside = stickies.filter(
+            (s) =>
+              s.x >= frame.x &&
+              s.y >= frame.y &&
+              s.x < frame.x + frame.width &&
+              s.y < frame.y + frame.height
+          );
+          for (const s of inside) {
+            const stickyIdx = asNew.lienzo.objects.indexOf(s);
+            expect(frameIdx).toBeLessThan(stickyIdx);
+            expect(s.x).toBeGreaterThanOrEqual(frame.x + 14);
+            expect(s.y).toBeGreaterThanOrEqual(frame.y + 42);
+            expect(s.x + s.width).toBeLessThanOrEqual(frame.x + frame.width - 14);
+            expect(s.y + s.height).toBeLessThanOrEqual(frame.y + frame.height - 12);
+          }
+        }
+      }
+
+      // 2 inserciones seguidas en Hilo existente producen originBlockId distintos y consistentes
+      const ins1 = instantiatePrincipalTemplate(tpl, 'sample', {
+        scope: 'insert-existing',
+        now: fixedNow,
+      });
+      const ins2 = instantiatePrincipalTemplate(tpl, 'sample', {
+        scope: 'insert-existing',
+        now: fixedNow,
+      });
+      const blk1 = ins1.nodes[0]?.originBlockId;
+      const blk2 = ins2.nodes[0]?.originBlockId;
+      expect(blk1).toBeTruthy();
+      expect(blk2).toBeTruthy();
+      expect(blk1).not.toBe(blk2);
+      for (const n of ins1.nodes) {
+        expect(n.originBlockId).toBe(blk1);
+      }
+      for (const obj of ins1.lienzo.objects) {
+        if (obj.type === 'hilo-view') {
+          expect(obj.originBlockId).toBe(blk1);
+        }
+        if (obj.type === 'chart' && obj.chartBinding && obj.chartBinding.mode !== 'manual') {
+          expect(obj.chartBinding.originBlockId).toBe(blk1);
+        }
+      }
+    }
+  });
+
+  it('C1: aísla etiquetas homónimas "Borrador" entre #7, #16 y #21 sin contaminar state.cardLabels', () => {
+    const fixedNow = 1_760_000_000_000;
+    const baseState = createInitialWorkspaceState(fixedNow);
+    const globalBefore = JSON.stringify(baseState.cardLabels);
+
+    const ids = ['ops-invoices-expenses', 'site-rfi-submittals', 'legal-contracts-clm'] as const;
+    const createdHilos: WeaveSpace[] = ids.map((tplId, idx) => {
+      const tpl = PRINCIPAL_TEMPLATES.find((t) => t.id === tplId)!;
+      const inst = instantiatePrincipalTemplate(tpl, 'sample', { scope: 'new-hilo', now: fixedNow });
+      return {
+        id: `wv-iso-${idx}`,
+        title: tpl.title,
+        description: tpl.description,
+        folderId: null,
+        starred: false,
+        trashed: false,
+        nodes: inst.nodes,
+        edges: inst.edges,
+        strokes: [],
+        lienzo: inst.lienzo,
+        cardLabels: inst.cardLabels,
+        lastView: inst.defaultView,
+        lastMode: inst.defaultMode,
+        updatedAt: fixedNow,
+      };
+    });
+
+    const nextState = {
+      ...baseState,
+      weaves: [...baseState.weaves, ...createdHilos],
+    };
+
+    // state.cardLabels global permanece intacto
+    expect(JSON.stringify(nextState.cardLabels)).toBe(globalBefore);
+
+    // Cada Hilo conserva sus propias defaultProperties para la etiqueta homónima "Borrador"
+    const borradorPropSets = createdHilos.map((h) => {
+      const lbl = h.cardLabels?.find((l) => l.name.toLowerCase() === 'borrador');
+      expect(lbl).toBeDefined();
+      return (lbl?.defaultProperties ?? []).map((p) => p.name).sort();
+    });
+    expect(borradorPropSets[0]).not.toEqual(borradorPropSets[1]);
+    expect(borradorPropSets[1]).not.toEqual(borradorPropSets[2]);
+    expect(borradorPropSets[0]).not.toEqual(borradorPropSets[2]);
+  });
+
+  it('C2: #17 crew-subcontractors incluye tarjetas nuevas vía filterLabels sin originBlockId y prioriza Cuadrillas', () => {
+    const fixedNow = 1_760_000_000_000;
+    const tpl17 = PRINCIPAL_TEMPLATES.find((t) => t.id === 'crew-subcontractors')!;
+    const inst = instantiatePrincipalTemplate(tpl17, 'sample', { scope: 'new-hilo', now: fixedNow });
+
+    // Orden de etiquetas: Cuadrilla antes que Quincena
+    const firstPayrollIdx = inst.cardLabels.findIndex((l) => l.name.startsWith('Quincena'));
+    const lastCrewIdx = inst.cardLabels
+      .map((l, i) => (l.name.startsWith('Cuadrilla') ? i : -1))
+      .filter((i) => i >= 0)
+      .pop()!;
+    expect(firstPayrollIdx).toBeGreaterThan(lastCrewIdx);
+
+    const crewChart = inst.lienzo.objects.find(
+      (o) =>
+        o.type === 'chart' &&
+        o.chartBinding?.filterLabels?.some((l) => l.startsWith('Cuadrilla'))
+    )!;
+    const payrollBlock = inst.lienzo.objects.find(
+      (o) =>
+        o.type === 'hilo-view' &&
+        o.filterLabels?.some((l) => l.startsWith('Quincena'))
+    )!;
+    expect(crewChart).toBeDefined();
+    expect(payrollBlock).toBeDefined();
+
+    const beforeCrewData = computeBoundChartData(inst.nodes, crewChart.chartBinding!);
+    expect(beforeCrewData).not.toBeNull();
+    const beforeCrewTotal = beforeCrewData!.reduce((acc, d) => acc + d.value, 0);
+
+    // El usuario crea una tarjeta nueva en Vistas (sin originBlockId) con etiqueta de Cuadrilla
+    const newCrewCard = makeCard({
+      id: 'user-new-crew',
+      title: 'Cuadrilla Durlock Norte',
+      label: inst.cardLabels[0].name,
+      now: fixedNow,
+    });
+    expect(newCrewCard.originBlockId).toBeUndefined();
+
+    const afterCrewData = computeBoundChartData(
+      [...inst.nodes, newCrewCard],
+      crewChart.chartBinding!
+    );
+    expect(afterCrewData).not.toBeNull();
+    const afterCrewTotal = afterCrewData!.reduce((acc, d) => acc + d.value, 0);
+    expect(afterCrewTotal).toBe(beforeCrewTotal + 1);
+
+    // Y esa tarjeta de Cuadrilla NO entra al filtro de Quincenas
+    const payrollLabels = new Set((payrollBlock.filterLabels ?? []).map((l) => l.toLowerCase()));
+    expect(payrollLabels.has((newCrewCard.label ?? '').toLowerCase())).toBe(false);
+  });
+
+  it('R2-A2: round-trip completo (buildTramaBackupPayload + trama-hilo) para #5 y #17 conserva cardLabels, visibleColumns, filterLabels y remapea originBlockId', async () => {
+    const fixedNow = 1_760_000_000_000;
+    const baseState = createInitialWorkspaceState(fixedNow);
+
+    for (const tplId of ['ops-construction-budget', 'crew-subcontractors'] as const) {
+      const tpl = PRINCIPAL_TEMPLATES.find((t) => t.id === tplId)!;
+      const instNew = instantiatePrincipalTemplate(tpl, 'sample', {
+        scope: 'new-hilo',
+        now: fixedNow,
+      });
+
+      const hiloNew: WeaveSpace = {
+        id: `wv-rt-${tplId}`,
+        title: tpl.title,
+        description: tpl.description,
+        folderId: null,
+        starred: false,
+        trashed: false,
+        nodes: instNew.nodes,
+        edges: instNew.edges,
+        strokes: [],
+        lienzo: instNew.lienzo,
+        cardLabels: instNew.cardLabels,
+        lastView: instNew.defaultView,
+        lastMode: instNew.defaultMode,
+        updatedAt: fixedNow,
+      };
+
+      // Además insertamos una copia híbrida con originBlockId fresco para validar remapeo conjunto en trama-hilo
+      const instExtra = instantiatePrincipalTemplate(tpl, 'skeleton', {
+        scope: 'insert-existing',
+        now: fixedNow,
+      });
+      const stateWithHilo = {
+        ...baseState,
+        weaves: [hiloNew],
+      };
+      const { state: afterHybrid } = insertHybridTemplateIntoHiloOp(
+        stateWithHilo,
+        hiloNew.id,
+        instExtra,
+        { now: fixedNow }
+      );
+      const enrichedHilo = afterHybrid.weaves[0];
+
+      // 1) Round-trip Respaldo Completo TRAMA (.json)
+      const backup = await buildTramaBackupPayload(afterHybrid, { includeMedia: false });
+      const migrated = migrateWorkspace(JSON.parse(JSON.stringify(backup.workspace)));
+      const restored = migrated.weaves.find((w) => w.id === enrichedHilo.id)!;
+      expect(restored.cardLabels?.length).toBe(enrichedHilo.cardLabels?.length);
+      expect(restored.nodes.length).toBe(enrichedHilo.nodes.length);
+
+      const restoredTables = restored.lienzo?.objects.filter(
+        (o) => o.type === 'hilo-view' && o.viewKind === 'table' && o.visibleColumns?.length
+      );
+      expect(restoredTables && restoredTables.length).toBeGreaterThan(0);
+
+      if (tplId === 'ops-construction-budget') {
+        const dualChart = restored.lienzo?.objects.find(
+          (o) => o.type === 'chart' && Array.isArray(o.chartSeriesLabels)
+        );
+        expect(dualChart?.chartSeriesLabels).toEqual(['Presupuestado %', 'Real %']);
+      }
+      if (tplId === 'crew-subcontractors') {
+        const filteredBlock = restored.lienzo?.objects.find(
+          (o) => o.type === 'hilo-view' && (o.filterLabels?.length ?? 0) > 0
+        );
+        expect(filteredBlock?.filterLabels?.length).toBeGreaterThan(0);
+      }
+
+      // 2) Round-trip Hilo Completo (.json / format: 'trama-hilo')
+      const exportedJson = exportHiloCompleteJson(enrichedHilo);
+      const parsed = parseHiloImportFile(`${tplId}.json`, exportedJson);
+      expect(parsed.kind).toBe('cards-graph');
+      if (parsed.kind === 'cards-graph') {
+        expect(parsed.cardLabels?.length).toBe(enrichedHilo.cardLabels?.length);
+        expect(parsed.nodes.length).toBe(enrichedHilo.nodes.length);
+
+        // Los originBlockId de las tarjetas insertadas fueron remapeados conjuntamente con sus bloques del Lienzo
+        const origBlks = new Set(
+          enrichedHilo.nodes.map((n) => n.originBlockId).filter((v): v is string => Boolean(v))
+        );
+        const importedNodeBlks = new Set(
+          parsed.nodes.map((n) => n.originBlockId).filter((v): v is string => Boolean(v))
+        );
+        const importedViewBlks = new Set(
+          (parsed.lienzo?.objects ?? [])
+            .map((o) => o.originBlockId)
+            .filter((v): v is string => Boolean(v))
+        );
+        expect(importedNodeBlks.size).toBe(origBlks.size);
+        for (const blk of importedNodeBlks) {
+          expect(origBlks.has(blk)).toBe(false);
+          expect(importedViewBlks.has(blk)).toBe(true);
+        }
+      }
+    }
+  });
+});

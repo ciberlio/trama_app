@@ -28,6 +28,7 @@ import { getPriorityLabel, getStatusLabel, getViewLabel, t } from '../i18n/es';
 import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../hooks/useWorkspaceShortcuts';
 import {
   collectTablePropertyColumns,
+  createDefaultProperty,
   isSystemPropertyType,
   type TablePropertyColDef,
 } from '../utils/cardProperties';
@@ -835,12 +836,7 @@ export function InteractiveWorkspace({
         (p) => p.name.toLowerCase() === defProp.name.toLowerCase() && p.type === defProp.type
       );
       if (!hasProp) {
-        addedProps.push({
-          id: 'prop-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
-          name: defProp.name,
-          type: defProp.type,
-          value: defProp.type === 'date' ? new Date().toISOString().slice(0, 10) : '',
-        });
+        addedProps.push(createDefaultProperty(defProp.name, defProp.type, undefined, defProp.options));
       }
     }
     updateNode(node.id, {

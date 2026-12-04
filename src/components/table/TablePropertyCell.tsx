@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { CardProperty, CardPropertyType, WeaveCardNode, WeaveEdge } from '../../data/store';
+import { t } from '../../i18n/es';
 import {
   PROPERTY_TYPE_OPTIONS,
   computeSystemPropertyDisplay,
@@ -8,6 +9,8 @@ import {
   upsertCardPropertyValue,
   type TablePropertyColDef,
 } from '../../utils/cardProperties';
+
+const ADD_NEW_OPTION_SENTINEL = '__ADD_NEW__';
 
 interface TablePropertyCellProps {
   node: WeaveCardNode;
@@ -24,6 +27,8 @@ export const TablePropertyCell: React.FC<TablePropertyCellProps> = ({
   colDef,
   onUpdateProperties,
 }) => {
+  const [addingOption, setAddingOption] = useState(false);
+  const [newOptionDraft, setNewOptionDraft] = useState('');
   const prop = findCardProperty(node, colDef.name);
   const effectiveType = prop?.type ?? colDef.type;
 
@@ -107,20 +112,78 @@ export const TablePropertyCell: React.FC<TablePropertyCellProps> = ({
         ...(val ? [val] : []),
       ])
     );
+    const confirmNewOption = () => {
+      const clean = newOptionDraft.trim();
+      if (clean) {
+        commitValue(clean, Array.from(new Set([...options, clean])));
+      }
+      setNewOptionDraft('');
+      setAddingOption(false);
+    };
     return (
       <td className="py-2.5 px-3 border-r border-border/40 min-w-[130px]">
-        <select
-          value={val}
-          onChange={(e) => commitValue(e.target.value, options)}
-          className="w-full px-2 py-0.5 rounded-lg bg-background border border-border text-[11px] font-medium outline-none"
-        >
-          <option value="">—</option>
-          {options.map((opt) => (
-            <option key={opt} value={opt}>
-              {opt}
-            </option>
-          ))}
-        </select>
+        {addingOption ? (
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              autoFocus
+              value={newOptionDraft}
+              placeholder={t('table.newOptionPlaceholder')}
+              onChange={(e) => setNewOptionDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  confirmNewOption();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setNewOptionDraft('');
+                  setAddingOption(false);
+                }
+              }}
+              className="w-full min-w-[80px] px-1.5 py-0.5 rounded-lg bg-background border border-primary text-[11px] outline-none"
+            />
+            <button
+              type="button"
+              onClick={confirmNewOption}
+              aria-label={t('common.save')}
+              className="px-1.5 py-0.5 rounded-md bg-primary text-white text-[10.5px] font-bold hover:opacity-90 shrink-0"
+            >
+              ✓
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setNewOptionDraft('');
+                setAddingOption(false);
+              }}
+              aria-label={t('common.cancel')}
+              className="px-1 py-0.5 rounded-md text-muted-foreground hover:bg-black/5 text-[10.5px] font-bold shrink-0"
+            >
+              ×
+            </button>
+          </div>
+        ) : (
+          <select
+            value={val}
+            onChange={(e) => {
+              if (e.target.value === ADD_NEW_OPTION_SENTINEL) {
+                setNewOptionDraft('');
+                setAddingOption(true);
+                return;
+              }
+              commitValue(e.target.value, options);
+            }}
+            className="w-full px-2 py-0.5 rounded-lg bg-background border border-border text-[11px] font-medium outline-none"
+          >
+            <option value="">—</option>
+            {options.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+            <option value={ADD_NEW_OPTION_SENTINEL}>{t('table.addSelectOption')}</option>
+          </select>
+        )}
       </td>
     );
   }

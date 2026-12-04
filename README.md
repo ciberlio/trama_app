@@ -6,7 +6,7 @@
 
 - **Vistas operativas sincronizadas (9 Vistas):** `Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck` y `Presentación` operando sobre una base común de tarjetas, con edición rápida inline en Mapa e historial Undo/Redo independiente.
 - **Lienzo espacial infinito:** 32+ tipos de objetos (notas, texto enriquecido, Markdown, código, formas, marcos, carriles, matrices, diagramas, 10 gráficos SVG, ecuaciones, embebidos y bloques vivos conectados al Hilo, incluido `Mapa vivo` con zoom y paneo interno), conectores compartidos e historial Undo/Redo por operaciones inversas.
-- **Entramado, Carpetas, Bolsillo y 102 Plantillas:** vista panorámica global en el Hub con carpetas arrastrables y redimensionables (incluyendo automáticamente los Portales estáticos de sus Hilos), Bolsillo transversal reutilizable entre Hilos y Lienzos, catálogo de 102 plantillas (creación de Hilo nuevo o inserción standalone en Lienzo) y motor global de **Comentarios con pines** (`Entramado`, `Lienzo`, `Mapa` y badges en `Documento`, `Tabla`, `Tablero` y `Galería`).
+- **Entramado, Carpetas, Bolsillo y 54 Plantillas Curadas:** vista panorámica global en el Hub con carpetas arrastrables y redimensionables (incluyendo automáticamente los Portales estáticos de sus Hilos), Bolsillo transversal reutilizable entre Hilos y Lienzos, catálogo curado de **54 plantillas** (**21 Principales Híbridas** en 6 Pilares con base operativa + Lienzo sincronizado y etiquetas aisladas, más **33 Secundarias** visuales) y motor global de **Comentarios con pines** (`Entramado`, `Lienzo`, `Mapa` y badges en `Documento`, `Tabla`, `Tablero` y `Galería`).
 
 ---
 

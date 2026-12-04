@@ -1,12 +1,14 @@
-import type {
-  HiloViewMode,
-  NodePriority,
-  NodeStatus,
-  ViewLens,
-  WeaveCardNode,
-  WeaveEdge,
-  WeaveSpace,
-  WeaveStroke,
+import {
+  cloneCardLabels,
+  type CardLabelDef,
+  type HiloViewMode,
+  type NodePriority,
+  type NodeStatus,
+  type ViewLens,
+  type WeaveCardNode,
+  type WeaveEdge,
+  type WeaveSpace,
+  type WeaveStroke,
 } from '../data/store';
 import {
   createEmptyLienzoState,
@@ -30,6 +32,7 @@ export interface TramaHiloExportPayload {
     edges: WeaveEdge[];
     strokes: WeaveStroke[];
     comments?: WorkspaceComment[];
+    cardLabels?: CardLabelDef[];
     lienzo: HiloLienzoState;
   };
 }
@@ -43,6 +46,7 @@ export type HiloImportResult =
       edges: WeaveEdge[];
       strokes?: WeaveStroke[];
       comments?: WorkspaceComment[];
+      cardLabels?: CardLabelDef[];
       lienzo?: HiloLienzoState;
       preserveLayout?: boolean;
       fidelityNotice: string;
@@ -140,6 +144,9 @@ export function exportHiloCompleteJson(weave: WeaveSpace): string {
       edges: weave.edges,
       strokes: weave.strokes,
       comments: weave.comments ?? [],
+      ...(weave.cardLabels && weave.cardLabels.length > 0
+        ? { cardLabels: cloneCardLabels(weave.cardLabels) }
+        : {}),
       lienzo: weave.lienzo ?? createEmptyLienzoState(),
     },
   };
@@ -892,7 +899,8 @@ function remapCardsAndEdges(
   rawNodes: WeaveCardNode[],
   rawEdges: WeaveEdge[],
   rawStrokes: WeaveStroke[] = [],
-  rawComments: WorkspaceComment[] = []
+  rawComments: WorkspaceComment[] = [],
+  originBlockMap?: Record<string, string>
 ): {
   nodes: WeaveCardNode[];
   edges: WeaveEdge[];
@@ -904,10 +912,40 @@ function remapCardsAndEdges(
   for (const n of rawNodes) {
     cardIdMap[n.id] = newId('imp');
   }
+  const remapBlockId = (oldId?: string): string | undefined => {
+    if (!oldId) return undefined;
+    if (!originBlockMap) return oldId;
+    if (!originBlockMap[oldId]) {
+      originBlockMap[oldId] = newId('blk');
+    }
+    return originBlockMap[oldId];
+  };
   const nodes: WeaveCardNode[] = rawNodes.map((n) => ({
     ...n,
     id: cardIdMap[n.id] ?? newId('imp'),
+    originBlockId: remapBlockId(n.originBlockId),
     tags: Array.isArray(n.tags) ? [...n.tags] : [],
+    media: n.media ? { ...n.media } : undefined,
+    ...(n.properties
+      ? {
+          properties: n.properties.map((p) => ({
+            ...p,
+            id: newId('prop'),
+            value: Array.isArray(p.value) ? [...p.value] : p.value,
+            options: p.options ? [...p.options] : undefined,
+          })),
+        }
+      : {}),
+    ...(n.docTables
+      ? {
+          docTables: n.docTables.map((tb) => ({
+            ...tb,
+            id: newId('tbl'),
+            headers: [...tb.headers],
+            rows: tb.rows.map((r) => [...r]),
+          })),
+        }
+      : {}),
     ...(n.checklist
       ? { checklist: n.checklist.map((c) => ({ ...c, id: newId('chk') })) }
       : {}),
@@ -940,7 +978,13 @@ function remapCardsAndEdges(
   return { nodes, edges, strokes, comments, cardIdMap };
 }
 
-function remapLienzoStandalone(rawLienzo: Partial<HiloLienzoState>): HiloLienzoState {
+function remapLienzoStandalone(
+  rawLienzo: Partial<HiloLienzoState>,
+  options?: {
+    originBlockMap?: Record<string, string>;
+    cardIdMap?: Record<string, string>;
+  }
+): HiloLienzoState {
   const rawObjects = Array.isArray(rawLienzo.objects) ? rawLienzo.objects : [];
   const rawConnectors = Array.isArray(rawLienzo.connectors) ? rawLienzo.connectors : [];
   const rawComments = Array.isArray(rawLienzo.comments) ? rawLienzo.comments : [];
@@ -951,9 +995,40 @@ function remapLienzoStandalone(rawLienzo: Partial<HiloLienzoState>): HiloLienzoS
     rawConnectors
   );
 
+  const originBlockMap = options?.originBlockMap;
+  const cardIdMap = options?.cardIdMap;
+  const remapBlockId = (oldId?: string): string | undefined => {
+    if (!oldId) return undefined;
+    if (!originBlockMap) return oldId;
+    if (!originBlockMap[oldId]) {
+      originBlockMap[oldId] = newId('blk');
+    }
+    return originBlockMap[oldId];
+  };
+
+  const finalObjects =
+    originBlockMap || cardIdMap
+      ? remapped.objects.map((o) => {
+          const next = { ...o };
+          if (next.originBlockId) {
+            next.originBlockId = remapBlockId(next.originBlockId);
+          }
+          if (next.chartBinding?.originBlockId) {
+            next.chartBinding = {
+              ...next.chartBinding,
+              originBlockId: remapBlockId(next.chartBinding.originBlockId),
+            };
+          }
+          if (cardIdMap && next.type === 'hilo-card' && next.targetCardId && cardIdMap[next.targetCardId]) {
+            next.targetCardId = cardIdMap[next.targetCardId];
+          }
+          return next;
+        })
+      : remapped.objects;
+
   return {
     ...createEmptyLienzoState(),
-    objects: remapped.objects,
+    objects: finalObjects,
     connectors: remapped.connectors,
     comments: rawComments.map((c) => ({
       ...c,
@@ -1015,14 +1090,20 @@ function parseJsonImport(
     const rawStrokes = Array.isArray(rawHilo.strokes) ? rawHilo.strokes : [];
     const rawComments = Array.isArray(rawHilo.comments) ? rawHilo.comments : [];
     const rawLienzo = rawHilo.lienzo ?? createEmptyLienzoState();
+    const rawCardLabels =
+      Array.isArray(rawHilo.cardLabels) && rawHilo.cardLabels.length > 0
+        ? cloneCardLabels(rawHilo.cardLabels).map((lbl) => ({ ...lbl, id: newId('lbl') }))
+        : undefined;
 
-    const { nodes, edges, strokes, comments } = remapCardsAndEdges(
+    const originBlockMap: Record<string, string> = {};
+    const { nodes, edges, strokes, comments, cardIdMap } = remapCardsAndEdges(
       rawNodes,
       rawEdges,
       rawStrokes,
-      rawComments
+      rawComments,
+      originBlockMap
     );
-    const lienzo = remapLienzoStandalone(rawLienzo);
+    const lienzo = remapLienzoStandalone(rawLienzo, { originBlockMap, cardIdMap });
 
     return {
       kind: 'cards-graph',
@@ -1032,6 +1113,7 @@ function parseJsonImport(
       edges,
       strokes,
       comments,
+      ...(rawCardLabels ? { cardLabels: rawCardLabels } : {}),
       lienzo,
       preserveLayout: true,
       fidelityNotice: `Hilo completo importado (${nodes.length} tarjetas, ${edges.length} conexiones y ${lienzo.objects.length} objetos de Lienzo).`,

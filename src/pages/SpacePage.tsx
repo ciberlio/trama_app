@@ -12,8 +12,18 @@ import type {
   PromoteToCardResult,
 } from '../components/lienzo/LienzoWorkspace';
 import { useWorkspace } from '../data/WorkspaceContext';
-import type { HiloViewMode, PocketItem, ViewLens, WeaveCardNode } from '../data/store';
-import { invertLienzoCommand } from '../data/workspaceOps';
+import type {
+  CardLabelDef,
+  HiloViewMode,
+  PocketItem,
+  ViewLens,
+  WeaveCardNode,
+} from '../data/store';
+import {
+  invertLienzoCommand,
+  mergeHiloCardLabels,
+  type HybridTemplateInsertPayload,
+} from '../data/workspaceOps';
 import { getLienzoTypeLabel, getViewLabel, t } from '../i18n/es';
 import {
   createEmptyLienzoState,
@@ -95,6 +105,9 @@ export function SpacePage() {
     updateHiloComments,
     applyLienzoCommand,
     setHiloUiPrefs,
+    setHiloCardLabels,
+    insertHybridTemplateIntoHilo,
+    revertHybridTemplateInsert,
     setCardLabels,
     setHiddenViews,
     setDeckPanels,
@@ -376,6 +389,16 @@ export function SpacePage() {
   }
 
   const mode: HiloViewMode = weave.lastMode ?? 'vistas';
+  const activeCardLabels = weave.cardLabels ?? state.cardLabels;
+  const handleCardLabelsChange = (
+    updater: CardLabelDef[] | ((prev: CardLabelDef[]) => CardLabelDef[])
+  ) => {
+    if (weave.cardLabels !== undefined) {
+      setHiloCardLabels(weave.id, updater);
+    } else {
+      setCardLabels(updater);
+    }
+  };
 
   const switchMode = (nextMode: HiloViewMode, targetView?: ViewLens) => {
     if (mode === 'lienzo' && nextMode !== 'lienzo') {
@@ -455,6 +478,38 @@ export function SpacePage() {
 
   const handleSaveLienzoObjectToPocket = (obj: LienzoObject) => {
     addPocketItem(createPocketItemFromLienzoObject(obj, weave.id, weave.title));
+  };
+
+  const handleInsertHybridIntoHilo = (
+    payload: HybridTemplateInsertPayload,
+    templateTitle: string
+  ) => {
+    const receipt = insertHybridTemplateIntoHilo(weave.id, payload, {
+      viewportCenter: lienzoRef.current?.getViewportCenter(),
+    });
+    if (!receipt) return;
+    // Barrera de historial dual (A3): invalidar ambos stacks Undo/Redo tras mutación inter-capa
+    lienzoRef.current?.clearHistory();
+    vistasHistory.clear();
+    if (receipt.objectIds.length > 0) {
+      lienzoRef.current?.selectObject(receipt.objectIds[0]);
+    }
+    lienzoRef.current?.showToast(
+      t('templates.hybridInsertedToast', {
+        title: templateTitle,
+        cards: receipt.cardIds.length,
+      }),
+      {
+        label: t('lienzo.toast.revert'),
+        onAction: () => {
+          revertHybridTemplateInsert(receipt);
+          lienzoRef.current?.clearHistory();
+          vistasHistory.clear();
+          lienzoRef.current?.showToast(t('templates.hybridRevertedToast'));
+        },
+      },
+      8000
+    );
   };
 
   const handleStitchToWeave = (targetWeaveId: string, node: WeaveCardNode) => {
@@ -1024,7 +1079,7 @@ export function SpacePage() {
                         hilo={weave}
                         allWeaves={state.weaves}
                         folders={state.folders}
-                        cardLabels={state.cardLabels}
+                        cardLabels={activeCardLabels}
                         deckPanels={state.deckPanels}
                         onUpdateCard={updateCard}
                         onOpenFullView={(v) => switchMode('vistas', v)}
@@ -1032,6 +1087,7 @@ export function SpacePage() {
                         onRestoreHilo={(targetId) => trashWeave(targetId, false)}
                         onPromoteToCard={handlePromoteToCard}
                         onSaveToPocket={handleSaveLienzoObjectToPocket}
+                        onInsertHybridIntoHilo={handleInsertHybridIntoHilo}
                       />
                     </Suspense>
                   </ErrorBoundary>
@@ -1063,8 +1119,8 @@ export function SpacePage() {
             }}
             moreViewsIds={[]}
             lienzoButtonSlot={lienzoTriggerButton}
-            cardLabels={state.cardLabels}
-            onCardLabelsChange={setCardLabels}
+            cardLabels={activeCardLabels}
+            onCardLabelsChange={handleCardLabelsChange}
             hiddenViews={state.hiddenViews}
             onHiddenViewsChange={setHiddenViews}
             deckPanels={state.deckPanels}
@@ -1188,6 +1244,11 @@ export function SpacePage() {
                       if (parsed.comments && parsed.comments.length > 0) {
                         const shifted = shiftImportedComments(parsed.comments, dx, dy);
                         updateHiloComments(weave.id, (prev) => [...prev, ...shifted]);
+                      }
+                      if (parsed.cardLabels && parsed.cardLabels.length > 0) {
+                        setHiloCardLabels(weave.id, (prev) =>
+                          mergeHiloCardLabels(prev, parsed.cardLabels!)
+                        );
                       }
                       if (
                         parsed.lienzo &&
