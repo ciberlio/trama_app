@@ -131,6 +131,25 @@ export function isLikelyBinaryContent(text: string, filename = ''): boolean {
 }
 
 export function exportHiloCompleteJson(weave: WeaveSpace): string {
+  const rawLienzo = weave.lienzo ?? createEmptyLienzoState();
+  // R2-M2: limpiar sourceHiloId auto-referencial (=== weave.id) para portabilidad de bloques vivos y Nudos
+  const portableLienzo: HiloLienzoState = {
+    ...rawLienzo,
+    objects: rawLienzo.objects.map((obj) => {
+      let next = obj;
+      if (obj.sourceHiloId === weave.id) {
+        next = { ...next, sourceHiloId: undefined };
+      }
+      if (obj.chartBinding?.sourceHiloId === weave.id) {
+        next = {
+          ...next,
+          chartBinding: { ...obj.chartBinding, sourceHiloId: undefined },
+        };
+      }
+      return next;
+    }),
+  };
+
   const payload: TramaHiloExportPayload = {
     format: 'trama-hilo',
     version: 1,
@@ -147,7 +166,7 @@ export function exportHiloCompleteJson(weave: WeaveSpace): string {
       ...(weave.cardLabels && weave.cardLabels.length > 0
         ? { cardLabels: cloneCardLabels(weave.cardLabels) }
         : {}),
-      lienzo: weave.lienzo ?? createEmptyLienzoState(),
+      lienzo: portableLienzo,
     },
   };
   return JSON.stringify(payload, null, 2);

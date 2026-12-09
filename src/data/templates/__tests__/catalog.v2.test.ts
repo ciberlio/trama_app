@@ -14,6 +14,7 @@ import { makeCard } from '../builders';
 import { computeBoundChartData } from '../../../utils/chartBinding';
 import { buildTramaBackupPayload } from '../../../utils/exporters';
 import { exportHiloCompleteJson, parseHiloImportFile } from '../../../utils/hiloImporters';
+import { evaluateLienzoNudos } from '../../../utils/nudoEngine';
 import { instantiatePrincipalTemplate } from '../../../utils/templateToHilo';
 
 const RETIRED_IDS = new Set([
@@ -92,7 +93,7 @@ const RETIRED_IDS = new Set([
 
 const LABEL_SELECT_ALIGNMENT: Record<string, string> = {
   'pm-project-lifecycle': 'Macro-fase',
-  'pm-raid-decisions': 'Tipo RAID',
+  'pm-raid-decisions': 'Tipo de Registro',
   'ops-construction-budget': 'Rubro Costo',
   'arch-building-catalog': 'Subsistema',
   'crew-capacity-planner': 'Disponibilidad',
@@ -437,6 +438,113 @@ describe('Catálogo Modular Plantillas v2 (completo B0–B3)', () => {
         for (const blk of importedNodeBlks) {
           expect(origBlks.has(blk)).toBe(false);
           expect(importedViewBlks.has(blk)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('N4 (A1.2 + R1): las 5 Plantillas precableadas con Nudos (#5, #10, #12, #18, #19) tienen 0 colisiones, 0 ciclos y 0 falsos positivos', () => {
+    const fixedNow = new Date(2026, 11, 8, 12, 0, 0).getTime();
+    const targetIds = [
+      'ops-construction-budget',
+      'arch-spatial-program',
+      'arch-ffe-deliverables',
+      'crew-inventory-procurement',
+      'crew-capacity-planner',
+    ];
+    const baseState = createInitialWorkspaceState(fixedNow);
+
+    const rectsOverlap = (
+      a: { x: number; y: number; width: number; height: number },
+      b: { x: number; y: number; width: number; height: number }
+    ) =>
+      a.x < b.x + b.width &&
+      a.x + a.width > b.x &&
+      a.y < b.y + b.height &&
+      a.y + a.height > b.y;
+
+    for (const tplId of targetIds) {
+      const tpl = PRINCIPAL_TEMPLATES.find((t) => t.id === tplId)!;
+      for (const mode of ['sample', 'skeleton'] as const) {
+        const inst = instantiatePrincipalTemplate(tpl, mode, {
+          scope: 'new-hilo',
+          now: fixedNow,
+        });
+        const hilo = {
+          id: `h-${tplId}-${mode}`,
+          title: tpl.title,
+          description: tpl.description,
+          folderId: null,
+          starred: false,
+          trashed: false,
+          updatedAt: fixedNow,
+          lastView: inst.defaultView,
+          lastMode: inst.defaultMode,
+          nodes: inst.nodes,
+          edges: inst.edges,
+          strokes: [],
+          comments: [],
+          cardLabels: inst.cardLabels,
+          lienzo: inst.lienzo,
+        };
+
+        // 0 conectores huérfanos y al menos 1 Nudo activo
+        const objIds = new Set(inst.lienzo.objects.map((o) => o.id));
+        expect(inst.lienzo.connectors.length).toBeGreaterThanOrEqual(1);
+        for (const c of inst.lienzo.connectors) {
+          expect(objIds.has(c.fromId)).toBe(true);
+          expect(objIds.has(c.toId)).toBe(true);
+          expect(c.kind).toBe('nudo');
+        }
+
+        // 0 colisiones entre bloques de nivel superior (excluyendo stickies dentro de frames)
+        const frames = inst.lienzo.objects.filter((o) => o.type === 'frame');
+        const topLevel = inst.lienzo.objects.filter(
+          (o) =>
+            o.type !== 'sticky' ||
+            !frames.some(
+              (f) =>
+                o.x >= f.x &&
+                o.y >= f.y &&
+                o.x + o.width <= f.x + f.width &&
+                o.y + o.height <= f.y + f.height
+            )
+        );
+        for (let i = 0; i < topLevel.length; i++) {
+          for (let j = i + 1; j < topLevel.length; j++) {
+            expect(
+              rectsOverlap(topLevel[i], topLevel[j]),
+              `Colisión en ${tplId} (${mode}): ${topLevel[i].id} vs ${topLevel[j].id}`
+            ).toBe(false);
+          }
+        }
+
+        const evalRes = evaluateLienzoNudos(inst.lienzo, hilo, [hilo], baseState.cardLabels, fixedNow);
+        expect(evalRes.hasAnyNudo).toBe(true);
+        for (const st of Object.values(evalRes.connectorStates)) {
+          expect(st.status).toBe('ok');
+        }
+        for (const r of Object.values(evalRes.rollupResults)) {
+          expect(r.status).toBe('ok');
+          for (const g of r.groups) {
+            for (const mv of g.values) {
+              if (mv.value !== null) expect(Number.isFinite(mv.value)).toBe(true);
+              expect(mv.formatted).not.toContain('NaN');
+            }
+          }
+        }
+
+        // R1: en #18 ni c18-7 (acopio 0/0) ni skeleton (0/0) disparan falsos positivos de stock mínimo
+        if (tplId === 'crew-inventory-procurement') {
+          const alertsObj = inst.lienzo.objects.find((o) => o.type === 'nudo-alerts')!;
+          const alertItems = evalRes.alertsResults[alertsObj.id].items;
+          if (mode === 'skeleton') {
+            expect(alertItems).toHaveLength(0);
+          } else {
+            for (const item of alertItems) {
+              expect(item.row.title).not.toContain('Chapa acanalada');
+            }
+          }
         }
       }
     }

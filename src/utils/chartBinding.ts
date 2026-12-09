@@ -71,6 +71,35 @@ export function resolveChartBindingSource(
   };
 }
 
+export interface LiveBlockFilterSpec {
+  originBlockId?: string;
+  filterLabels?: string[];
+}
+
+/**
+ * Filtro puro único compartido entre `LiveHiloViewWidget`, `chartBinding` y `nudoEngine` (R3-B1).
+ * Excluye widgets y aplica `originBlockId` + `filterLabels` de forma idéntica en toda la app.
+ */
+export function filterLiveBlockNodes(
+  nodes: WeaveCardNode[],
+  spec?: LiveBlockFilterSpec
+): WeaveCardNode[] {
+  const filterLabelSet =
+    spec?.filterLabels && spec.filterLabels.length > 0
+      ? new Set(spec.filterLabels.map((l) => l.trim().toLowerCase()).filter(Boolean))
+      : null;
+
+  return nodes.filter((n) => {
+    if (n.kind === 'widget') return false;
+    if (spec?.originBlockId && n.originBlockId !== spec.originBlockId) return false;
+    if (filterLabelSet && filterLabelSet.size > 0) {
+      const cardLbl = (n.label ?? '').trim().toLowerCase();
+      if (!cardLbl || !filterLabelSet.has(cardLbl)) return false;
+    }
+    return true;
+  });
+}
+
 /**
  * Calcula los datos de un ChartWidget vinculado en vivo a las tarjetas operativas del Hilo.
  * Devuelve `null` cuando el gráfico está en modo manual.
@@ -82,19 +111,9 @@ export function computeBoundChartData(
 ): ChartDatum[] | null {
   if (!binding || binding.mode === 'manual') return null;
 
-  const filterLabelSet =
-    binding.filterLabels && binding.filterLabels.length > 0
-      ? new Set(binding.filterLabels.map((l) => l.trim().toLowerCase()).filter(Boolean))
-      : null;
-
-  const operational = nodes.filter((n) => {
-    if (n.kind === 'widget') return false;
-    if (binding.originBlockId && n.originBlockId !== binding.originBlockId) return false;
-    if (filterLabelSet && filterLabelSet.size > 0) {
-      const cardLbl = (n.label ?? '').trim().toLowerCase();
-      if (!cardLbl || !filterLabelSet.has(cardLbl)) return false;
-    }
-    return true;
+  const operational = filterLiveBlockNodes(nodes, {
+    originBlockId: binding.originBlockId,
+    filterLabels: binding.filterLabels,
   });
 
   if (binding.mode === 'by-status') {

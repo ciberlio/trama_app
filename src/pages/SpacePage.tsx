@@ -30,6 +30,7 @@ import {
   type LienzoCommand,
   type LienzoObject,
 } from '../types/lienzo';
+import type { ResolvedNudoAction } from '../types/nudos';
 import {
   addReplyInList,
   countOpenComments,
@@ -108,6 +109,8 @@ export function SpacePage() {
     setHiloCardLabels,
     insertHybridTemplateIntoHilo,
     revertHybridTemplateInsert,
+    applyNudoRuleActions,
+    revertNudoRuleActions,
     setCardLabels,
     setHiddenViews,
     setDeckPanels,
@@ -481,6 +484,63 @@ export function SpacePage() {
 
   const handleSaveLienzoObjectToPocket = (obj: LienzoObject) => {
     addPocketItem(createPocketItemFromLienzoObject(obj, weave.id, weave.title));
+  };
+
+  // R3-M2 + Matiz #2: unifica edición desde Lienzo (LiveHiloViewWidget y NudoTableWidget),
+  // registrando en vistasHistory sin borrarlo y persistiendo con updateCardOp granular (GEMINI.md §4.2).
+  const handleUpdateCardFromLienzo = (
+    targetHiloId: string,
+    cardId: string,
+    patch: Partial<WeaveCardNode>
+  ) => {
+    if (weave && targetHiloId === weave.id) {
+      const prevSnap = latestVistasSnapshotRef.current;
+      const nextNodes = prevSnap.nodes.map((n) =>
+        n.id === cardId ? { ...n, ...patch } : n
+      );
+      const nextSnap: HiloVistasSnapshot = {
+        ...prevSnap,
+        nodes: nextNodes,
+      };
+      vistasHistory.recordChange(prevSnap, nextSnap);
+      latestVistasSnapshotRef.current = nextSnap;
+    }
+    updateCard(targetHiloId, cardId, patch);
+  };
+
+  // C3 + R3-M1: aplica reglas asistidas en lote con toast 12 s y Revertir por deltas con guard optimista
+  const handleApplyNudoActions = (actions: ResolvedNudoAction[]) => {
+    const receipt = applyNudoRuleActions(actions);
+    if (receipt.appliedCount === 0) {
+      lienzoRef.current?.showToast('No hay cambios pendientes para aplicar.');
+      return;
+    }
+    if (weave && receipt.affectedHiloIds.includes(weave.id)) {
+      vistasHistory.clear();
+    }
+    const msg =
+      receipt.appliedCount === 1
+        ? 'Aplicado 1 cambio asistido.'
+        : `Aplicados ${receipt.appliedCount} cambios asistidos.`;
+
+    lienzoRef.current?.showToast(
+      msg,
+      {
+        label: t('lienzo.toast.revert'),
+        onAction: () => {
+          const rev = revertNudoRuleActions(receipt);
+          if (weave && receipt.affectedHiloIds.includes(weave.id)) {
+            vistasHistory.clear();
+          }
+          const revMsg =
+            rev.skippedCount > 0
+              ? `Revertidos ${rev.revertedCount} de ${receipt.appliedCount} cambios (se conservaron ediciones manuales posteriores).`
+              : `Cambios asistidos revertidos (${rev.revertedCount}).`;
+          lienzoRef.current?.showToast(revMsg, undefined, 5000);
+        },
+      },
+      12000
+    );
   };
 
   const handleInsertHybridIntoHilo = (
@@ -1083,8 +1143,10 @@ export function SpacePage() {
                         allWeaves={state.weaves}
                         folders={state.folders}
                         cardLabels={activeCardLabels}
+                        globalCardLabels={state.cardLabels}
                         deckPanels={state.deckPanels}
-                        onUpdateCard={updateCard}
+                        onUpdateCard={handleUpdateCardFromLienzo}
+                        onApplyNudoActions={handleApplyNudoActions}
                         onOpenFullView={(v) => switchMode('vistas', v)}
                         onNavigateToHilo={navigateToHilo}
                         onRestoreHilo={(targetId) => trashWeave(targetId, false)}

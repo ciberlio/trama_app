@@ -2012,7 +2012,7 @@ export function HubPage() {
                 autoFocus
                 value={newWeaveTitle}
                 onChange={(e) => setNewWeaveTitle(e.target.value)}
-                placeholder="Ej. Planificación de sprint, Notas de libro..."
+                placeholder="Ej. Planificación de ciclo de trabajo, Notas de libro..."
                 className="w-full h-10 px-3 rounded-xl bg-background border border-border text-[14px] outline-none focus:border-primary"
               />
             </div>

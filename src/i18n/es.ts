@@ -37,6 +37,9 @@ export const LIENZO_TYPE_LABELS_ES: Record<LienzoObjectType, string> = {
   'hilo-view': 'Vista viva del Hilo',
   'hilo-card': 'Tarjeta viva',
   'hilo-ref': 'Referencia a Hilo',
+  'nudo-table': 'Tabla Maestra (Nudo)',
+  'nudo-rollup': 'Cuadro Resumen (Nudo)',
+  'nudo-alerts': 'Alertas y Compuertas (Nudo)',
 };
 
 export const STATUS_LABELS_ES: Record<NodeStatus, string> = {

@@ -12,6 +12,11 @@ import type {
   InstantiatedPatternPayload,
   PatternApplyReceipt,
 } from '../types/patterns';
+import type {
+  NudoRuleApplyReceipt,
+  NudoRuleRevertResult,
+  ResolvedNudoAction,
+} from '../types/nudos';
 import { newId } from '../utils/ids';
 import {
   assertPlainWorkspaceObject,
@@ -48,6 +53,7 @@ import {
 import {
   addCardsOp,
   applyLienzoCommandOp,
+  applyNudoRuleActionsOp,
   applyPatternToWorkspaceOp,
   deleteCustomPatternOp,
   deleteFolderOp,
@@ -56,6 +62,7 @@ import {
   insertHybridTemplateIntoHiloOp,
   removeCardsOp,
   revertHybridTemplateInsertOp,
+  revertNudoRuleActionsOp,
   revertPatternApplyOp,
   saveCustomPatternOp,
   setCardLabelsOp,
@@ -149,6 +156,9 @@ export interface WorkspaceContextValue {
   revertPatternApply: (receipt: PatternApplyReceipt) => void;
   saveCustomPattern: (pattern: CustomPatternDefinition) => void;
   deleteCustomPattern: (patternId: string) => void;
+  // Nudos (Punto 3 — reglas asistidas atómicas con guard optimista)
+  applyNudoRuleActions: (actions: ResolvedNudoAction[]) => NudoRuleApplyReceipt;
+  revertNudoRuleActions: (receipt: NudoRuleApplyReceipt) => NudoRuleRevertResult;
   // Folders, tasks, habits, draft, pocket
   createFolder: (name: string, color?: string) => WeaveFolder;
   deleteFolder: (id: string) => void;
@@ -654,6 +664,40 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setState((prev) => deleteCustomPatternOp(prev, patternId));
   }, []);
 
+  const applyNudoRuleActions = useCallback(
+    (actions: ResolvedNudoAction[]): NudoRuleApplyReceipt => {
+      let receipt: NudoRuleApplyReceipt = {
+        appliedCount: 0,
+        affectedHiloIds: [],
+        deltas: [],
+      };
+      flushSync(() => {
+        setState((prev) => {
+          const applied = applyNudoRuleActionsOp(prev, actions, Date.now());
+          receipt = applied.receipt;
+          return applied.state;
+        });
+      });
+      return receipt;
+    },
+    []
+  );
+
+  const revertNudoRuleActions = useCallback(
+    (receipt: NudoRuleApplyReceipt): NudoRuleRevertResult => {
+      let result: NudoRuleRevertResult = { revertedCount: 0, skippedCount: 0 };
+      flushSync(() => {
+        setState((prev) => {
+          const reverted = revertNudoRuleActionsOp(prev, receipt, Date.now());
+          result = reverted.result;
+          return reverted.state;
+        });
+      });
+      return result;
+    },
+    []
+  );
+
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       state,
@@ -691,6 +735,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       revertPatternApply,
       saveCustomPattern,
       deleteCustomPattern,
+      applyNudoRuleActions,
+      revertNudoRuleActions,
       createFolder,
       deleteFolder,
       addTask,
@@ -741,6 +787,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       revertPatternApply,
       saveCustomPattern,
       deleteCustomPattern,
+      applyNudoRuleActions,
+      revertNudoRuleActions,
       createFolder,
       deleteFolder,
       addTask,

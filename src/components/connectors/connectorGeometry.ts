@@ -1,10 +1,10 @@
 import type {
+  AnyConnectorStyle,
   ConnectorAnchor,
   ConnectorCurve,
   ConnectorEndCap,
-  ConnectorKind,
   ConnectorStrokeStyle,
-  ConnectorStyle,
+  LienzoConnectorKind,
 } from '../../types/lienzo';
 
 export interface Rect2D {
@@ -15,7 +15,7 @@ export interface Rect2D {
 }
 
 export interface ResolvedConnectorStyle {
-  kind: ConnectorKind;
+  kind: LienzoConnectorKind;
   anchor: ConnectorAnchor;
   curve: ConnectorCurve;
   strokeStyle: ConnectorStrokeStyle;
@@ -38,10 +38,10 @@ export interface ComputedConnectorPath {
 }
 
 export function resolveConnectorStyle(
-  style: ConnectorStyle,
-  defaults?: Partial<ConnectorStyle>
+  style: AnyConnectorStyle,
+  defaults?: Partial<AnyConnectorStyle>
 ): ResolvedConnectorStyle {
-  const kind: ConnectorKind = style.kind ?? defaults?.kind ?? 'arrow';
+  const kind: LienzoConnectorKind = style.kind ?? defaults?.kind ?? 'arrow';
   const anchor: ConnectorAnchor = style.anchor ?? defaults?.anchor ?? 'edge';
   const curve: ConnectorCurve = style.curve ?? defaults?.curve ?? 'curved';
   const strokeStyle: ConnectorStrokeStyle =
@@ -97,8 +97,8 @@ function intersectRectBorder(
 export function computeConnectorPath(
   from: Rect2D,
   to: Rect2D,
-  style: ConnectorStyle,
-  defaults?: Partial<ConnectorStyle>
+  style: AnyConnectorStyle,
+  defaults?: Partial<AnyConnectorStyle>
 ): ComputedConnectorPath {
   const resolved = resolveConnectorStyle(style, defaults);
   const scx = from.x + from.width / 2;

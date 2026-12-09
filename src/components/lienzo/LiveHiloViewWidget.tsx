@@ -9,6 +9,7 @@ import type {
   WeaveFolder,
   WeaveSpace,
 } from '../../data/store';
+import { filterLiveBlockNodes } from '../../utils/chartBinding';
 import { getPriorityLabel, getStatusLabel, getViewLabel, t } from '../../i18n/es';
 import type { DeckLivePanelKind, LienzoObject } from '../../types/lienzo';
 import {
@@ -94,21 +95,14 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
     [sourceHilo.cardLabels, cardLabels]
   );
 
-  const filteredCards = useMemo(() => {
-    const filterLabelSet =
-      obj.filterLabels && obj.filterLabels.length > 0
-        ? new Set(obj.filterLabels.map((l) => l.trim().toLowerCase()).filter(Boolean))
-        : null;
-    return sourceHilo.nodes.filter((n) => {
-      if (n.kind === 'widget') return false;
-      if (obj.originBlockId && n.originBlockId !== obj.originBlockId) return false;
-      if (filterLabelSet && filterLabelSet.size > 0) {
-        const cardLbl = (n.label ?? '').trim().toLowerCase();
-        if (!cardLbl || !filterLabelSet.has(cardLbl)) return false;
-      }
-      return true;
-    });
-  }, [sourceHilo.nodes, obj.originBlockId, obj.filterLabels]);
+  const filteredCards = useMemo(
+    () =>
+      filterLiveBlockNodes(sourceHilo.nodes, {
+        originBlockId: obj.originBlockId,
+        filterLabels: obj.filterLabels,
+      }),
+    [sourceHilo.nodes, obj.originBlockId, obj.filterLabels]
+  );
 
   const labelByKey = useMemo(() => {
     const map = new Map<string, CardLabelDef>();

@@ -44,9 +44,9 @@ const PM1_DEFAULT_PROPS: LabelDefaultPropSpec[] = [
   { name: 'Avance %', type: 'number' },
 ];
 
-const PM2_SPRINTS = ['Sprint 1', 'Sprint 2', 'Sprint 3', 'Backlog General'];
+const PM2_SPRINTS = ['Ciclo 1', 'Ciclo 2', 'Ciclo 3', 'Pendientes Generales'];
 const PM2_DEFAULT_PROPS: LabelDefaultPropSpec[] = [
-  { name: 'Fase / Sprint', type: 'select', options: PM2_SPRINTS },
+  { name: 'Fase / Ciclo de trabajo', type: 'select', options: PM2_SPRINTS },
   { name: 'Responsable', type: 'user' },
   { name: 'Esfuerzo (hs)', type: 'number' },
   { name: 'Entregable', type: 'text' },
@@ -61,7 +61,7 @@ const PM3_CAUSAS = [
 ];
 
 const PM3_DEFAULT_PROPS: LabelDefaultPropSpec[] = [
-  { name: 'N° ODC', type: 'text' },
+  { name: 'N° Orden de Cambio', type: 'text' },
   { name: 'Código', type: 'text' },
   { name: 'Causa', type: 'select', options: PM3_CAUSAS },
   { name: 'Impacto Costo', type: 'number' },
@@ -84,7 +84,7 @@ const PM4_AREAS = [
 const PM4_SEVERIDADES = ['Crítica', 'Alta', 'Media', 'Baja'];
 
 const PM4_DEFAULT_PROPS: LabelDefaultPropSpec[] = [
-  { name: 'Tipo RAID', type: 'select', options: PM4_TIPOS },
+  { name: 'Tipo de Registro', type: 'select', options: PM4_TIPOS },
   { name: 'Área / Fase', type: 'select', options: PM4_AREAS },
   { name: 'Severidad', type: 'select', options: PM4_SEVERIDADES },
   { name: 'En poder de', type: 'user' },
@@ -558,7 +558,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
     id: 'pm-general-agile',
     title: 'Plan de Proyecto Estándar / Ágil',
     description:
-      'Espacio versátil para planificar entregables, sprints y prioridades en cualquier proyecto con Tablero, Tabla, Gantt y métricas en vivo.',
+      'Espacio versátil para planificar entregables, ciclos de trabajo y prioridades en cualquier proyecto con Tablero, Tabla, Gantt y métricas en vivo.',
     tier: 'principal',
     profile: 'hybrid',
     category: 'project-management',
@@ -568,12 +568,12 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
       defaultMode: 'vistas',
       sampleCardCount: 6,
       skeletonCardCount: 2,
-      keyProperties: ['Fase / Sprint', 'Responsable', 'Esfuerzo (hs)', 'Entregable', 'Bloqueado'],
+      keyProperties: ['Fase / Ciclo de trabajo', 'Responsable', 'Esfuerzo (hs)', 'Entregable', 'Bloqueado'],
       lienzoHighlights: [
         'Tablero vivo de ejecución',
         'Gráfico por estado',
         'Gráfico por prioridad',
-        'Objetivos y notas del Sprint',
+        'Objetivos y notas del ciclo',
       ],
       laneTag: 'estandar',
     },
@@ -583,9 +583,9 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
           ...makeFrameWithStickies(
             { x: 60, y: 60, width: 640, height: 220 },
             2,
-            'Objetivos y Notas del Sprint',
+            'Objetivos y Notas del Ciclo',
             [
-              'Meta del Sprint\nEntregar la primera versión operativa validada con el cliente.',
+              'Meta del Ciclo de trabajo\nEntregar la primera versión operativa validada con el cliente.',
               'Definición de Terminado\nRevisado por pares, documentado y sin bloqueos abiertos.',
             ],
             'pm2-fb'
@@ -595,7 +595,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
             'Tablero de Ejecución',
             ['Pendiente', 'En progreso', 'Completado'],
             [
-              ['Revisión interna QA', 'Presentación final'],
+              ['Revisión interna de calidad', 'Presentación final'],
               ['Entregable Fase 1', 'Coordinar insumos'],
               ['Definir alcance', 'Mapa de dependencias'],
             ],
@@ -620,7 +620,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         entregable: string,
         bloqueado: boolean
       ) => [
-        makeProp(`${prefix}-1`, 'Fase / Sprint', 'select', sprint, PM2_SPRINTS),
+        makeProp(`${prefix}-1`, 'Fase / Ciclo de trabajo', 'select', sprint, PM2_SPRINTS),
         makeProp(`${prefix}-2`, 'Responsable', 'user', resp),
         makeProp(`${prefix}-3`, 'Esfuerzo (hs)', 'number', hs),
         makeProp(`${prefix}-4`, 'Entregable', 'text', entregable),
@@ -642,7 +642,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 startDelta: 0,
                 dueDelta: 5,
                 now,
-                properties: makePm2Props('pm2-s1', 'Sprint 1', '@Líder', 0, '', false),
+                properties: makePm2Props('pm2-s1', 'Ciclo 1', '@Líder', 0, '', false),
               }),
               makeCard({
                 id: 'pm2-s2',
@@ -656,7 +656,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 startDelta: 3,
                 dueDelta: 10,
                 now,
-                properties: makePm2Props('pm2-s2', 'Sprint 1', '@Equipo', 0, '', false),
+                properties: makePm2Props('pm2-s2', 'Ciclo 1', '@Equipo', 0, '', false),
               }),
             ]
           : [
@@ -674,7 +674,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makePm2Props(
                   'pm2-1',
-                  'Sprint 1',
+                  'Ciclo 1',
                   '@Líder',
                   6,
                   'Documento de alcance',
@@ -693,12 +693,12 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 startDelta: -2,
                 dueDelta: 0,
                 now,
-                properties: makePm2Props('pm2-2', 'Sprint 1', '@Líder', 4, 'Cronograma base', false),
+                properties: makePm2Props('pm2-2', 'Ciclo 1', '@Líder', 4, 'Cronograma base', false),
               }),
               makeCard({
                 id: 'pm2-3',
                 title: 'Desarrollar entregable principal de Fase 1',
-                notes: 'Ejecutar el núcleo del sprint según especificación acordada.',
+                notes: 'Ejecutar el núcleo del ciclo de trabajo según especificación acordada.',
                 label: 'Ejecución',
                 status: 'In Progress',
                 priority: 'High',
@@ -709,7 +709,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makePm2Props(
                   'pm2-3',
-                  'Sprint 1',
+                  'Ciclo 1',
                   '@Equipo',
                   16,
                   'Versión funcional Fase 1',
@@ -733,7 +733,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 startDelta: 1,
                 dueDelta: 5,
                 now,
-                properties: makePm2Props('pm2-4', 'Sprint 1', '@Equipo', 3, 'Insumos confirmados', true),
+                properties: makePm2Props('pm2-4', 'Ciclo 1', '@Equipo', 3, 'Insumos confirmados', true),
               }),
               makeCard({
                 id: 'pm2-5',
@@ -747,11 +747,11 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 startDelta: 8,
                 dueDelta: 11,
                 now,
-                properties: makePm2Props('pm2-5', 'Sprint 2', '@Equipo', 5, 'Acta de revisión QA', false),
+                properties: makePm2Props('pm2-5', 'Ciclo 2', '@Equipo', 5, 'Acta de control de calidad', false),
               }),
               makeCard({
                 id: 'pm2-6',
-                title: 'Presentación final y cierre de sprint',
+                title: 'Presentación final y cierre de ciclo',
                 notes: 'Demostración de resultados, acuerdos y definición del siguiente ciclo.',
                 label: 'Entrega',
                 status: 'Backlog',
@@ -763,7 +763,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makePm2Props(
                   'pm2-6',
-                  'Sprint 2',
+                  'Ciclo 2',
                   '@Cliente',
                   4,
                   'Minuta de aprobación',
@@ -813,10 +813,10 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
             ...makeFrameWithStickies(
               { x: 60, y: 450, width: 640, height: 260 },
               2,
-              'Objetivos y Notas del Sprint',
+              'Objetivos y Notas del Ciclo',
               [
-                'Meta del Sprint\nEntregar Fase 1 validada sin desvíos de alcance.',
-                'Definición de Terminado\nControl QA aprobado, entregable documentado y cierre con cliente.',
+                'Meta del Ciclo de trabajo\nEntregar Fase 1 validada sin desvíos de alcance.',
+                'Definición de Terminado\nControl de Calidad aprobado, entregable documentado y cierre con cliente.',
               ],
               'pm2-sprint'
             ),
@@ -832,7 +832,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
   // --------------------------------------------------------------------------
   {
     id: 'pm-change-orders',
-    title: 'Control de Órdenes de Cambio (ODC)',
+    title: 'Control de Órdenes de Cambio',
     description:
       'Registra y aprueba cambios de alcance con evaluación de Triple Impacto (costo, plazo y planos/BIM), adenda contractual y orden de servicio.',
     tier: 'principal',
@@ -845,7 +845,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
       sampleCardCount: 5,
       skeletonCardCount: 1,
       keyProperties: [
-        'N° ODC',
+        'N° Orden de Cambio',
         'Código',
         'Causa',
         'Impacto Costo',
@@ -857,10 +857,10 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         'URL Documentación',
       ],
       lienzoHighlights: [
-        'Tabla viva de ODC',
+        'Tabla viva de Órdenes de Cambio',
         'Galería técnica (fotos/PDF)',
-        'Agenda de reuniones ODC (.ics)',
-        'Flujo formal ODC',
+        'Agenda de reuniones de cambio (.ics)',
+        'Flujo formal de aprobación',
         'Gráfico por etapa',
       ],
       laneTag: 'obra',
@@ -886,7 +886,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
             190,
             360,
             160,
-            'Regla crítica:\nLas actualizaciones por Índice CAC/inflación NO son ODC. ODC aplica únicamente a cambios de alcance con Triple Impacto + Adenda + Orden de Servicio.'
+            'Regla crítica:\nLas actualizaciones por Índice CAC/inflación NO son Órdenes de Cambio. Estas aplican únicamente a cambios de alcance con Triple Impacto + Adenda + Orden de Servicio.'
           ),
           {
             id: 'pm3-fb-cal',
@@ -895,12 +895,12 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
             y: 190,
             width: 350,
             height: 360,
-            title: 'Agenda de Reuniones y Revisiones ODC',
+            title: 'Agenda de Reuniones de Cambio',
             calendarEvents: [
               {
                 id: 'pm3-fb-ev1',
                 date: addDaysIso(now, 3),
-                title: 'Reunión firma Adenda ODC',
+                title: 'Reunión firma Adenda de Cambio',
                 color: DUNE_COLORS.terracotta,
               },
               {
@@ -937,7 +937,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         enPoderDe: string,
         urlDoc: string
       ) => [
-        makeProp(`${prefix}-1`, 'N° ODC', 'text', nro),
+        makeProp(`${prefix}-1`, 'N° Orden de Cambio', 'text', nro),
         makeProp(`${prefix}-2`, 'Código', 'text', codigo),
         makeProp(`${prefix}-3`, 'Causa', 'select', causa, PM3_CAUSAS),
         makeProp(`${prefix}-4`, 'Impacto Costo', 'number', costo),
@@ -954,7 +954,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
           ? [
               makeCard({
                 id: 'pm3-s1',
-                title: 'ODC-001 Plantilla de solicitud de cambio de alcance',
+                title: 'Cambio 001 · Plantilla de solicitud de cambio de alcance',
                 notes: 'Completar análisis de Triple Impacto antes de emitir adenda.',
                 label: 'Solicitada',
                 status: 'Backlog',
@@ -966,7 +966,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makePm3Props(
                   'pm3-s1',
-                  'ODC-001',
+                  'Cambio 001',
                   'SUB02-E05-VEN-01',
                   'Pedido Comitente',
                   0,
@@ -988,7 +988,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
           : [
               makeCard({
                 id: 'pm3-1',
-                title: 'ODC-001 Ampliación paño fijo ventanal norte',
+                title: 'Cambio 001 · Ampliación paño fijo ventanal norte',
                 notes: 'Incremento de luz libre en estar hacia fachada norte con recálculo de dintel.',
                 label: 'Aprobada',
                 status: 'Done',
@@ -1000,7 +1000,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makePm3Props(
                   'pm3-1',
-                  'ODC-001',
+                  'Cambio 001',
                   'SUB02-E05-VEN-01',
                   'Pedido Comitente',
                   2450,
@@ -1009,7 +1009,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                   true,
                   true,
                   '@Dirección',
-                  'https://docs.ejemplo/odc-001-ventanal.pdf'
+                  'https://docs.ejemplo/cambio-001-ventanal.pdf'
                 ),
                 checklist: [
                   { text: 'Evaluación de costo y plazo', done: true },
@@ -1020,7 +1020,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
               makeCard({
                 id: 'pm3-2',
-                title: 'ODC-002 Refuerzo de sub-base por napa freática',
+                title: 'Cambio 002 · Refuerzo de sub-base por napa freática',
                 notes: 'Compactación adicional con relleno granular y drenaje perimetral.',
                 label: 'Aprobada',
                 status: 'Done',
@@ -1032,7 +1032,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makePm3Props(
                   'pm3-2',
-                  'ODC-002',
+                  'Cambio 002',
                   'SUB01-E02-PLA-01',
                   'Condición de Sitio',
                   1850000,
@@ -1041,12 +1041,12 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                   true,
                   true,
                   '@Dirección',
-                  'https://docs.ejemplo/odc-002-subbase.pdf'
+                  'https://docs.ejemplo/cambio-002-subbase.pdf'
                 ),
               }),
               makeCard({
                 id: 'pm3-3',
-                title: 'ODC-003 Cambio de revestimiento exterior a piedra local',
+                title: 'Cambio 003 · Cambio de revestimiento exterior a piedra local',
                 notes: 'Sustitución parcial de revoque por zócalo de piedra natural en fachada.',
                 label: 'Pendiente Firma',
                 status: 'In Progress',
@@ -1058,7 +1058,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makePm3Props(
                   'pm3-3',
-                  'ODC-003',
+                  'Cambio 003',
                   'SUB02-E05-PIE-01',
                   'Pedido Comitente',
                   4200,
@@ -1067,12 +1067,12 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                   true,
                   false,
                   '@Comitente',
-                  'https://docs.ejemplo/odc-003-piedra.pdf'
+                  'https://docs.ejemplo/cambio-003-piedra.pdf'
                 ),
               }),
               makeCard({
                 id: 'pm3-4',
-                title: 'ODC-004 Incorporación de circuito domótica iluminación',
+                title: 'Cambio 004 · Incorporación de circuito domótica iluminación',
                 notes: 'En cotización de tablero secundario y canalizaciones en losa.',
                 label: 'En Evaluación',
                 status: 'In Progress',
@@ -1084,7 +1084,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makePm3Props(
                   'pm3-4',
-                  'ODC-004',
+                  'Cambio 004',
                   'SUB04-E06-ELE-02',
                   'Pedido Comitente',
                   1100,
@@ -1093,12 +1093,12 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                   true,
                   false,
                   '@Estudio',
-                  'https://docs.ejemplo/odc-004-domotica.pdf'
+                  'https://docs.ejemplo/cambio-004-domotica.pdf'
                 ),
               }),
               makeCard({
                 id: 'pm3-5',
-                title: 'ODC-005 Cambio de puerta corredera por oscilobatiente',
+                title: 'Cambio 005 · Cambio de puerta corredera por oscilobatiente',
                 notes: 'Mantenida especificación DVH-RPT original tras evaluación térmica.',
                 label: 'Rechazada',
                 status: 'Done',
@@ -1110,7 +1110,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makePm3Props(
                   'pm3-5',
-                  'ODC-005',
+                  'Cambio 005',
                   'SUB02-E05-VEN-02',
                   'Ajuste Técnico / Diseño',
                   0,
@@ -1152,7 +1152,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               height: 330,
               title: 'Registro Maestro de Órdenes de Cambio',
               visibleColumns: [
-                'N° ODC',
+                'N° Orden de Cambio',
                 'Causa',
                 'Impacto Costo',
                 'Moneda',
@@ -1167,7 +1167,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 60,
               width: 360,
               height: 220,
-              title: 'ODC por Etapa de Aprobación',
+              title: 'Órdenes de Cambio por Etapa',
             }),
             makeStickyNote(
               'pm3-sticky',
@@ -1175,7 +1175,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               300,
               360,
               150,
-              'Regla de separación:\nLas actualizaciones por Índice CAC/inflación NO son ODC. ODC aplica solo a cambios de alcance con Triple Impacto + Adenda + Orden de Servicio.'
+              'Regla de separación:\nLas actualizaciones por Índice CAC/inflación NO son Órdenes de Cambio. Estas aplican solo a cambios de alcance con Triple Impacto + Adenda + Orden de Servicio.'
             ),
             ...flow.objects,
             makeLiveBlock({
@@ -1185,7 +1185,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 550,
               width: 740,
               height: 300,
-              title: 'Galería de Documentación Técnica y Gráfica ODC',
+              title: 'Galería de Documentación de Cambios',
             }),
             {
               id: 'pm3-calendar',
@@ -1194,18 +1194,18 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 480,
               width: 360,
               height: 370,
-              title: 'Agenda de Reuniones y Revisiones ODC',
+              title: 'Agenda de Reuniones de Cambio',
               calendarEvents: [
                 {
                   id: 'pm3-ev1',
                   date: addDaysIso(now, 3),
-                  title: 'Reunión firma Adenda ODC-003',
+                  title: 'Reunión firma Adenda Cambio 003',
                   color: DUNE_COLORS.terracotta,
                 },
                 {
                   id: 'pm3-ev2',
                   date: addDaysIso(now, 5),
-                  title: 'Revisión técnica ODC-004',
+                  title: 'Revisión técnica Cambio 004',
                   color: DUNE_COLORS.teal,
                 },
               ],
@@ -1222,9 +1222,9 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
   // --------------------------------------------------------------------------
   {
     id: 'pm-raid-decisions',
-    title: 'Registro RAID y Decisiones de Proyecto',
+    title: 'Registro de Riesgos y Decisiones',
     description:
-      'Centraliza Riesgos, Supuestos, Incidencias y Decisiones clave con responsable, vencimiento, mitigación y matriz visual de impacto.',
+      'Centraliza riesgos, supuestos, incidencias y decisiones clave del proyecto con responsable, vencimiento, mitigación y matriz visual de impacto.',
     tier: 'principal',
     profile: 'hybrid',
     category: 'project-management',
@@ -1234,11 +1234,11 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
       defaultMode: 'vistas',
       sampleCardCount: 6,
       skeletonCardCount: 2,
-      keyProperties: ['Tipo RAID', 'Área / Fase', 'Severidad', 'En poder de', 'Mitigación / Fundamento'],
+      keyProperties: ['Tipo de Registro', 'Área / Fase', 'Severidad', 'En poder de', 'Mitigación / Fundamento'],
       lienzoHighlights: [
-        'Tabla viva RAID',
+        'Tabla viva de Riesgos y Decisiones',
         'Matriz 2×2 Probabilidad × Impacto',
-        'Gráfico por tipo RAID',
+        'Gráfico por tipo de registro',
       ],
       laneTag: 'estandar',
     },
@@ -1288,7 +1288,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         enPoderDe: string,
         mitigacion: string
       ) => [
-        makeProp(`${prefix}-1`, 'Tipo RAID', 'select', tipo, PM4_TIPOS),
+        makeProp(`${prefix}-1`, 'Tipo de Registro', 'select', tipo, PM4_TIPOS),
         makeProp(`${prefix}-2`, 'Área / Fase', 'select', area, PM4_AREAS),
         makeProp(`${prefix}-3`, 'Severidad', 'select', severidad, PM4_SEVERIDADES),
         makeProp(`${prefix}-4`, 'En poder de', 'user', enPoderDe),
@@ -1485,9 +1485,9 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 60,
               width: 680,
               height: 350,
-              title: 'Registro RAID y Decisiones',
+              title: 'Registro de Riesgos y Decisiones',
               visibleColumns: [
-                'Tipo RAID',
+                'Tipo de Registro',
                 'Área / Fase',
                 'Severidad',
                 'En poder de',
@@ -1502,7 +1502,7 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 60,
               width: 340,
               height: 250,
-              title: 'Distribución por Tipo RAID',
+              title: 'Distribución por Tipo de Registro',
             }),
             {
               id: 'pm4-matrix',

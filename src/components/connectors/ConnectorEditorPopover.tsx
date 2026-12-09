@@ -1,20 +1,26 @@
 import React, { useState } from 'react';
 import { Icon } from '../Icon';
 import type {
+  AnyConnectorStyle,
   ConnectorAnchor,
   ConnectorCurve,
   ConnectorEndCap,
   ConnectorStrokeStyle,
   ConnectorStyle,
 } from '../../types/lienzo';
+import { tn } from '../../i18n/nudosEs';
+import { NudoConnectorEditor, type NudoPopoverContext } from '../lienzo/nudos/NudoConnectorEditor';
 import { resolveConnectorStyle } from './connectorGeometry';
 
 interface ConnectorEditorPopoverProps {
-  connector: ConnectorStyle;
-  defaultStyle?: Partial<ConnectorStyle>;
+  connector: AnyConnectorStyle;
+  defaultStyle?: Partial<AnyConnectorStyle>;
   position: { x: number; y: number };
   onPatch: (patch: Partial<ConnectorStyle>) => void;
   onDelete: () => void;
+  /** Solo inyectado desde LienzoWorkspace (C2: undefined en EntramadoView). */
+  nudoContext?: NudoPopoverContext;
+  onActivateNudo?: () => void;
 }
 
 const COLOR_SWATCHES = ['#8b5cf6', '#ec4899', '#ee7c2b', '#eab308', '#2a9d8f', '#3b7a9e'];
@@ -25,17 +31,27 @@ export const ConnectorEditorPopover: React.FC<ConnectorEditorPopoverProps> = ({
   position,
   onPatch,
   onDelete,
+  nudoContext,
+  onActivateNudo,
 }) => {
   const [colorOpen, setColorOpen] = useState(false);
   const resolved = resolveConnectorStyle(connector, defaultStyle);
+  const isNudo = Boolean(nudoContext && resolved.kind === 'nudo');
+  const canActivateNudo = Boolean(
+    nudoContext && nudoContext.classification.allowedModes.length > 0
+  );
+
+  // M3: dimensionamiento dinámico cuando `kind === 'nudo'`
+  const popW = isNudo ? 368 : 276;
+  const popH = isNudo ? 460 : 280;
 
   const clampedX =
     typeof window !== 'undefined'
-      ? Math.max(12, Math.min(position.x - 138, window.innerWidth - 296))
+      ? Math.max(12, Math.min(position.x - popW / 2, window.innerWidth - popW - 16))
       : position.x;
   const clampedY =
     typeof window !== 'undefined'
-      ? Math.max(12, Math.min(position.y - 210, window.innerHeight - 280))
+      ? Math.max(12, Math.min(position.y - Math.min(210, popH / 2), window.innerHeight - popH - 16))
       : position.y;
 
   const endCapLabel =
@@ -55,10 +71,12 @@ export const ConnectorEditorPopover: React.FC<ConnectorEditorPopoverProps> = ({
       style={{ left: clampedX, top: clampedY }}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="fixed z-[75] w-[276px] rounded-2xl bg-[#fffaf2]/98 backdrop-blur-xl border border-[#e2cfb0] shadow-2xl p-3 space-y-2.5 text-[12px] text-[#463f39]"
+      className={`fixed z-[75] ${
+        isNudo ? 'w-[368px] max-h-[min(520px,calc(100vh-32px))] overflow-y-auto' : 'w-[276px]'
+      } rounded-2xl bg-[#fffaf2]/98 backdrop-blur-xl border border-[#e2cfb0] shadow-2xl p-3 space-y-2.5 text-[12px] text-[#463f39]`}
     >
-      {/* Fila 1: Flecha | Rama */}
-      <div className="grid grid-cols-2 gap-1.5">
+      {/* Fila 1: Flecha | Rama (| Nudo solo en LienzoWorkspace, C2) */}
+      <div className={`grid ${nudoContext ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5`}>
         <button
           type="button"
           onClick={() => onPatch({ kind: 'arrow', endCap: 'arrow' })}
@@ -83,7 +101,30 @@ export const ConnectorEditorPopover: React.FC<ConnectorEditorPopoverProps> = ({
           <Icon name="account_tree" className="w-3.5 h-3.5" />
           <span>Rama</span>
         </button>
+        {nudoContext && (
+          <button
+            type="button"
+            disabled={!canActivateNudo && !isNudo}
+            title={!canActivateNudo && !isNudo ? tn('nudo.kind.incompatible') : tn('nudo.tool.title')}
+            onClick={() => {
+              if (!isNudo && canActivateNudo) onActivateNudo?.();
+            }}
+            className={`h-8 rounded-xl border font-semibold flex items-center justify-center gap-1 transition-colors ${
+              isNudo
+                ? 'bg-[#2a9d8f]/15 border-[#2a9d8f] text-[#1d786d]'
+                : canActivateNudo
+                  ? 'border-[#e2cfb0] text-[#7a6855] hover:bg-black/5'
+                  : 'border-[#e2cfb0]/50 text-[#b09d8b] opacity-50 cursor-not-allowed'
+            }`}
+          >
+            <Icon name="hub" className="w-3.5 h-3.5" />
+            <span>{tn('nudo.kind.tab')}</span>
+          </button>
+        )}
       </div>
+
+      {/* Panel especializado de Nudo reactivo */}
+      {isNudo && nudoContext && <NudoConnectorEditor ctx={nudoContext} />}
 
       {/* Etiqueta */}
       <div>

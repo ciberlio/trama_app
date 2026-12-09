@@ -17,6 +17,7 @@ import {
   type LienzoObject,
   type LienzoObjectType,
 } from '../../types/lienzo';
+import { evaluateLienzoNudos } from '../../utils/nudoEngine';
 
 export const PORTAL_MODE_OPTIONS: { id: EntramadoPortalMode; label: string }[] = [
   { id: 'lienzo', label: getViewLabel('lienzo') },
@@ -130,6 +131,12 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
   const fitOffsetX = (bodyW - lienzoBounds.width * fitScale) / 2 - lienzoBounds.minX * fitScale;
   const fitOffsetY = (bodyH - lienzoBounds.height * fitScale) / 2 - lienzoBounds.minY * fitScale;
 
+  // R3-M3: pasar `cardLabels` globales del workspace (no effectiveCardLabels del Hilo del Lienzo)
+  const nudoEval = useMemo(() => {
+    if (!hilo || hilo.trashed || portal.mode !== 'lienzo') return undefined;
+    return evaluateLienzoNudos(lienzo, hilo, allWeaves, cardLabels);
+  }, [hilo, portal.mode, lienzo, allWeaves, cardLabels]);
+
   const renderableConnectors = useMemo<RenderableConnector[]>(() => {
     const byId = new Map(lienzo.objects.map((o) => [o.id, o]));
     const list: RenderableConnector[] = [];
@@ -137,15 +144,31 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
       const from = byId.get(c.fromId);
       const to = byId.get(c.toId);
       if (!from || !to) continue;
+      const evalSt = c.kind === 'nudo' ? nudoEval?.connectorStates[c.id] : undefined;
       list.push({
         id: c.id,
         fromRect: { x: from.x, y: from.y, width: from.width, height: from.height },
         toRect: { x: to.x, y: to.y, width: to.width, height: to.height },
         style: c,
+        ...(c.kind === 'nudo' && c.nudo && evalSt
+          ? {
+              nudoMeta: {
+                mode: c.nudo.mode,
+                accentColor: evalSt.accentColor,
+                pillText: evalSt.pillText,
+                isError:
+                  evalSt.status === 'cycle-error' ||
+                  evalSt.status === 'depth-error' ||
+                  evalSt.status === 'missing' ||
+                  evalSt.status === 'trashed' ||
+                  evalSt.status === 'unavailable',
+              },
+            }
+          : {}),
       });
     }
     return list;
-  }, [lienzo.connectors, lienzo.objects]);
+  }, [lienzo.connectors, lienzo.objects, nudoEval]);
 
   const sortedObjects = useMemo(
     () =>
@@ -343,6 +366,8 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
                       cardLabels={effectiveCardLabels}
                       allWeaves={allWeaves}
                       currentHiloId={hilo.id}
+                      allLienzoObjects={lienzo.objects}
+                      nudoEval={nudoEval}
                     />
                   ))}
                 </div>

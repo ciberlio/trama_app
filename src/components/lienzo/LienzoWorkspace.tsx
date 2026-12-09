@@ -68,9 +68,9 @@ import type {
   WeaveSpace,
 } from '../../data/store';
 import { getLienzoTypeLabel, t } from '../../i18n/es';
+import { tn } from '../../i18n/nudosEs';
 import type {
   CommentAnchorTarget,
-  ConnectorStyle,
   FocusSpace,
   FocusSpaceMode,
   HiloLienzoState,
@@ -81,7 +81,14 @@ import type {
   LienzoViewport,
   WorkspaceComment,
 } from '../../types/lienzo';
-import { newId, remapIds } from '../../utils/ids';
+import type { ResolvedNudoAction } from '../../types/nudos';
+import { cloneNudoConfig, newId, remapIds } from '../../utils/ids';
+import {
+  classifyNudoConnection,
+  createDefaultNudoConfig,
+  evaluateLienzoNudos,
+} from '../../utils/nudoEngine';
+import type { QuickNudoTargetType } from './nudos/NudoPropertiesSection';
 import { resolveDeckSubViews } from '../../utils/liveMiniViews';
 import { isEditableTarget, useOutsideMenuDismiss } from '../../hooks/useWorkspaceShortcuts';
 import { remapDarkColorOr, remapLienzoObjectColors } from '../../utils/paletteRemap';
@@ -158,9 +165,12 @@ export interface LienzoWorkspaceProps {
     payload: HybridTemplateInsertPayload,
     templateTitle: string
   ) => void;
+  // Punto 3 (Nudos): etiquetas globales de respaldo (R3-M3) y aplicación atómica de reglas
+  globalCardLabels?: CardLabelDef[];
+  onApplyNudoActions?: (actions: ResolvedNudoAction[]) => void;
 }
 
-type ToolMode = 'select' | 'pan' | 'draw' | 'erase' | 'connect' | 'comment';
+type ToolMode = 'select' | 'pan' | 'draw' | 'erase' | 'connect' | 'nudo' | 'comment';
 
 function isContainerType(type: LienzoObjectType): boolean {
   return type === 'frame' || type === 'swimlanes' || type === 'matrix';
@@ -208,11 +218,13 @@ function describeCommand(cmd: LienzoCommand): string {
     case 'reorderObject':
       return t('lienzo.cmd.reorderObject');
     case 'addConnector':
-      return t('lienzo.cmd.addConnector');
+      return cmd.connector.kind === 'nudo' ? tn('nudo.cmd.add') : t('lienzo.cmd.addConnector');
     case 'removeConnector':
-      return t('lienzo.cmd.removeConnector');
+      return cmd.connector.kind === 'nudo' ? tn('nudo.cmd.remove') : t('lienzo.cmd.removeConnector');
     case 'patchConnector':
-      return t('lienzo.cmd.patchConnector');
+      return cmd.after.kind === 'nudo' || cmd.after.nudo !== undefined
+        ? tn('nudo.cmd.patch')
+        : t('lienzo.cmd.patchConnector');
     case 'addComment':
       return t('lienzo.cmd.addComment');
     case 'removeComment':
@@ -259,6 +271,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       onPromoteToCard,
       onSaveToPocket,
       onInsertHybridIntoHilo,
+      globalCardLabels,
+      onApplyNudoActions,
     },
     ref
   ) {
@@ -299,9 +313,11 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     const [connectFromId, setConnectFromId] = useState<string | null>(null);
     const [readOnly, setReadOnly] = useState(false);
     const [focusMode, setFocusMode] = useState(false);
+    const [dimNudoCables, setDimNudoCables] = useState(false);
     const [sidebarTab, setSidebarTab] = useState<'basic' | 'advanced'>('advanced');
     const [openSections, setOpenSections] = useState<Record<string, boolean>>({
       liveBlocks: true,
+      nudos: true,
       insert: true,
       frames: false,
       diagrams: false,
@@ -805,6 +821,34 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         'hilo-view': { width: 440, height: 280, title: 'Vista viva del Hilo', viewKind: 'table', sourceHiloId: hiloId },
         'hilo-card': { width: 260, height: 160, title: 'Tarjeta viva', sourceHiloId: hiloId },
         'hilo-ref': { width: 260, height: 140, title: 'Referencia a Hilo', targetHiloId: hiloId },
+        'nudo-table': {
+          width: 520,
+          height: 300,
+          title: tn('nudo.add.table'),
+          nudoTableConfig: { showSourceColumn: true },
+        },
+        'nudo-rollup': {
+          width: 400,
+          height: 280,
+          title: tn('nudo.add.rollup'),
+          nudoRollupConfig: {
+            autoGroupCurrency: true,
+            metrics: [
+              { id: newId('nm'), key: 'total', label: 'Total registros', kind: 'aggregate', op: 'count', format: 'integer' },
+            ],
+          },
+        },
+        'nudo-alerts': {
+          width: 390,
+          height: 270,
+          title: tn('nudo.add.alerts'),
+          nudoAlertsConfig: {
+            rules: [
+              { id: newId('na'), label: 'Vencidos', kind: 'overdue', severity: 'critical' },
+              { id: newId('na'), label: 'Próximos 7 días', kind: 'due-soon', daysAhead: 7, severity: 'warning' },
+            ],
+          },
+        },
       };
 
       const def = defaults[type] || {};
@@ -868,22 +912,137 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     );
 
     const handlePatchConnector = useCallback(
-      (id: string, patch: Partial<ConnectorStyle>) => {
+      (id: string, patch: Partial<LienzoConnector>) => {
         if (readOnly) return;
         const current = lienzoRef.current.connectors.find((c) => c.id === id);
         if (!current) return;
         const before: Partial<LienzoConnector> = {};
+        const after: Partial<LienzoConnector> = {};
         let changed = false;
-        for (const key of Object.keys(patch) as (keyof ConnectorStyle)[]) {
-          if (current[key] !== patch[key]) {
+        for (const key of Object.keys(patch) as (keyof LienzoConnector)[]) {
+          if (key === 'nudo') {
+            const prevClone = cloneNudoConfig(current.nudo);
+            const nextClone = cloneNudoConfig(patch.nudo);
+            if (JSON.stringify(prevClone) !== JSON.stringify(nextClone)) {
+              before.nudo = prevClone;
+              after.nudo = nextClone;
+              changed = true;
+            }
+          } else if (current[key] !== patch[key]) {
             (before as Record<string, unknown>)[key] = current[key];
+            (after as Record<string, unknown>)[key] = patch[key];
             changed = true;
           }
         }
+        // Si se cambia explícitamente a conector visual ('arrow' | 'branch'), limpiar `nudo` en el mismo comando H1
+        if ((patch.kind === 'arrow' || patch.kind === 'branch') && current.nudo !== undefined) {
+          before.nudo = cloneNudoConfig(current.nudo);
+          after.nudo = undefined;
+          changed = true;
+        }
         if (!changed) return;
-        dispatchCommand({ type: 'patchConnector', id, before, after: patch });
+        dispatchCommand({ type: 'patchConnector', id, before, after });
       },
       [readOnly, dispatchCommand]
+    );
+
+    // Atajo 1 paso: crear y conectar un receptor Nudo sin colisión a la derecha del origen (R3-A2 / B2)
+    const handleQuickConnectNudo = useCallback(
+      (originId: string, targetType: QuickNudoTargetType) => {
+        if (readOnly) return;
+        const origin = lienzoRef.current.objects.find((o) => o.id === originId);
+        if (!origin) return;
+
+        const targetId = newId('obj');
+        const sizeByType: Record<QuickNudoTargetType, { w: number; h: number; title: string }> = {
+          'nudo-table': { w: 520, h: 300, title: tn('nudo.add.table') },
+          'nudo-rollup': { w: 400, h: 280, title: tn('nudo.add.rollup') },
+          chart: { w: 400, h: 260, title: 'Gráfico consolidado' },
+          'nudo-alerts': { w: 390, h: 270, title: tn('nudo.add.alerts') },
+        };
+        const spec = sizeByType[targetType];
+        const x = Math.round(origin.x + origin.width + 84);
+        let y = Math.round(origin.y);
+
+        // B2: evitar solapamiento desplazando y hacia abajo hasta hallar hueco libre
+        const overlapsExisting = (tx: number, ty: number) =>
+          lienzoRef.current.objects.some(
+            (o) =>
+              tx < o.x + o.width + 16 &&
+              tx + spec.w + 16 > o.x &&
+              ty < o.y + o.height + 16 &&
+              ty + spec.h + 16 > o.y
+          );
+        let guard = 0;
+        while (overlapsExisting(x, y) && guard < 24) {
+          y += spec.h + 24;
+          guard += 1;
+        }
+
+        const newObj: LienzoObject = remapLienzoObjectColors({
+          id: targetId,
+          type: targetType,
+          x,
+          y,
+          width: spec.w,
+          height: spec.h,
+          title: spec.title,
+          ...(targetType === 'nudo-table' ? { nudoTableConfig: { showSourceColumn: true } } : {}),
+          ...(targetType === 'nudo-rollup'
+            ? {
+                nudoRollupConfig: {
+                  autoGroupCurrency: true,
+                  metrics: [
+                    {
+                      id: newId('nm'),
+                      key: 'total',
+                      label: 'Total registros',
+                      kind: 'aggregate',
+                      op: 'count',
+                      format: 'integer',
+                    },
+                  ],
+                },
+              }
+            : {}),
+          ...(targetType === 'nudo-alerts'
+            ? {
+                nudoAlertsConfig: {
+                  rules: [
+                    { id: newId('na'), label: 'Vencidos', kind: 'overdue', severity: 'critical' },
+                    { id: newId('na'), label: 'Próximos 7 días', kind: 'due-soon', daysAhead: 7, severity: 'warning' },
+                  ],
+                },
+              }
+            : {}),
+          ...(targetType === 'chart'
+            ? {
+                chartKind: 'bar',
+                chartNudoConfig: { groupBy: 'sourceHilo', valueOp: 'count' },
+              }
+            : {}),
+        });
+
+        const conn: LienzoConnector = {
+          id: newId('conn'),
+          fromId: origin.id,
+          toId: targetId,
+          kind: 'nudo',
+          curve: 'curved',
+          nudo: { mode: 'data', filters: [] },
+        };
+
+        dispatchCommand({
+          type: 'batch',
+          commands: [
+            { type: 'addObjects', objects: [newObj] },
+            { type: 'addConnector', connector: conn },
+          ],
+        });
+        setSelectedId(targetId);
+        showToast(tn('nudo.toast.quickCreated', { title: spec.title }));
+      },
+      [readOnly, dispatchCommand, showToast]
     );
 
     const handleDeleteConnector = useCallback(
@@ -1035,16 +1194,52 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         handleDeleteObject(id);
         return;
       }
-      if (tool === 'connect') {
+      if (tool === 'connect' || tool === 'nudo') {
         if (readOnly) return;
         if (!connectFromId) {
           setConnectFromId(id);
           showToast(t('lienzo.toast.connectSecond'));
         } else if (connectFromId !== id) {
-          dispatchCommand({
-            type: 'addConnector',
-            connector: { id: newId('conn'), fromId: connectFromId, toId: id },
-          });
+          if (tool === 'nudo') {
+            const fromObj = lienzoRef.current.objects.find((o) => o.id === connectFromId);
+            const toObj = lienzoRef.current.objects.find((o) => o.id === id);
+            if (fromObj && toObj) {
+              const cls = classifyNudoConnection(fromObj, toObj, lienzoRef.current.connectors);
+              if (cls.allowedModes.length === 0) {
+                showToast(
+                  cls.cycleBlockedModes.length > 0
+                    ? tn('nudo.toast.cycleBlocked')
+                    : tn('nudo.toast.incompatible')
+                );
+                setConnectFromId(null);
+                return;
+              }
+              const defaultNudo = createDefaultNudoConfig(fromObj, toObj);
+              if (defaultNudo) {
+                dispatchCommand({
+                  type: 'addConnector',
+                  connector: {
+                    id: newId('conn'),
+                    fromId: connectFromId,
+                    toId: id,
+                    kind: 'nudo',
+                    curve: 'curved',
+                    nudo: defaultNudo,
+                  },
+                });
+                showToast(
+                  defaultNudo.mode === 'rule'
+                    ? tn('nudo.toast.createdRule')
+                    : tn('nudo.toast.createdData')
+                );
+              }
+            }
+          } else {
+            dispatchCommand({
+              type: 'addConnector',
+              connector: { id: newId('conn'), fromId: connectFromId, toId: id },
+            });
+          }
           setConnectFromId(null);
         }
         return;
@@ -1329,6 +1524,11 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       const onNativeWheel = (e: WheelEvent) => {
         const target = e.target as HTMLElement | null;
         if (target?.closest('.left-sidebar, .properties-panel, .side-drawer, .spaces-popover')) {
+          return;
+        }
+        // M6 + R4: permitir scroll vertical nativo en contenedores internos .nudo-scroll-body sin bloquear Ctrl+rueda / pinch
+        const nudoScroll = target?.closest('.nudo-scroll-body') as HTMLElement | null;
+        if (nudoScroll && !e.ctrlKey && nudoScroll.scrollHeight > nudoScroll.clientHeight) {
           return;
         }
         e.preventDefault();
@@ -1697,6 +1897,17 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       [lienzo.comments, commentAnchorRects]
     );
 
+    // B1 + R3-M3: memoizar evaluateLienzoNudos exclusivamente sobre estado persistido (nunca renderedObjects)
+    const nudoEval = useMemo(() => {
+      if (!hilo) return undefined;
+      return evaluateLienzoNudos(
+        lienzo,
+        hilo,
+        allWeaves ?? [hilo],
+        globalCardLabels ?? cardLabels ?? []
+      );
+    }, [lienzo.objects, lienzo.connectors, hilo, allWeaves, globalCardLabels, cardLabels]);
+
     const selectedObj = lienzo.objects.find((o) => o.id === selectedId) || null;
     const selectedConnector =
       lienzo.connectors.find((c) => c.id === selectedConnectorId) || null;
@@ -1708,15 +1919,34 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         const from = byId.get(c.fromId);
         const to = byId.get(c.toId);
         if (!from || !to) continue;
+        const evalSt = c.kind === 'nudo' ? nudoEval?.connectorStates[c.id] : undefined;
+        const isRelatedToSelection =
+          selectedId !== null && (c.fromId === selectedId || c.toId === selectedId);
         list.push({
           id: c.id,
           fromRect: { x: from.x, y: from.y, width: from.width, height: from.height },
           toRect: { x: to.x, y: to.y, width: to.width, height: to.height },
           style: c,
+          ...(c.kind === 'nudo' && c.nudo && evalSt
+            ? {
+                nudoMeta: {
+                  mode: c.nudo.mode,
+                  accentColor: evalSt.accentColor,
+                  pillText: evalSt.pillText,
+                  isError:
+                    evalSt.status === 'cycle-error' ||
+                    evalSt.status === 'depth-error' ||
+                    evalSt.status === 'missing' ||
+                    evalSt.status === 'trashed' ||
+                    evalSt.status === 'unavailable',
+                  dimmed: dimNudoCables && !isRelatedToSelection,
+                },
+              }
+            : {}),
         });
       }
       return list;
-    }, [lienzo.connectors, renderedObjects]);
+    }, [lienzo.connectors, renderedObjects, nudoEval, dimNudoCables, selectedId]);
 
     return (
       <FlushRegistryProvider value={flushRegistryValue}>
@@ -1973,6 +2203,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       cardLabels={cardLabels}
                       allWeaves={allWeaves}
                       currentHiloId={hilo?.id}
+                      allLienzoObjects={lienzo.objects}
+                      nudoEval={nudoEval}
+                      onUpdateCard={onUpdateCard}
+                      onNavigateToHilo={onNavigateToHilo}
+                      onSelectObject={(targetId) => setSelectedId(targetId)}
+                      onApplyNudoActions={onApplyNudoActions}
                     />
                   </ErrorBoundary>
                 ))}
@@ -2096,7 +2332,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                   </button>
                   <button
                     type="button"
-                    className={`tool-btn full ${tool === 'connect' ? 'active' : ''}`}
+                    className={`tool-btn ${tool === 'connect' ? 'active' : ''}`}
                     onClick={() => {
                       setTool('connect');
                       setConnectFromId(null);
@@ -2104,6 +2340,18 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                   >
                     <GitBranch size={13} />
                     <span>{t('lienzo.tool.connect')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`tool-btn ${tool === 'nudo' ? 'active' : ''}`}
+                    title={tn('nudo.tool.title')}
+                    onClick={() => {
+                      setTool('nudo');
+                      setConnectFromId(null);
+                    }}
+                  >
+                    <Link2 size={13} />
+                    <span>{tn('nudo.tool.label')}</span>
                   </button>
                   <button type="button" className="tool-btn" onClick={handleUndo} disabled={undoStack.length === 0}>
                     <Undo2 size={13} />
@@ -2114,6 +2362,44 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     <span>{t('lienzo.tool.redo')}</span>
                   </button>
                 </div>
+
+                {/* Sección Nudos y Consolidación reactiva */}
+                {hilo && (
+                  <div className="sidebar-accordion">
+                    <button type="button" className="accordion-trigger" onClick={() => toggleSection('nudos')}>
+                      <span>{tn('nudo.menu.groupTitle')}</span>
+                      {openSections.nudos ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    </button>
+                    {openSections.nudos && (
+                      <div className="tool-grid-2">
+                        <button
+                          type="button"
+                          className="tool-btn"
+                          onClick={() => addObject('nudo-table')}
+                        >
+                          <Table size={13} />
+                          <span>{tn('nudo.add.table')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn"
+                          onClick={() => addObject('nudo-rollup')}
+                        >
+                          <Sigma size={13} />
+                          <span>{tn('nudo.add.rollup')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="tool-btn full"
+                          onClick={() => addObject('nudo-alerts')}
+                        >
+                          <Eye size={13} />
+                          <span>{tn('nudo.add.alerts')}</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Live Hilo Blocks Section (Etapa 3a) */}
                 {hilo && (
@@ -2861,6 +3147,25 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 <BoxSelect size={14} />
                 <span>{t('lienzo.bar.spaces')}</span>
               </button>
+              {/* M4: Toggle «Atenuar cables» en .bottom-center-bar */}
+              {nudoEval?.hasAnyNudo && (
+                <>
+                  <span className="bottom-bar-sep" />
+                  <button
+                    type="button"
+                    className={`bottom-bar-item ${dimNudoCables ? 'active' : ''}`}
+                    title={tn('nudo.toolbar.dimCablesTitle')}
+                    onClick={() => setDimNudoCables((v) => !v)}
+                  >
+                    <Link2 size={14} />
+                    <span>
+                      {dimNudoCables
+                        ? tn('nudo.toolbar.dimCablesOn')
+                        : tn('nudo.toolbar.dimCables')}
+                    </span>
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Right-Side Object Properties Inspector */}
@@ -2880,6 +3185,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 onLayer={handleLayerObject}
                 onAddStickyInside={handleAddStickyInside}
                 onArrangeInside={handleArrangeInside}
+                nudoEval={nudoEval}
+                onQuickConnectNudo={handleQuickConnectNudo}
                 onOpenComments={() => {
                   setActiveDrawer('comments');
                   if (!readOnly) {
@@ -2902,24 +3209,59 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
               />
             )}
 
-            {/* Connector Properties Editor Popover (Paridad con vista Mapa — R2) */}
-            {selectedConnector && connectorPopupPos && !readOnly && (
-              <ConnectorEditorPopover
-                connector={selectedConnector}
-                defaultStyle={{
-                  kind: 'arrow',
-                  anchor: 'edge',
-                  curve: 'curved',
-                  strokeStyle: 'solid',
-                  strokeWidth: 2,
-                  endCap: 'arrow',
-                  color: '#756357',
-                }}
-                position={connectorPopupPos}
-                onPatch={(patch) => handlePatchConnector(selectedConnector.id, patch)}
-                onDelete={() => handleDeleteConnector(selectedConnector.id)}
-              />
-            )}
+            {/* Connector Properties Editor Popover (Paridad con vista Mapa + pestaña Nudo C2) */}
+            {selectedConnector && connectorPopupPos && !readOnly && (() => {
+              const fromObj = lienzo.objects.find((o) => o.id === selectedConnector.fromId);
+              const toObj = lienzo.objects.find((o) => o.id === selectedConnector.toId);
+              const nudoCls =
+                fromObj && toObj
+                  ? classifyNudoConnection(
+                      fromObj,
+                      toObj,
+                      lienzo.connectors,
+                      selectedConnector.id
+                    )
+                  : { allowedModes: [], defaultMode: null, cycleBlockedModes: [] };
+
+              return (
+                <ConnectorEditorPopover
+                  connector={selectedConnector}
+                  defaultStyle={{
+                    kind: 'arrow',
+                    anchor: 'edge',
+                    curve: 'curved',
+                    strokeStyle: 'solid',
+                    strokeWidth: 2,
+                    endCap: 'arrow',
+                    color: '#756357',
+                  }}
+                  position={connectorPopupPos}
+                  onPatch={(patch) => handlePatchConnector(selectedConnector.id, patch)}
+                  onDelete={() => handleDeleteConnector(selectedConnector.id)}
+                  nudoContext={{
+                    nudo: selectedConnector.nudo,
+                    classification: nudoCls,
+                    evalState: nudoEval?.connectorStates[selectedConnector.id],
+                    ruleResult: nudoEval?.ruleResults[selectedConnector.id],
+                    onUpdateNudo: (nextNudo) =>
+                      handlePatchConnector(selectedConnector.id, { kind: 'nudo', nudo: nextNudo }),
+                    onApplyActions: onApplyNudoActions,
+                  }}
+                  onActivateNudo={() => {
+                    if (!fromObj || !toObj) return;
+                    const defaultNudo = createDefaultNudoConfig(fromObj, toObj);
+                    if (!defaultNudo) {
+                      showToast(tn('nudo.toast.incompatible'));
+                      return;
+                    }
+                    handlePatchConnector(selectedConnector.id, {
+                      kind: 'nudo',
+                      nudo: defaultNudo,
+                    });
+                  }}
+                />
+              );
+            })()}
 
             {/* Right Panel */}
             {!focusMode && (

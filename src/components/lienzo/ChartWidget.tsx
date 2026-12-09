@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import type { CardLabelDef, WeaveCardNode, WeaveSpace } from '../../data/store';
 import { t } from '../../i18n/es';
+import { tn } from '../../i18n/nudosEs';
 import type { ChartBindingMode, LienzoObject } from '../../types/lienzo';
 import { computeBoundChartData, resolveChartBindingSource } from '../../utils/chartBinding';
+import type { NudoChartEvalResult } from '../../utils/nudoEngine';
 import { DESERT_DUNE_CHART_COLORS } from '../../utils/paletteRemap';
 
 interface ChartWidgetProps {
@@ -13,6 +15,7 @@ interface ChartWidgetProps {
   cardLabels?: CardLabelDef[];
   allWeaves?: WeaveSpace[];
   currentHiloId?: string;
+  nudoChartEval?: NudoChartEvalResult;
 }
 
 const DEFAULT_DATA = [
@@ -30,28 +33,33 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
   cardLabels,
   allWeaves,
   currentHiloId,
+  nudoChartEval,
 }) => {
   const [editing, setEditing] = useState(false);
   const kind = obj.chartKind || 'bar';
+  const isNudoDriven = Boolean(nudoChartEval && nudoChartEval.sourceCount > 0);
   const bindingMode: ChartBindingMode = obj.chartBinding?.mode ?? 'manual';
   const bindingSource = useMemo(
     () =>
-      bindingMode !== 'manual'
+      !isNudoDriven && bindingMode !== 'manual'
         ? resolveChartBindingSource(obj, hiloNodes, cardLabels, allWeaves, currentHiloId)
         : null,
-    [bindingMode, obj, hiloNodes, cardLabels, allWeaves, currentHiloId]
+    [isNudoDriven, bindingMode, obj, hiloNodes, cardLabels, allWeaves, currentHiloId]
   );
   const boundData = useMemo(() => {
+    if (isNudoDriven) return nudoChartEval?.data ?? null;
     if (!bindingSource || bindingSource.status !== 'ok') return null;
     if (!bindingSource.isExternal && !hiloNodes) return null;
     return computeBoundChartData(bindingSource.nodes, obj.chartBinding, bindingSource.cardLabels);
-  }, [bindingSource, hiloNodes, obj.chartBinding]);
-  const isLiveBound = bindingMode !== 'manual' && bindingSource !== null;
+  }, [isNudoDriven, nudoChartEval, bindingSource, hiloNodes, obj.chartBinding]);
+  const isLiveBound = isNudoDriven || (bindingMode !== 'manual' && bindingSource !== null);
   const externalUnavailableStatus =
-    bindingSource && bindingSource.status !== 'ok' ? bindingSource.status : null;
+    !isNudoDriven && bindingSource && bindingSource.status !== 'ok' ? bindingSource.status : null;
+  const effectiveSeriesLabels =
+    isNudoDriven && nudoChartEval?.seriesLabels ? nudoChartEval.seriesLabels : obj.chartSeriesLabels;
   const data = boundData ?? (obj.chartData && obj.chartData.length > 0 ? obj.chartData : DEFAULT_DATA);
   const isLineOrArea = kind === 'line' || kind === 'area';
-  const hasSecondSeries = isLineOrArea && Boolean(obj.chartSeriesLabels);
+  const hasSecondSeries = isLineOrArea && Boolean(effectiveSeriesLabels);
   const showSeries2Column = kind === 'stacked' || hasSecondSeries;
   const maxVal = Math.max(
     1,
@@ -412,7 +420,45 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
               </select>
             )}
           </div>
-          {isLiveBound ? (
+          {isNudoDriven && nudoChartEval ? (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+              <span
+                style={{
+                  padding: '2px 7px',
+                  borderRadius: 999,
+                  background: 'rgba(42, 157, 143, 0.14)',
+                  color: '#1f7a6f',
+                  fontSize: 10,
+                  fontWeight: 700,
+                }}
+              >
+                {nudoChartEval.sourceCount === 1
+                  ? tn('nudo.chart.badgeSingle')
+                  : tn('nudo.chart.badge', { sources: nudoChartEval.sourceCount })}
+              </span>
+              {nudoChartEval.availableCurrencies.length > 0 && nudoChartEval.activeCurrency && (
+                <select
+                  className="dash-select"
+                  style={{ fontSize: 10, padding: '1px 6px', height: 22 }}
+                  value={nudoChartEval.activeCurrency}
+                  onChange={(e) =>
+                    onUpdate(obj.id, {
+                      chartNudoConfig: {
+                        ...(obj.chartNudoConfig ?? { groupBy: 'sourceHilo', valueOp: 'count' }),
+                        currencyFilter: e.target.value,
+                      },
+                    })
+                  }
+                >
+                  {nudoChartEval.availableCurrencies.map((cur) => (
+                    <option key={cur} value={cur}>
+                      {cur}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          ) : isLiveBound ? (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
               <span
                 style={{
@@ -454,7 +500,41 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
         </div>
       )}
 
-      {readOnly && isLiveBound && bindingSource?.isExternal && bindingSource.sourceHiloTitle && (
+      {/* M7 + R3-B3: En Portales readOnly mostrar solo badges estáticos (sin <select>) */}
+      {readOnly && isNudoDriven && nudoChartEval && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+          <span
+            style={{
+              padding: '1px 6px',
+              borderRadius: 999,
+              background: 'rgba(42, 157, 143, 0.14)',
+              color: '#1f7a6f',
+              fontSize: 9.5,
+              fontWeight: 700,
+            }}
+          >
+            {nudoChartEval.sourceCount === 1
+              ? tn('nudo.chart.badgeSingle')
+              : tn('nudo.chart.badge', { sources: nudoChartEval.sourceCount })}
+          </span>
+          {nudoChartEval.activeCurrency && (
+            <span
+              style={{
+                padding: '1px 6px',
+                borderRadius: 999,
+                background: 'rgba(238, 124, 43, 0.14)',
+                color: '#b8530d',
+                fontSize: 9.5,
+                fontWeight: 700,
+              }}
+            >
+              {nudoChartEval.activeCurrency}
+            </span>
+          )}
+        </div>
+      )}
+
+      {readOnly && !isNudoDriven && isLiveBound && bindingSource?.isExternal && bindingSource.sourceHiloTitle && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
           <span
             style={{
@@ -623,7 +703,7 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {hasSecondSeries && obj.chartSeriesLabels && (
+          {hasSecondSeries && effectiveSeriesLabels && (
             <div
               style={{
                 display: 'flex',
@@ -638,11 +718,11 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <span style={{ width: 9, height: 9, borderRadius: 999, background: '#ee7c2b' }} />
-                {obj.chartSeriesLabels[0]}
+                {effectiveSeriesLabels[0]}
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <span style={{ width: 9, height: 9, borderRadius: 999, background: '#2a9d8f' }} />
-                {obj.chartSeriesLabels[1]}
+                {effectiveSeriesLabels[1]}
               </span>
             </div>
           )}

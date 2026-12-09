@@ -476,7 +476,7 @@ export const SECONDARY_TEMPLATES: TemplateDefinition[] = [
   },
   {
     id: 'sprint-retrospective',
-    title: 'Retrospectiva de sprint',
+    title: 'Retrospectiva de ciclo de trabajo',
     description: 'Qué salió bien, qué mejorar y acciones concretas para el próximo ciclo.',
     tier: 'secundaria',
     profile: 'canvas',

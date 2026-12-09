@@ -49,7 +49,7 @@ const SITE13_DEFAULT_PROPS: LabelDefaultPropSpec[] = [
 
 const SITE14_TIPOS = [
   'Compuerta',
-  'QA/QC Proceso',
+  'Control de Calidad en Proceso',
   'Punch List (Detalle)',
   'Prueba Integral P18',
 ];
@@ -539,9 +539,9 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
   // --------------------------------------------------------------------------
   {
     id: 'site-qaqc-punchlist',
-    title: 'Control QA/QC de Campo, Compuertas y Punch List',
+    title: 'Control de Calidad de Campo, Compuertas y Punch List',
     description:
-      'Verifica compuertas bioclimáticas, checklists QA/QC en campo, incidencias con ciclo de reproceso y lista de detalles de cierre con evidencia fotográfica y plano de sectores.',
+      'Verifica compuertas bioclimáticas, checklists de control de calidad en campo, incidencias con ciclo de reproceso y lista de detalles de cierre con evidencia fotográfica y plano de sectores.',
     tier: 'principal',
     profile: 'hybrid',
     category: 'construction-site',
@@ -562,7 +562,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         'URL Evidencia',
       ],
       lienzoHighlights: [
-        'Tablero QA/QC con ciclo de reproceso',
+        'Tablero de Control de Calidad con reproceso',
         'Gráfico de controles por etapa',
         'Plano de sectores para pines Punch List',
         'Galería de evidencias foto/PDF',
@@ -584,10 +584,10 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
           ),
           makeStaticKanbanObject(
             's14-fb-kanban',
-            'Flujo QA/QC (Maker-Checker)',
+            'Flujo de Control de Calidad',
             [
               'En Ejecución',
-              'Control QA/QC',
+              'Control de Calidad',
               'Observado / Reproceso',
               'Aprobado Técnico',
               'Certificado',
@@ -607,7 +607,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
     buildHilo: (mode, now = Date.now()) => {
       const cardLabels = [
         makeLabel('lbl-s14-1', 'En Ejecución', DUNE_COLORS.blue, SITE14_DEFAULT_PROPS),
-        makeLabel('lbl-s14-2', 'Control QA/QC', DUNE_COLORS.ochre, SITE14_DEFAULT_PROPS),
+        makeLabel('lbl-s14-2', 'Control de Calidad', DUNE_COLORS.ochre, SITE14_DEFAULT_PROPS),
         makeLabel('lbl-s14-3', 'Observado / Reproceso', DUNE_COLORS.clay, SITE14_DEFAULT_PROPS),
         makeLabel('lbl-s14-4', 'Aprobado Técnico', DUNE_COLORS.teal, SITE14_DEFAULT_PROPS),
         makeLabel('lbl-s14-5', 'Certificado', DUNE_COLORS.sage, SITE14_DEFAULT_PROPS),
@@ -639,9 +639,9 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
           ? [
               makeCard({
                 id: 's14-s1',
-                title: 'Inspección de compuerta / hito QA-QC',
+                title: 'Inspección de compuerta / hito de calidad',
                 notes: 'Completar checklist de verificación y adjuntar foto o acta firmada.',
-                label: 'Control QA/QC',
+                label: 'Control de Calidad',
                 status: 'Backlog',
                 priority: 'High',
                 x: 120,
@@ -696,7 +696,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 id: 's14-1',
                 title: 'Verificación Compuerta Hito E5-A (Estanqueidad)',
                 notes: 'Revisión perimetral previa a habilitar trabajos interiores.',
-                label: 'Control QA/QC',
+                label: 'Control de Calidad',
                 status: 'In Progress',
                 priority: 'High',
                 x: 100,
@@ -761,7 +761,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 properties: makeS14Props(
                   's14-3',
                   'SUB02-E05-CUB-01',
-                  'QA/QC Proceso',
+                  'Control de Calidad en Proceso',
                   'Cubierta Sector O',
                   'E5',
                   'SUB-02',
@@ -785,7 +785,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 properties: makeS14Props(
                   's14-4',
                   'SUB04-E06-PEX-01',
-                  'QA/QC Proceso',
+                  'Control de Calidad en Proceso',
                   'Planta Baja',
                   'E6',
                   'SUB-04',
@@ -869,7 +869,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               groupBy: 'label',
               columnOrder: [
                 'En Ejecución',
-                'Control QA/QC',
+                'Control de Calidad',
                 'Observado / Reproceso',
                 'Aprobado Técnico',
                 'Certificado',
@@ -878,7 +878,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 60,
               width: 860,
               height: 370,
-              title: 'Flujo QA/QC con Ciclo de Reproceso (Maker-Checker)',
+              title: 'Flujo de Control de Calidad con Ciclo de Reproceso',
             }),
             makeBoundChart({
               id: 's14-chart',
@@ -907,7 +907,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 460,
               width: 600,
               height: 310,
-              title: 'Galería de Evidencias de Campo y Actas QA/QC (Foto / PDF)',
+              title: 'Galería de Evidencias y Actas de Control de Calidad (Foto / PDF)',
             }),
           ],
           connectors: [],
@@ -1294,7 +1294,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
             60,
             320,
             160,
-            'Regla de derivación:\nSi una RFI marca Impacto Costo o Impacto Plazo por cambio de alcance, derivar formalmente al Hilo de Órdenes de Cambio (ODC).'
+            'Regla de derivación:\nSi una RFI marca Impacto Costo o Impacto Plazo por cambio de alcance, derivar formalmente al Hilo de Órdenes de Cambio.'
           ),
         ],
         connectors: [],
@@ -1567,7 +1567,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               320,
               340,
               140,
-              'Regla de derivación a ODC:\nSi una RFI marca Impacto Costo o Impacto Plazo por cambio de alcance, derivar formalmente al Hilo de Órdenes de Cambio (ODC).'
+              'Regla de derivación:\nSi una RFI marca Impacto Costo o Impacto Plazo por cambio de alcance, derivar formalmente al Hilo de Órdenes de Cambio.'
             ),
             makeLiveBlock({
               id: 's16-gallery',

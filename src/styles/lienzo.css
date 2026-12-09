@@ -1335,6 +1335,401 @@
       flex-direction: column;
       gap: 4px;
     }
+
+    /* Nudos reactivos (Tabla Maestra, Cuadro Resumen / Rollup, Alertas y Compuertas) */
+    & .nudo-widget {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      height: 100%;
+      min-height: 0;
+    }
+
+    & .nudo-widget-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    & .nudo-scroll-body {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    & .nudo-empty-state,
+    & .nudo-error-state {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: 4px;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      border: 1.5px dashed var(--border-strong);
+      background: var(--bg-surface-2);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+    }
+
+    & .nudo-error-state {
+      border-color: #c84b31;
+      background: #fdeceb;
+      color: #a1331d;
+      font-weight: 600;
+    }
+
+    & .nudo-badge-teal,
+    & .nudo-badge-amber,
+    & .nudo-badge-muted {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    & .nudo-badge-teal {
+      background: rgba(42, 157, 143, 0.14);
+      color: #1f7a6f;
+    }
+
+    & .nudo-badge-amber {
+      background: rgba(217, 119, 6, 0.14);
+      color: #9a5404;
+    }
+
+    & .nudo-badge-muted {
+      background: rgba(138, 119, 104, 0.12);
+      color: var(--text-secondary);
+    }
+
+    & .nudo-search-input {
+      margin-left: auto;
+      min-width: 110px;
+      max-width: 170px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-size: 10.5px;
+      outline: none;
+    }
+
+    & .nudo-search-input:focus {
+      border-color: #2a9d8f;
+    }
+
+    & .nudo-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+
+    & .nudo-table th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: #f5e6cc;
+      color: #463f39;
+      text-align: left;
+      padding: 4px 6px;
+      border-bottom: 1.5px solid #dec69f;
+      font-weight: 700;
+      font-size: 10px;
+      white-space: nowrap;
+    }
+
+    & .nudo-table td {
+      padding: 3px 5px;
+      border-bottom: 1px solid #eedec2;
+      vertical-align: middle;
+    }
+
+    & .nudo-table tr:hover td {
+      background: rgba(238, 124, 43, 0.05);
+    }
+
+    & .nudo-col-title {
+      min-width: 130px;
+      font-weight: 600;
+    }
+
+    & .nudo-cell-input,
+    & .nudo-cell-select {
+      width: 100%;
+      min-width: 64px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      background: transparent;
+      color: inherit;
+      font-size: 11px;
+      padding: 2px 4px;
+      outline: none;
+    }
+
+    & .nudo-cell-input:focus,
+    & .nudo-cell-select:focus {
+      border-color: #2a9d8f;
+      background: #fffaf2;
+    }
+
+    & .nudo-cell-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+
+    & .nudo-cell-url {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    & .nudo-url-link {
+      color: #2a9d8f;
+      font-weight: 700;
+      text-decoration: none;
+      padding: 0 3px;
+    }
+
+    & .nudo-cell-muted {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    & .nudo-origin-pill {
+      display: inline-flex;
+      align-items: center;
+      max-width: 112px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(59, 122, 158, 0.35);
+      background: rgba(59, 122, 158, 0.1);
+      color: #2c5f7c;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      cursor: pointer;
+    }
+
+    & .nudo-origin-pill:hover:not(:disabled) {
+      background: rgba(59, 122, 158, 0.2);
+    }
+
+    & .nudo-origin-pill.compact {
+      margin-left: auto;
+      max-width: 100px;
+      font-size: 9.5px;
+    }
+
+    & .nudo-empty-row {
+      text-align: center;
+      padding: 14px 8px;
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    /* Rollup */
+    & .nudo-rollup-groups {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    & .nudo-rollup-group {
+      border: 1px solid #e6d2b3;
+      border-radius: 10px;
+      background: #fffcf7;
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    & .nudo-rollup-group-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #efe0c6;
+      padding-bottom: 4px;
+    }
+
+    & .nudo-rollup-group-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #2a9d8f;
+    }
+
+    & .nudo-rollup-group-count {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    & .nudo-rollup-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+      gap: 6px;
+    }
+
+    & .nudo-kpi-card {
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: #f9f1e2;
+      border: 1px solid #e8d5b8;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    & .nudo-kpi-card.is-formula {
+      background: #eef8f6;
+      border-color: rgba(42, 157, 143, 0.35);
+    }
+
+    & .nudo-kpi-card.is-warning {
+      background: #fdeceb;
+      border-color: rgba(200, 75, 49, 0.45);
+    }
+
+    & .nudo-kpi-label {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    & .nudo-kpi-value {
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    & .nudo-kpi-card.is-warning .nudo-kpi-value {
+      color: #b4341e;
+    }
+
+    /* Alertas y Compuertas */
+    & .nudo-alerts-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    & .nudo-all-clear {
+      padding: 16px 10px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #1f7a6f;
+      background: #eef8f6;
+      border-radius: 8px;
+      border: 1px solid rgba(42, 157, 143, 0.3);
+    }
+
+    & .nudo-alert-item {
+      padding: 6px 8px;
+      border-radius: 8px;
+      border: 1px solid #e6d2b3;
+      background: #fffcf7;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    & .nudo-alert-item.sev-critical {
+      border-left: 3px solid #c84b31;
+      background: #fff7f6;
+    }
+
+    & .nudo-alert-item.sev-warning {
+      border-left: 3px solid #d97706;
+      background: #fffbf2;
+    }
+
+    & .nudo-alert-item.sev-info {
+      border-left: 3px solid #3b7a9e;
+    }
+
+    & .nudo-alert-top,
+    & .nudo-alert-bottom {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    & .nudo-sev-pill {
+      padding: 1px 5px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    & .nudo-sev-pill.sev-critical {
+      background: rgba(200, 75, 49, 0.14);
+      color: #a8331c;
+    }
+
+    & .nudo-sev-pill.sev-warning {
+      background: rgba(217, 119, 6, 0.14);
+      color: #9a5404;
+    }
+
+    & .nudo-sev-pill.sev-info {
+      background: rgba(59, 122, 158, 0.14);
+      color: #2c5f7c;
+    }
+
+    & .nudo-alert-rule {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    & .nudo-alert-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    & .nudo-alert-detail {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      flex: 1;
+    }
+
+    & .nudo-action-btn {
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid #d97706;
+      background: #fef7e6;
+      color: #9a5404;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    & .nudo-action-btn.primary {
+      margin-left: auto;
+      background: #d97706;
+      color: #ffffff;
+    }
   }
 
   @media (max-width: 780px) {

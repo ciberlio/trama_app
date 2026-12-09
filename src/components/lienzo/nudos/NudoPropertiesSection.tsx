@@ -1,0 +1,646 @@
+import React from 'react';
+import { tn } from '../../../i18n/nudosEs';
+import type { LienzoObject } from '../../../types/lienzo';
+import type {
+  ChartNudoConfig,
+  NudoAggOp,
+  NudoAlertKind,
+  NudoAlertRule,
+  NudoMetricFormat,
+  NudoRollupConfig,
+  NudoRollupMetric,
+} from '../../../types/nudos';
+import { newId } from '../../../utils/ids';
+import {
+  isNudoDataSourceType,
+  sanitizeMetricKey,
+  type LienzoNudosEvaluation,
+} from '../../../utils/nudoEngine';
+
+export type QuickNudoTargetType = 'nudo-table' | 'nudo-rollup' | 'chart' | 'nudo-alerts';
+
+interface NudoPropertiesSectionProps {
+  obj: LienzoObject;
+  disabled: boolean;
+  nudoEval?: LienzoNudosEvaluation;
+  onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
+  onQuickConnectNudo?: (originId: string, targetType: QuickNudoTargetType) => void;
+}
+
+const ROLLUP_PRESETS: Record<string, () => NudoRollupConfig> = {
+  budget: () => ({
+    autoGroupCurrency: true,
+    metrics: [
+      { id: newId('nm'), key: 'presupuesto', label: 'Presupuesto', kind: 'aggregate', op: 'sum', column: 'Presupuesto', format: 'currency' },
+      { id: newId('nm'), key: 'comprometido', label: 'Comprometido', kind: 'aggregate', op: 'sum', column: 'Comprometido', format: 'currency' },
+      { id: newId('nm'), key: 'ejecutado', label: 'Ejecutado', kind: 'aggregate', op: 'sum', column: 'Ejecutado', format: 'currency' },
+      { id: newId('nm'), key: 'saldo_cert', label: 'Saldo a certificar', kind: 'formula', formula: 'comprometido - ejecutado', format: 'currency' },
+      { id: newId('nm'), key: 'desvio_pct', label: 'Desvío %', kind: 'formula', formula: '(ejecutado - presupuesto) / presupuesto * 100', format: 'percent', warnWhen: 'positive' },
+    ],
+  }),
+  pnl: () => ({
+    autoGroupCurrency: true,
+    metrics: [
+      {
+        id: newId('nm'),
+        key: 'ingresos',
+        label: 'Ingresos',
+        kind: 'aggregate',
+        op: 'sum',
+        column: 'Real',
+        filters: [{ id: newId('nf'), field: 'Tipo Movimiento', op: 'eq', value: 'Ingreso' }],
+        format: 'currency',
+      },
+      {
+        id: newId('nm'),
+        key: 'egresos',
+        label: 'Egresos',
+        kind: 'aggregate',
+        op: 'sum',
+        column: 'Real',
+        filters: [{ id: newId('nf'), field: 'Tipo Movimiento', op: 'eq', value: 'Egreso' }],
+        format: 'currency',
+      },
+      {
+        id: newId('nm'),
+        key: 'resultado_neto',
+        label: 'Resultado Neto',
+        kind: 'formula',
+        formula: 'ingresos - egresos',
+        format: 'currency',
+        warnWhen: 'negative',
+      },
+    ],
+  }),
+  m2: () => ({
+    autoGroupCurrency: false,
+    groupByColumn: '',
+    metrics: [
+      { id: newId('nm'), key: 'objetivo', label: 'm² Objetivo', kind: 'aggregate', op: 'sum', column: 'm² Objetivo', format: 'number', unit: 'm²' },
+      { id: newId('nm'), key: 'proyectado', label: 'm² Proyectado', kind: 'aggregate', op: 'sum', column: 'm² Proyectado', format: 'number', unit: 'm²' },
+      { id: newId('nm'), key: 'dif_m2', label: 'Diferencia', kind: 'formula', formula: 'proyectado - objetivo', format: 'number', unit: 'm²' },
+      { id: newId('nm'), key: 'desvio_m2', label: 'Desvío %', kind: 'formula', formula: '(proyectado - objetivo) / objetivo * 100', format: 'percent' },
+    ],
+  }),
+  stock: () => ({
+    autoGroupCurrency: true,
+    metrics: [
+      { id: newId('nm'), key: 'items', label: 'Ítems', kind: 'aggregate', op: 'count', format: 'integer' },
+      { id: newId('nm'), key: 'valorizado', label: 'Stock Valorizado', kind: 'aggregate', op: 'sum_product', column: 'Stock actual', columnB: 'Costo unitario', format: 'currency' },
+    ],
+  }),
+  capacity: () => ({
+    autoGroupCurrency: false,
+    groupByColumn: '',
+    metrics: [
+      { id: newId('nm'), key: 'asignadas', label: 'Horas Asignadas', kind: 'aggregate', op: 'sum', column: 'Horas Asignadas', format: 'number', unit: 'hs' },
+      { id: newId('nm'), key: 'capacidad', label: 'Capacidad Máx.', kind: 'aggregate', op: 'sum', column: 'Capacidad Máx. (hs)', format: 'number', unit: 'hs' },
+      { id: newId('nm'), key: 'ocupacion', label: 'Ocupación %', kind: 'formula', formula: 'asignadas / capacidad * 100', format: 'percent', warnWhen: 'gt100' },
+    ],
+  }),
+};
+
+export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
+  obj,
+  disabled,
+  nudoEval,
+  onUpdate,
+  onQuickConnectNudo,
+}) => {
+  const canBeSource = isNudoDataSourceType(obj.type);
+  const incomingData = (nudoEval?.incomingByTargetId[obj.id] ?? []).filter(
+    (c) => c.kind === 'nudo' && c.nudo?.mode === 'data'
+  );
+  const chartEval = obj.type === 'chart' ? nudoEval?.chartResults[obj.id] : undefined;
+  const tableEval = obj.type === 'nudo-table' ? nudoEval?.tableResults[obj.id] : undefined;
+
+  return (
+    <>
+      {/* Atajo 1 paso: Conectar Nudo a nuevo bloque (R3-A2) */}
+      {canBeSource && !disabled && onQuickConnectNudo && (
+        <div className="prop-group">
+          <div className="prop-label">{tn('nudo.props.outgoingTitle')}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+            <button
+              type="button"
+              className="tool-btn"
+              onClick={() => onQuickConnectNudo(obj.id, 'nudo-table')}
+            >
+              + {tn('nudo.add.table')}
+            </button>
+            <button
+              type="button"
+              className="tool-btn"
+              onClick={() => onQuickConnectNudo(obj.id, 'nudo-rollup')}
+            >
+              + {tn('nudo.add.rollup')}
+            </button>
+            <button
+              type="button"
+              className="tool-btn"
+              onClick={() => onQuickConnectNudo(obj.id, 'chart')}
+            >
+              + Gráfico
+            </button>
+            <button
+              type="button"
+              className="tool-btn"
+              onClick={() => onQuickConnectNudo(obj.id, 'nudo-alerts')}
+            >
+              + {tn('nudo.add.alerts')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Configuración Tabla Maestra Consolidada */}
+      {obj.type === 'nudo-table' && (
+        <div className="prop-group">
+          <div className="prop-label">{tn('nudo.props.configTitle')}</div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
+            <input
+              type="checkbox"
+              checked={obj.nudoTableConfig?.showSourceColumn !== false}
+              disabled={disabled}
+              onChange={(e) =>
+                onUpdate(obj.id, {
+                  nudoTableConfig: {
+                    ...(obj.nudoTableConfig ?? {}),
+                    showSourceColumn: e.target.checked,
+                  },
+                })
+              }
+            />
+            <span>{tn('nudo.props.showSource')}</span>
+          </label>
+          <div style={{ marginTop: 6 }}>
+            <div className="prop-sublabel">{tn('nudo.props.columns')}</div>
+            <input
+              type="text"
+              className="prop-input"
+              disabled={disabled}
+              value={(obj.nudoTableConfig?.visibleColumns ?? []).join(', ')}
+              placeholder={(tableEval?.availableColumns ?? []).slice(0, 4).join(', ') || 'Auto'}
+              onChange={(e) => {
+                const cols = e.target.value
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                onUpdate(obj.id, {
+                  nudoTableConfig: {
+                    ...(obj.nudoTableConfig ?? {}),
+                    visibleColumns: cols.length > 0 ? cols : undefined,
+                  },
+                });
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Configuración Cuadro Resumen / Rollup */}
+      {obj.type === 'nudo-rollup' && (() => {
+        const cfg: NudoRollupConfig = obj.nudoRollupConfig ?? {
+          autoGroupCurrency: true,
+          metrics: [],
+        };
+        const patchRollup = (next: NudoRollupConfig) =>
+          onUpdate(obj.id, { nudoRollupConfig: next });
+
+        const updateMetric = (mId: string, patch: Partial<NudoRollupMetric>) => {
+          patchRollup({
+            ...cfg,
+            metrics: cfg.metrics.map((m) => (m.id === mId ? { ...m, ...patch } : m)),
+          });
+        };
+
+        return (
+          <div className="prop-group">
+            <div className="prop-label">{tn('nudo.props.presetsTitle')}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
+              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.budget())}>
+                {tn('nudo.props.presetBudget')}
+              </button>
+              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.pnl())}>
+                {tn('nudo.props.presetPnl')}
+              </button>
+              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.m2())}>
+                {tn('nudo.props.presetM2')}
+              </button>
+              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.stock())}>
+                {tn('nudo.props.presetStock')}
+              </button>
+              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.capacity())}>
+                {tn('nudo.props.presetCapacity')}
+              </button>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, marginBottom: 6 }}>
+              <input
+                type="checkbox"
+                checked={cfg.autoGroupCurrency !== false}
+                disabled={disabled}
+                onChange={(e) =>
+                  patchRollup({
+                    ...cfg,
+                    autoGroupCurrency: e.target.checked,
+                    groupByColumn: e.target.checked ? undefined : '',
+                  })
+                }
+              />
+              <span>{tn('nudo.props.autoCurrency')}</span>
+            </label>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
+              {cfg.metrics.map((m, idx) => (
+                <div
+                  key={m.id}
+                  style={{
+                    padding: 6,
+                    borderRadius: 8,
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-input)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      className="prop-input"
+                      style={{ flex: 1 }}
+                      value={m.label}
+                      disabled={disabled}
+                      placeholder="Nombre KPI"
+                      onChange={(e) =>
+                        updateMetric(m.id, {
+                          label: e.target.value,
+                          key: sanitizeMetricKey(m.key || e.target.value, idx + 1),
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn-sm"
+                      disabled={disabled}
+                      onClick={() =>
+                        patchRollup({ ...cfg, metrics: cfg.metrics.filter((item) => item.id !== m.id) })
+                      }
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <input
+                      type="text"
+                      className="prop-input"
+                      style={{ width: 92, fontFamily: 'var(--font-mono)', fontSize: 10.5 }}
+                      value={m.key}
+                      disabled={disabled}
+                      placeholder="clave"
+                      onChange={(e) =>
+                        updateMetric(m.id, { key: sanitizeMetricKey(e.target.value, idx + 1) })
+                      }
+                    />
+                    <select
+                      className="prop-input"
+                      style={{ flex: 1 }}
+                      value={m.format ?? 'number'}
+                      disabled={disabled}
+                      onChange={(e) =>
+                        updateMetric(m.id, { format: e.target.value as NudoMetricFormat })
+                      }
+                    >
+                      <option value="number">Número</option>
+                      <option value="currency">Moneda</option>
+                      <option value="percent">%</option>
+                      <option value="integer">Entero</option>
+                    </select>
+                  </div>
+                  {m.kind === 'aggregate' ? (
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <select
+                        className="prop-input"
+                        style={{ width: 92 }}
+                        value={m.op ?? 'sum'}
+                        disabled={disabled}
+                        onChange={(e) => updateMetric(m.id, { op: e.target.value as NudoAggOp })}
+                      >
+                        <option value="count">COUNT</option>
+                        <option value="sum">SUM</option>
+                        <option value="avg">AVG</option>
+                        <option value="min">MIN</option>
+                        <option value="max">MAX</option>
+                        <option value="sum_product">SUM×B</option>
+                      </select>
+                      {m.op !== 'count' && (
+                        <input
+                          type="text"
+                          className="prop-input"
+                          style={{ flex: 1 }}
+                          value={m.column ?? ''}
+                          disabled={disabled}
+                          placeholder="Columna"
+                          onChange={(e) => updateMetric(m.id, { column: e.target.value })}
+                        />
+                      )}
+                      {m.op === 'sum_product' && (
+                        <input
+                          type="text"
+                          className="prop-input"
+                          style={{ flex: 1 }}
+                          value={m.columnB ?? ''}
+                          disabled={disabled}
+                          placeholder="Columna B"
+                          onChange={(e) => updateMetric(m.id, { columnB: e.target.value })}
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    <input
+                      type="text"
+                      className="prop-input"
+                      style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}
+                      value={m.formula ?? ''}
+                      disabled={disabled}
+                      placeholder="ej: comprometido - ejecutado"
+                      onChange={(e) => updateMetric(m.id, { formula: e.target.value })}
+                    />
+                  )}
+                </div>
+              ))}
+              {!disabled && (
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    style={{ flex: 1 }}
+                    onClick={() =>
+                      patchRollup({
+                        ...cfg,
+                        metrics: [
+                          ...cfg.metrics,
+                          {
+                            id: newId('nm'),
+                            key: `metric_${cfg.metrics.length + 1}`,
+                            label: 'Nueva métrica',
+                            kind: 'aggregate',
+                            op: 'sum',
+                            column: 'Presupuesto',
+                            format: 'number',
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    {tn('nudo.rollup.addMetric')}
+                  </button>
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    style={{ flex: 1 }}
+                    onClick={() =>
+                      patchRollup({
+                        ...cfg,
+                        metrics: [
+                          ...cfg.metrics,
+                          {
+                            id: newId('nm'),
+                            key: `formula_${cfg.metrics.length + 1}`,
+                            label: 'Fórmula',
+                            kind: 'formula',
+                            formula: '',
+                            format: 'number',
+                          },
+                        ],
+                      })
+                    }
+                  >
+                    {tn('nudo.rollup.addFormula')}
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Configuración Alertas y Compuertas */}
+      {obj.type === 'nudo-alerts' && (() => {
+        const rules = obj.nudoAlertsConfig?.rules ?? [];
+        const patchRules = (next: NudoAlertRule[]) =>
+          onUpdate(obj.id, { nudoAlertsConfig: { rules: next } });
+
+        return (
+          <div className="prop-group">
+            <div className="prop-label">{tn('nudo.props.configTitle')}</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {rules.map((r) => (
+                <div
+                  key={r.id}
+                  style={{
+                    padding: 6,
+                    borderRadius: 8,
+                    border: '1px solid var(--border-subtle)',
+                    background: 'var(--bg-input)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <input
+                      type="text"
+                      className="prop-input"
+                      style={{ flex: 1 }}
+                      value={r.label}
+                      disabled={disabled}
+                      onChange={(e) =>
+                        patchRules(
+                          rules.map((item) =>
+                            item.id === r.id ? { ...item, label: e.target.value } : item
+                          )
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="icon-btn-sm"
+                      disabled={disabled}
+                      onClick={() => patchRules(rules.filter((item) => item.id !== r.id))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <select
+                    className="prop-input"
+                    value={r.kind}
+                    disabled={disabled}
+                    onChange={(e) =>
+                      patchRules(
+                        rules.map((item) =>
+                          item.id === r.id
+                            ? { ...item, kind: e.target.value as NudoAlertKind }
+                            : item
+                        )
+                      )
+                    }
+                  >
+                    <option value="overdue">{tn('nudo.props.alertKind.overdue')}</option>
+                    <option value="due-soon">{tn('nudo.props.alertKind.dueSoon')}</option>
+                    <option value="blocked-owner">{tn('nudo.props.alertKind.blockedOwner')}</option>
+                    <option value="gate-pending">{tn('nudo.props.alertKind.gatePending')}</option>
+                    <option value="threshold">{tn('nudo.props.alertKind.threshold')}</option>
+                  </select>
+                  {(r.kind === 'gate-pending' || r.kind === 'blocked-owner' || r.kind === 'threshold') && (
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <input
+                        type="text"
+                        className="prop-input"
+                        style={{ flex: 1 }}
+                        value={r.field ?? ''}
+                        disabled={disabled}
+                        placeholder="Campo / Propiedad"
+                        onChange={(e) =>
+                          patchRules(
+                            rules.map((item) =>
+                              item.id === r.id ? { ...item, field: e.target.value } : item
+                            )
+                          )
+                        }
+                      />
+                      {r.kind === 'threshold' && (
+                        <input
+                          type="text"
+                          className="prop-input"
+                          style={{ flex: 1 }}
+                          value={r.compareField ?? r.value ?? ''}
+                          disabled={disabled}
+                          placeholder="Col. límite o valor"
+                          onChange={(e) =>
+                            patchRules(
+                              rules.map((item) =>
+                                item.id === r.id
+                                  ? { ...item, compareField: e.target.value, value: undefined }
+                                  : item
+                              )
+                            )
+                          }
+                        />
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {!disabled && (
+                <button
+                  type="button"
+                  className="tool-btn"
+                  onClick={() =>
+                    patchRules([
+                      ...rules,
+                      {
+                        id: newId('na'),
+                        label: 'Vencidos',
+                        kind: 'overdue',
+                        severity: 'critical',
+                      },
+                    ])
+                  }
+                >
+                  + Regla de alerta
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Configuración Gráfico Multi-Hilo cuando recibe Nudos entrantes */}
+      {obj.type === 'chart' && incomingData.length > 0 && (() => {
+        const cfg: ChartNudoConfig = obj.chartNudoConfig ?? {
+          groupBy: 'sourceHilo',
+          valueOp: 'count',
+        };
+        const patchChartNudo = (patch: Partial<ChartNudoConfig>) =>
+          onUpdate(obj.id, { chartNudoConfig: { ...cfg, ...patch } });
+        const cols = chartEval?.availableColumns ?? [];
+
+        return (
+          <div className="prop-group">
+            <div className="prop-label">
+              {tn('nudo.props.incomingTitle', { count: incomingData.length })}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <label style={{ fontSize: 11 }}>
+                <span>{tn('nudo.props.chartGroupBy')}</span>
+                <select
+                  className="prop-input"
+                  value={cfg.groupBy}
+                  disabled={disabled}
+                  onChange={(e) => patchChartNudo({ groupBy: e.target.value })}
+                >
+                  <option value="sourceHilo">Hilo / Bloque origen</option>
+                  <option value="status">Estado</option>
+                  <option value="priority">Prioridad</option>
+                  <option value="label">Etiqueta</option>
+                  {cols.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label style={{ fontSize: 11 }}>
+                <span>{tn('nudo.props.valueOp')}</span>
+                <select
+                  className="prop-input"
+                  value={cfg.valueOp}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    patchChartNudo({ valueOp: e.target.value as ChartNudoConfig['valueOp'] })
+                  }
+                >
+                  <option value="count">{tn('nudo.chart.allRows')}</option>
+                  <option value="sum">{tn('nudo.chart.sum')}</option>
+                  <option value="avg">{tn('nudo.chart.avg')}</option>
+                </select>
+              </label>
+
+              {cfg.valueOp !== 'count' && (
+                <>
+                  <label style={{ fontSize: 11 }}>
+                    <span>{tn('nudo.props.valueCol')}</span>
+                    <input
+                      type="text"
+                      className="prop-input"
+                      value={cfg.valueColumn ?? ''}
+                      disabled={disabled}
+                      placeholder="ej. Presupuesto"
+                      onChange={(e) => patchChartNudo({ valueColumn: e.target.value })}
+                    />
+                  </label>
+                  <label style={{ fontSize: 11 }}>
+                    <span>{tn('nudo.props.value2Col')}</span>
+                    <input
+                      type="text"
+                      className="prop-input"
+                      value={cfg.value2Column ?? ''}
+                      disabled={disabled}
+                      placeholder="ej. Ejecutado"
+                      onChange={(e) =>
+                        patchChartNudo({ value2Column: e.target.value || undefined })
+                      }
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+    </>
+  );
+};

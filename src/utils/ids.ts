@@ -1,4 +1,12 @@
 import type { LienzoConnector, LienzoObject } from '../types/lienzo';
+import type {
+  ChartNudoConfig,
+  NudoAlertsConfig,
+  NudoConfig,
+  NudoFilterRule,
+  NudoRollupConfig,
+  NudoTableConfig,
+} from '../types/nudos';
 
 function generateUuidV4(): string {
   const cryptoObj = globalThis.crypto;
@@ -27,6 +35,105 @@ export interface RemapIdsResult {
   objects: LienzoObject[];
   connectors: LienzoConnector[];
   idMap: Record<string, string>;
+}
+
+function cloneNudoFilters(filters?: NudoFilterRule[]): NudoFilterRule[] | undefined {
+  if (!Array.isArray(filters)) return undefined;
+  return filters.map((f) => ({
+    ...f,
+    id: newId('nf'),
+  }));
+}
+
+export function isValidNudoConfig(raw: unknown): raw is NudoConfig {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const candidate = raw as Partial<NudoConfig>;
+  return candidate.mode === 'data' || candidate.mode === 'rule';
+}
+
+export function cloneNudoConfig(nudo?: NudoConfig): NudoConfig | undefined {
+  if (!isValidNudoConfig(nudo)) return undefined;
+  return {
+    mode: nudo.mode,
+    ...(Array.isArray(nudo.filters) ? { filters: cloneNudoFilters(nudo.filters) } : {}),
+    ...(nudo.columnAliases && typeof nudo.columnAliases === 'object'
+      ? { columnAliases: { ...nudo.columnAliases } }
+      : {}),
+    ...(nudo.rule && typeof nudo.rule === 'object'
+      ? {
+          rule: {
+            ...nudo.rule,
+            conditions: cloneNudoFilters(nudo.rule.conditions) ?? [],
+            action: { ...nudo.rule.action },
+          },
+        }
+      : {}),
+  };
+}
+
+/**
+ * Clona profundamente un conector del Lienzo preservando/sanitizando `kind: 'nudo'` (A5 / B4 / R2-M2).
+ * Si `kind === 'nudo'` carece de `nudo` válido, degrada defensivamente a `kind: 'arrow'`.
+ */
+export function cloneNudoConnectorFields<T extends Partial<LienzoConnector>>(conn: T): T {
+  const cloned: T = { ...conn };
+  if (cloned.kind === 'nudo') {
+    const validNudo = cloneNudoConfig(cloned.nudo);
+    if (validNudo) {
+      cloned.nudo = validNudo;
+    } else {
+      cloned.kind = 'arrow';
+      delete cloned.nudo;
+    }
+  } else if ('nudo' in cloned && cloned.nudo !== undefined) {
+    delete cloned.nudo;
+  }
+  return cloned;
+}
+
+/**
+ * Clona profundamente las configuraciones de receptores Nudo en un `LienzoObject` (A5).
+ */
+export function cloneNudoObjectConfigs(obj: LienzoObject, target: LienzoObject): void {
+  if (obj.nudoTableConfig && typeof obj.nudoTableConfig === 'object') {
+    const cfg: NudoTableConfig = {
+      ...obj.nudoTableConfig,
+      ...(obj.nudoTableConfig.visibleColumns
+        ? { visibleColumns: [...obj.nudoTableConfig.visibleColumns] }
+        : {}),
+    };
+    target.nudoTableConfig = cfg;
+  }
+  if (obj.nudoRollupConfig && typeof obj.nudoRollupConfig === 'object') {
+    const cfg: NudoRollupConfig = {
+      ...obj.nudoRollupConfig,
+      metrics: Array.isArray(obj.nudoRollupConfig.metrics)
+        ? obj.nudoRollupConfig.metrics.map((m) => ({
+            ...m,
+            id: newId('nm'),
+            ...(Array.isArray(m.filters) ? { filters: cloneNudoFilters(m.filters) } : {}),
+          }))
+        : [],
+    };
+    target.nudoRollupConfig = cfg;
+  }
+  if (obj.nudoAlertsConfig && typeof obj.nudoAlertsConfig === 'object') {
+    const cfg: NudoAlertsConfig = {
+      rules: Array.isArray(obj.nudoAlertsConfig.rules)
+        ? obj.nudoAlertsConfig.rules.map((r) => ({
+            ...r,
+            id: newId('na'),
+            ...(Array.isArray(r.filters) ? { filters: cloneNudoFilters(r.filters) } : {}),
+            ...(r.suggestedAction ? { suggestedAction: { ...r.suggestedAction } } : {}),
+          }))
+        : [],
+    };
+    target.nudoAlertsConfig = cfg;
+  }
+  if (obj.chartNudoConfig && typeof obj.chartNudoConfig === 'object') {
+    const cfg: ChartNudoConfig = { ...obj.chartNudoConfig };
+    target.chartNudoConfig = cfg;
+  }
 }
 
 export function cloneAndRemapObject(
@@ -120,6 +227,8 @@ export function cloneAndRemapObject(
     }
   }
 
+  cloneNudoObjectConfigs(obj, cloned);
+
   return cloned;
 }
 
@@ -135,12 +244,14 @@ export function remapIds(
 
   const nextObjects = objects.map((obj) => cloneAndRemapObject(obj, idMap[obj.id]));
 
-  const nextConnectors = connectors.map((conn) => ({
-    ...conn,
-    id: newId('conn'),
-    fromId: idMap[conn.fromId] ?? conn.fromId,
-    toId: idMap[conn.toId] ?? conn.toId,
-  }));
+  const nextConnectors = connectors.map((conn) =>
+    cloneNudoConnectorFields({
+      ...conn,
+      id: newId('conn'),
+      fromId: idMap[conn.fromId] ?? conn.fromId,
+      toId: idMap[conn.toId] ?? conn.toId,
+    })
+  );
 
   return {
     objects: nextObjects,

@@ -37,7 +37,12 @@ import {
   computeDefaultEntramadoPositions,
   computeEntramadoFreeOrigin,
 } from './entramadoLayout';
-import { newId, remapIds } from './ids';
+import {
+  cloneNudoConnectorFields,
+  cloneNudoObjectConfigs,
+  newId,
+  remapIds,
+} from './ids';
 import { sanitizeHtml } from './sanitizeHtml';
 import { instantiatePrincipalTemplate } from './templateToHilo';
 
@@ -119,7 +124,7 @@ function remapHiloLienzoForPattern(
   slotIdMap: Record<string, string>,
   globalNodeIdMap: Record<string, string>,
   originBlockMap: Record<string, string>,
-  options: { preserveKnownHiloIds?: Set<string> } = {}
+  options: { preserveKnownHiloIds?: Set<string>; preserveKnownCardIds?: Set<string> } = {}
 ): HiloLienzoState {
   const remapped = remapIds(lienzo.objects ?? [], lienzo.connectors ?? []);
   const mapHiloRef = (refId?: string): string | undefined => {
@@ -172,7 +177,9 @@ function remapHiloLienzoForPattern(
     }
 
     if (next.type === 'hilo-card' && next.targetCardId !== undefined) {
-      next.targetCardId = globalNodeIdMap[next.targetCardId] ?? undefined;
+      next.targetCardId =
+        globalNodeIdMap[next.targetCardId] ??
+        (options.preserveKnownCardIds?.has(next.targetCardId) ? next.targetCardId : undefined);
     }
 
     return next;
@@ -230,6 +237,8 @@ export function instantiateBuiltinPattern(
 
   // Fase 1: instanciar Hilos basados en Plantillas Principales (#1..#21)
   const slotLabelsByKey: Record<string, CardLabelDef[]> = {};
+  const slotNodesByKey: Record<string, WeaveCardNode[]> = {};
+  const knownCardIds = new Set<string>();
   const weaveBySlot = new Map<string, WeaveSpace>();
   let executiveHiloId: string | null = null;
 
@@ -247,6 +256,10 @@ export function instantiateBuiltinPattern(
       now,
     });
     slotLabelsByKey[slot.slotKey] = inst.cardLabels;
+    slotNodesByKey[slot.slotKey] = inst.nodes;
+    for (const node of inst.nodes) {
+      knownCardIds.add(node.id);
+    }
 
     weaveBySlot.set(slot.slotKey, {
       id: slotIdMap[slot.slotKey],
@@ -272,7 +285,7 @@ export function instantiateBuiltinPattern(
     if (weaveBySlot.has(slot.slotKey)) continue;
     if (!slot.buildCustomHilo) continue;
 
-    const built = slot.buildCustomHilo(mode, slotIdMap, slotLabelsByKey, now);
+    const built = slot.buildCustomHilo(mode, slotIdMap, slotLabelsByKey, now, slotNodesByKey);
     const originBlockMap: Record<string, string> = {};
     const localNodeMap: Record<string, string> = {};
 
@@ -299,7 +312,7 @@ export function instantiateBuiltinPattern(
       slotIdMap,
       localNodeMap,
       originBlockMap,
-      { preserveKnownHiloIds: knownHiloIds }
+      { preserveKnownHiloIds: knownHiloIds, preserveKnownCardIds: knownCardIds }
     );
 
     const clonedLabels =
@@ -792,12 +805,16 @@ export function captureCustomPatternFromWorkspace(
         next.targetCardId = survivingCardIds.has(next.targetCardId) ? next.targetCardId : undefined;
       }
 
+      // A5: clonado profundo de configuraciones de receptores Nudo
+      cloneNudoObjectConfigs(o, next);
+
       return next;
     });
 
     const lienzo: HiloLienzoState = {
       objects: cleanedObjects,
-      connectors: rawLienzo.connectors.map((c) => ({ ...c })),
+      // A5 + B4: clonado profundo y saneamiento defensivo de conectores Nudo
+      connectors: rawLienzo.connectors.map((c) => cloneNudoConnectorFields(c)),
       comments: [],
       spaces: rawLienzo.spaces.map((sp) => ({ ...sp })),
       spaceMode: rawLienzo.spaceMode,
@@ -1022,7 +1039,10 @@ export function parseTramaPatternFile(rawText: string): ParseTramaPatternResult 
     const normalizedLienzo: HiloLienzoState = {
       ...createEmptyLienzoState(),
       objects: Array.isArray(rawLienzo.objects) ? rawLienzo.objects : [],
-      connectors: Array.isArray(rawLienzo.connectors) ? rawLienzo.connectors : [],
+      // B4: degradación defensiva de conectores kind:'nudo' inválidos en importación trama-patron
+      connectors: Array.isArray(rawLienzo.connectors)
+        ? rawLienzo.connectors.map((c) => cloneNudoConnectorFields(c))
+        : [],
       comments: [],
       spaces: Array.isArray(rawLienzo.spaces) ? rawLienzo.spaces : [],
       spaceMode:

@@ -42,11 +42,16 @@ import {
   getDefaultSwimlaneHeaderSize,
   getMatrixSize,
 } from '../../utils/lienzoEnhancements';
+import { getNudoRowFieldValue, type LienzoNudosEvaluation } from '../../utils/nudoEngine';
+import { NudoPropertiesSection, type QuickNudoTargetType } from './nudos/NudoPropertiesSection';
 
 const NON_PROMOTABLE_TYPES = new Set<LienzoObjectType>([
   'hilo-view',
   'hilo-card',
   'hilo-ref',
+  'nudo-table',
+  'nudo-rollup',
+  'nudo-alerts',
   'frame',
   'swimlanes',
   'matrix',
@@ -77,6 +82,8 @@ interface PropertiesPanelProps {
   onArrangeInside: (container: LienzoObject, layout: 'grid' | 'row') => void;
   onOpenComments: () => void;
   onClose: () => void;
+  nudoEval?: LienzoNudosEvaluation;
+  onQuickConnectNudo?: (originId: string, targetType: QuickNudoTargetType) => void;
 }
 
 function downloadFile(name: string, content: string, mime: string) {
@@ -106,6 +113,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   onArrangeInside,
   onOpenComments,
   onClose,
+  nudoEval,
+  onQuickConnectNudo,
 }) => {
   const [colorsOpen, setColorsOpen] = useState(true);
   const [borderOpen, setBorderOpen] = useState(false);
@@ -115,7 +124,15 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   const hasTypography = obj.type === 'sticky' || obj.type === 'text' || obj.type === 'shape';
   const isLocked = Boolean(obj.locked);
   const disabled = readOnly || isLocked;
-  const canPromote = !disabled && Boolean(onPromoteToCard) && !NON_PROMOTABLE_TYPES.has(obj.type);
+  const hasIncomingNudoData = Boolean(
+    nudoEval?.incomingByTargetId[obj.id]?.some((c) => c.kind === 'nudo' && c.nudo?.mode === 'data')
+  );
+  // C4: bloquear promoción accidental de receptores Nudo y de gráficos alimentados por Nudos
+  const canPromote =
+    !disabled &&
+    Boolean(onPromoteToCard) &&
+    !NON_PROMOTABLE_TYPES.has(obj.type) &&
+    !(obj.type === 'chart' && hasIncomingNudoData);
   const canSaveToPocket = Boolean(onSaveToPocket) && !NON_POCKET_TYPES.has(obj.type);
   const operationalCards = (hiloNodes ?? []).filter((n) => n.kind !== 'widget');
   const otherActiveWeaves = (allWeaves ?? []).filter(
@@ -131,7 +148,58 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
 
   const exportObjectCsv = () => {
     let csv = '';
-    if (obj.rows && obj.rows.length > 0) {
+    const nudoTable = obj.type === 'nudo-table' ? nudoEval?.tableResults[obj.id] : undefined;
+    const nudoRollup = obj.type === 'nudo-rollup' ? nudoEval?.rollupResults[obj.id] : undefined;
+    const nudoAlerts = obj.type === 'nudo-alerts' ? nudoEval?.alertsResults[obj.id] : undefined;
+    const nudoChart = obj.type === 'chart' ? nudoEval?.chartResults[obj.id] : undefined;
+
+    if (nudoTable && nudoTable.rows.length > 0) {
+      const headers = ['Origen', 'Título', 'Estado', 'Prioridad', 'Vencimiento', 'Etiqueta', ...nudoTable.columns];
+      const lines = [
+        headers.map((h) => JSON.stringify(h)).join(','),
+        ...nudoTable.rows.map((r) =>
+          [
+            r.sourceLabel,
+            r.title,
+            r.status ?? '',
+            r.priority ?? '',
+            r.dueDate ?? '',
+            r.label ?? '',
+            ...nudoTable.columns.map((c) => {
+              const v = getNudoRowFieldValue(r, c);
+              return v === undefined || v === null ? '' : Array.isArray(v) ? v.join('; ') : String(v);
+            }),
+          ]
+            .map((cell) => JSON.stringify(cell))
+            .join(',')
+        ),
+      ];
+      csv = lines.join('\n');
+    } else if (nudoRollup && nudoRollup.groups.length > 0) {
+      const lines = ['grupo,metrica,valor,formateado'];
+      for (const g of nudoRollup.groups) {
+        for (const mv of g.values) {
+          lines.push(
+            `${JSON.stringify(g.groupKey)},${JSON.stringify(mv.metric.label)},${mv.value ?? ''},${JSON.stringify(mv.formatted)}`
+          );
+        }
+      }
+      csv = lines.join('\n');
+    } else if (nudoAlerts && nudoAlerts.items.length > 0) {
+      const lines = [
+        'severidad,regla,origen,titulo,detalle',
+        ...nudoAlerts.items.map(
+          (it) =>
+            `${JSON.stringify(it.severity)},${JSON.stringify(it.ruleLabel)},${JSON.stringify(it.row.sourceLabel)},${JSON.stringify(it.row.title)},${JSON.stringify(it.detail)}`
+        ),
+      ];
+      csv = lines.join('\n');
+    } else if (nudoChart && nudoChart.data.length > 0) {
+      csv = [
+        'etiqueta,valor,serie2',
+        ...nudoChart.data.map((d) => `${JSON.stringify(d.label)},${d.value},${d.value2 ?? ''}`),
+      ].join('\n');
+    } else if (obj.rows && obj.rows.length > 0) {
       csv = obj.rows.map((r) => r.map((c) => JSON.stringify(c)).join(',')).join('\n');
     } else if (obj.chartData && obj.chartData.length > 0) {
       csv = [
@@ -1143,6 +1211,15 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           )}
         </div>
       )}
+
+      {/* Nudos reactivos: creación en 1 paso y configuración de receptores */}
+      <NudoPropertiesSection
+        obj={obj}
+        disabled={disabled}
+        nudoEval={nudoEval}
+        onUpdate={onUpdate}
+        onQuickConnectNudo={onQuickConnectNudo}
+      />
 
       {/* Colors accordion */}
       {!disabled && (

@@ -41,7 +41,8 @@ export interface PatternHiloSlotRef {
     mode: TemplatePopulateMode,
     slotIdMap: Record<string, string>,
     slotLabelsByKey: Record<string, CardLabelDef[]>,
-    now?: number
+    now?: number,
+    slotNodesByKey?: Record<string, WeaveCardNode[]>
   ) => HybridTemplatePayload;
 }
 

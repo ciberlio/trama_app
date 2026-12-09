@@ -456,7 +456,7 @@ export function createInitialWorkspaceState(now: number = Date.now()): Workspace
       {
         id: 'wv-launch',
         title: 'Hoja de Ruta Q2',
-        description: 'Hitos, entregables y seguimiento de sprint en Tabla, Tablero y Gantt.',
+        description: 'Hitos, entregables y seguimiento de ciclos de trabajo en Tabla, Tablero y Gantt.',
         folderId: 'fld-work',
         starred: true,
         trashed: false,
@@ -649,14 +649,61 @@ export function createInitialWorkspaceState(now: number = Date.now()): Workspace
 export const INITIAL_HERO_WEAVE: WeaveSpace = createHeroWeave();
 export const INITIAL_STATE: WorkspaceState = createInitialWorkspaceState();
 
+function isPlainObject(raw: unknown): raw is Record<string, unknown> {
+  return Boolean(raw) && typeof raw === 'object' && !Array.isArray(raw);
+}
+
+function sanitizeLienzoObjectNudoConfigs(rawObj: unknown): unknown {
+  if (!isPlainObject(rawObj)) return rawObj;
+  let mutated = false;
+  let next: Record<string, unknown> = rawObj;
+  const ensureCopy = () => {
+    if (!mutated) {
+      next = { ...rawObj };
+      mutated = true;
+    }
+  };
+  for (const key of [
+    'nudoTableConfig',
+    'nudoRollupConfig',
+    'nudoAlertsConfig',
+    'chartNudoConfig',
+  ] as const) {
+    if (key in rawObj && rawObj[key] !== undefined && !isPlainObject(rawObj[key])) {
+      ensureCopy();
+      delete next[key];
+    }
+  }
+  return next;
+}
+
+function sanitizeLienzoConnector(rawConn: unknown): unknown {
+  if (!isPlainObject(rawConn)) return rawConn;
+  if (rawConn.kind === 'nudo') {
+    const nudo = rawConn.nudo;
+    const valid = isPlainObject(nudo) && (nudo.mode === 'data' || nudo.mode === 'rule');
+    if (!valid) {
+      // Degradación defensiva B4: conector con kind:'nudo' sin config válida pasa a 'arrow'
+      const next: Record<string, unknown> = { ...rawConn, kind: 'arrow' };
+      delete next.nudo;
+      return next;
+    }
+  }
+  return rawConn;
+}
+
 function normalizeLienzo(raw: unknown): HiloLienzoState {
   const empty = createEmptyLienzoState();
   if (!raw || typeof raw !== 'object') return empty;
   const obj = raw as Partial<HiloLienzoState>;
   const vp = obj.viewport && typeof obj.viewport === 'object' ? obj.viewport : empty.viewport;
   return {
-    objects: Array.isArray(obj.objects) ? obj.objects : [],
-    connectors: Array.isArray(obj.connectors) ? obj.connectors : [],
+    objects: Array.isArray(obj.objects)
+      ? (obj.objects.map(sanitizeLienzoObjectNudoConfigs) as HiloLienzoState['objects'])
+      : [],
+    connectors: Array.isArray(obj.connectors)
+      ? (obj.connectors.map(sanitizeLienzoConnector) as HiloLienzoState['connectors'])
+      : [],
     comments: Array.isArray(obj.comments) ? obj.comments : [],
     spaces: Array.isArray(obj.spaces) ? obj.spaces : [],
     spaceMode: obj.spaceMode === 'guided' || obj.spaceMode === 'assigned' ? obj.spaceMode : 'off',

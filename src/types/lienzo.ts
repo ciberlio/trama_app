@@ -1,3 +1,11 @@
+import type {
+  ChartNudoConfig,
+  NudoAlertsConfig,
+  NudoConfig,
+  NudoRollupConfig,
+  NudoTableConfig,
+} from './nudos';
+
 export type LienzoObjectType =
   | 'sticky'
   | 'text'
@@ -33,7 +41,10 @@ export type LienzoObjectType =
   | 'drawing'
   | 'hilo-view'
   | 'hilo-card'
-  | 'hilo-ref';
+  | 'hilo-ref'
+  | 'nudo-table'
+  | 'nudo-rollup'
+  | 'nudo-alerts';
 
 export type HiloViewKind =
   | 'table'
@@ -55,7 +66,10 @@ export interface ChartBinding {
   filterLabels?: string[];
 }
 
+/** Conservado intacto para EntramadoConnection y PatternEntramadoConnectionDef (C2). */
 export type ConnectorKind = 'arrow' | 'branch';
+/** Exclusivo de conectores dentro del Lienzo (C2). */
+export type LienzoConnectorKind = ConnectorKind | 'nudo';
 export type ConnectorAnchor = 'center' | 'edge';
 export type ConnectorCurve = 'straight' | 'curved' | 'elbow';
 export type ConnectorStrokeStyle = 'solid' | 'dashed' | 'dotted';
@@ -72,10 +86,20 @@ export interface ConnectorStyle {
   color?: string;
 }
 
-export interface LienzoConnector extends ConnectorStyle {
+/**
+ * Tipo de lectura compartido para renderizadores y geometría (R2-A1).
+ * Acepta tanto `EntramadoConnection` como `LienzoConnector` sin contaminar `ConnectorStyle`.
+ */
+export type AnyConnectorStyle = Omit<ConnectorStyle, 'kind'> & {
+  kind?: LienzoConnectorKind;
+};
+
+export interface LienzoConnector extends AnyConnectorStyle {
   id: string;
   fromId: string;
   toId: string;
+  /** Configuración reactiva cuando `kind === 'nudo'`. */
+  nudo?: NudoConfig;
 }
 
 export interface CommentReply {
@@ -228,6 +252,11 @@ export interface LienzoObject {
   columnOrder?: string[];
   targetCardId?: string;
   targetHiloId?: string;
+  // TRAMA Nudos receptor configurations
+  nudoTableConfig?: NudoTableConfig;
+  nudoRollupConfig?: NudoRollupConfig;
+  nudoAlertsConfig?: NudoAlertsConfig;
+  chartNudoConfig?: ChartNudoConfig;
   updatedAt?: number;
 }
 

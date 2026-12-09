@@ -12,11 +12,18 @@ import type {
   InstantiatedPatternPayload,
   PatternApplyReceipt,
 } from '../types/patterns';
+import type {
+  NudoCardDeltaRevert,
+  NudoRuleApplyReceipt,
+  NudoRuleRevertResult,
+  ResolvedNudoAction,
+} from '../types/nudos';
 import { computeDefaultEntramadoPositions } from '../utils/entramadoLayout';
 import { newId, remapIds } from '../utils/ids';
 import {
   cloneCardLabels,
   type CardLabelDef,
+  type CardProperty,
   type DeckPanelItem,
   type HiloViewMode,
   type ViewLens,
@@ -1153,5 +1160,271 @@ export function deleteCustomPatternOp(
   return {
     ...state,
     customPatterns: next.length > 0 ? next : undefined,
+  };
+}
+
+// ============================================================================
+// NUDOS — EJECUCIÓN ATÓMICA POR DELTAS Y REVERTIR CON GUARD OPTIMISTA (C3 / R3-M1)
+// ============================================================================
+
+function cloneCardProperty(prop: CardProperty): CardProperty {
+  return {
+    ...prop,
+    ...(prop.options ? { options: [...prop.options] } : {}),
+    ...(Array.isArray(prop.value) ? { value: [...prop.value] } : {}),
+  };
+}
+
+function areCardPropertyValuesEqual(
+  a: CardProperty['value'] | undefined,
+  b: CardProperty['value'] | undefined
+): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, idx) => item === b[idx]);
+  }
+  return a === b;
+}
+
+/**
+ * Aplica en lote un conjunto de acciones asistidas de Nudos sobre uno o múltiples Hilos,
+ * guardando únicamente deltas inversos por campo (con valor `next*` para guard optimista R3-M1).
+ */
+export function applyNudoRuleActionsOp(
+  state: WorkspaceState,
+  actions: ResolvedNudoAction[],
+  now: number = Date.now()
+): { state: WorkspaceState; receipt: NudoRuleApplyReceipt } {
+  if (actions.length === 0) {
+    return {
+      state,
+      receipt: { appliedCount: 0, affectedHiloIds: [], deltas: [] },
+    };
+  }
+
+  const actionsByHilo = new Map<string, ResolvedNudoAction[]>();
+  for (const act of actions) {
+    const list = actionsByHilo.get(act.targetHiloId) ?? [];
+    list.push(act);
+    actionsByHilo.set(act.targetHiloId, list);
+  }
+
+  const deltas: NudoCardDeltaRevert[] = [];
+  const affectedHiloSet = new Set<string>();
+  let stateChanged = false;
+
+  const nextWeaves = state.weaves.map((weave) => {
+    const hiloActions = actionsByHilo.get(weave.id);
+    if (!hiloActions || hiloActions.length === 0) return weave;
+
+    const actionsByCard = new Map<string, ResolvedNudoAction[]>();
+    for (const act of hiloActions) {
+      const list = actionsByCard.get(act.targetCardId) ?? [];
+      list.push(act);
+      actionsByCard.set(act.targetCardId, list);
+    }
+
+    let weaveChanged = false;
+    const nextNodes = weave.nodes.map((card) => {
+      const cardActions = actionsByCard.get(card.id);
+      if (!cardActions || cardActions.length === 0) return card;
+
+      let nextCard = card;
+      let cardChanged = false;
+
+      for (const act of cardActions) {
+        if (act.action.kind === 'set-status' && act.coercedStatus) {
+          if (nextCard.status !== act.coercedStatus) {
+            deltas.push({
+              hiloId: weave.id,
+              cardId: card.id,
+              field: 'status',
+              prevStatus: nextCard.status,
+              nextStatus: act.coercedStatus,
+            });
+            nextCard = { ...nextCard, status: act.coercedStatus, updatedAt: now };
+            cardChanged = true;
+          }
+        } else if (act.action.kind === 'set-priority' && act.coercedPriority) {
+          if (nextCard.priority !== act.coercedPriority) {
+            deltas.push({
+              hiloId: weave.id,
+              cardId: card.id,
+              field: 'priority',
+              prevPriority: nextCard.priority,
+              nextPriority: act.coercedPriority,
+            });
+            nextCard = { ...nextCard, priority: act.coercedPriority, updatedAt: now };
+            cardChanged = true;
+          }
+        } else if (act.action.kind === 'shift-due-date' && act.coercedDueDate) {
+          if ((nextCard.dueDate ?? '') !== act.coercedDueDate) {
+            deltas.push({
+              hiloId: weave.id,
+              cardId: card.id,
+              field: 'dueDate',
+              prevDueDate: nextCard.dueDate,
+              nextDueDate: act.coercedDueDate,
+            });
+            nextCard = { ...nextCard, dueDate: act.coercedDueDate, updatedAt: now };
+            cardChanged = true;
+          }
+        } else if (act.action.kind === 'set-property' && act.coercedProperty) {
+          const propName = act.coercedProperty.name;
+          const propKey = propName.trim().toLowerCase();
+          const currentProps = nextCard.properties ?? [];
+          const existingIdx = currentProps.findIndex(
+            (p) => p.name.trim().toLowerCase() === propKey
+          );
+          const existing = existingIdx >= 0 ? currentProps[existingIdx] : undefined;
+          const nextProp = cloneCardProperty(act.coercedProperty);
+          if (existing && areCardPropertyValuesEqual(existing.value, nextProp.value)) {
+            continue;
+          }
+
+          const updatedProps =
+            existingIdx >= 0
+              ? currentProps.map((p, idx) =>
+                  idx === existingIdx
+                    ? { ...p, value: nextProp.value, ...(nextProp.options ? { options: nextProp.options } : {}) }
+                    : p
+                )
+              : [...currentProps, nextProp];
+
+          const persistedProp =
+            existingIdx >= 0 ? cloneCardProperty(updatedProps[existingIdx]) : nextProp;
+
+          deltas.push({
+            hiloId: weave.id,
+            cardId: card.id,
+            field: 'property',
+            propertyName: propName,
+            hadProp: Boolean(existing),
+            prevProp: existing ? cloneCardProperty(existing) : undefined,
+            nextProp: persistedProp,
+          });
+          nextCard = { ...nextCard, properties: updatedProps, updatedAt: now };
+          cardChanged = true;
+        }
+      }
+
+      if (cardChanged) {
+        weaveChanged = true;
+        return nextCard;
+      }
+      return card;
+    });
+
+    if (!weaveChanged) return weave;
+    stateChanged = true;
+    affectedHiloSet.add(weave.id);
+    return {
+      ...weave,
+      nodes: nextNodes,
+      updatedAt: now,
+    };
+  });
+
+  return {
+    state: stateChanged ? { ...state, weaves: nextWeaves } : state,
+    receipt: {
+      appliedCount: deltas.length,
+      affectedHiloIds: Array.from(affectedHiloSet),
+      deltas,
+    },
+  };
+}
+
+/**
+ * Revierte atómicamente los deltas de una ejecución de Reglas Asistidas con guard optimista (R3-M1):
+ * solo revierte un campo si su valor actual sigue coincidiendo con el valor aplicado (`next*`),
+ * evitando pisar ediciones manuales posteriores sobre el mismo campo.
+ */
+export function revertNudoRuleActionsOp(
+  state: WorkspaceState,
+  receipt: NudoRuleApplyReceipt,
+  now: number = Date.now()
+): { state: WorkspaceState; result: NudoRuleRevertResult } {
+  if (receipt.deltas.length === 0) {
+    return { state, result: { revertedCount: 0, skippedCount: 0 } };
+  }
+
+  let revertedCount = 0;
+  let skippedCount = 0;
+  let nextWeaves = state.weaves;
+  let anyChanged = false;
+
+  // Recorrer en orden inverso para revertir deltas encadenados correctamente
+  for (let i = receipt.deltas.length - 1; i >= 0; i--) {
+    const delta = receipt.deltas[i];
+    const weaveIdx = nextWeaves.findIndex((w) => w.id === delta.hiloId);
+    if (weaveIdx < 0) {
+      skippedCount += 1;
+      continue;
+    }
+    const weave = nextWeaves[weaveIdx];
+    const cardIdx = weave.nodes.findIndex((n) => n.id === delta.cardId);
+    if (cardIdx < 0) {
+      skippedCount += 1;
+      continue;
+    }
+
+    const card = weave.nodes[cardIdx];
+    let updatedCard: WeaveCardNode | null = null;
+
+    if (delta.field === 'status') {
+      if (card.status === delta.nextStatus && delta.prevStatus) {
+        updatedCard = { ...card, status: delta.prevStatus, updatedAt: now };
+      }
+    } else if (delta.field === 'priority') {
+      if (card.priority === delta.nextPriority && delta.prevPriority) {
+        updatedCard = { ...card, priority: delta.prevPriority, updatedAt: now };
+      }
+    } else if (delta.field === 'dueDate') {
+      if (card.dueDate === delta.nextDueDate) {
+        updatedCard = { ...card, dueDate: delta.prevDueDate ?? '', updatedAt: now };
+      }
+    } else if (delta.field === 'property' && delta.propertyName) {
+      const propKey = delta.propertyName.trim().toLowerCase();
+      const props = card.properties ?? [];
+      const propIdx = props.findIndex((p) => p.name.trim().toLowerCase() === propKey);
+      const currentProp = propIdx >= 0 ? props[propIdx] : undefined;
+      if (
+        currentProp &&
+        delta.nextProp &&
+        areCardPropertyValuesEqual(currentProp.value, delta.nextProp.value)
+      ) {
+        if (delta.hadProp && delta.prevProp) {
+          const restored = cloneCardProperty(delta.prevProp);
+          const nextProps = props.map((p, idx) => (idx === propIdx ? restored : p));
+          updatedCard = { ...card, properties: nextProps, updatedAt: now };
+        } else {
+          const nextProps = props.filter((_, idx) => idx !== propIdx);
+          updatedCard = { ...card, properties: nextProps, updatedAt: now };
+        }
+      }
+    }
+
+    if (!updatedCard) {
+      skippedCount += 1;
+      continue;
+    }
+
+    revertedCount += 1;
+    anyChanged = true;
+    const nextNodes = weave.nodes.slice();
+    nextNodes[cardIdx] = updatedCard;
+    if (nextWeaves === state.weaves) {
+      nextWeaves = state.weaves.slice();
+    }
+    nextWeaves[weaveIdx] = {
+      ...weave,
+      nodes: nextNodes,
+      updatedAt: now,
+    };
+  }
+
+  return {
+    state: anyChanged ? { ...state, weaves: nextWeaves } : state,
+    result: { revertedCount, skippedCount },
   };
 }

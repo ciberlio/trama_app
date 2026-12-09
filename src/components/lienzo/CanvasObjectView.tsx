@@ -4,6 +4,8 @@ import type { CardLabelDef, WeaveCardNode, WeaveSpace } from '../../data/store';
 import { useMediaUrl } from '../../hooks/useMediaUrl';
 import { getLienzoTypeLabel, t } from '../../i18n/es';
 import type { LienzoObject } from '../../types/lienzo';
+import type { ResolvedNudoAction } from '../../types/nudos';
+import type { LienzoNudosEvaluation } from '../../utils/nudoEngine';
 import { remapDarkColor, remapDarkColorOr } from '../../utils/paletteRemap';
 import {
   buildMatrixResizePatch,
@@ -17,6 +19,9 @@ import { ChartWidget } from './ChartWidget';
 import { DiagramWidget } from './DiagramWidget';
 import { EmbedWidget } from './EmbedWidget';
 import { useRegisterFlush } from './flushRegistry';
+import { NudoAlertsWidget } from './nudos/NudoAlertsWidget';
+import { NudoRollupWidget } from './nudos/NudoRollupWidget';
+import { NudoTableWidget } from './nudos/NudoTableWidget';
 import { PlanningWidget } from './PlanningWidget';
 import { ProcessChartWidget } from './ProcessChartWidget';
 
@@ -32,6 +37,13 @@ interface CanvasObjectViewProps {
   cardLabels?: CardLabelDef[];
   allWeaves?: WeaveSpace[];
   currentHiloId?: string;
+  // Nudos reactivos
+  allLienzoObjects?: LienzoObject[];
+  nudoEval?: LienzoNudosEvaluation;
+  onUpdateCard?: (hiloId: string, cardId: string, patch: Partial<WeaveCardNode>) => void;
+  onNavigateToHilo?: (hiloId: string) => void;
+  onSelectObject?: (id: string) => void;
+  onApplyNudoActions?: (actions: ResolvedNudoAction[]) => void;
 }
 
 /**
@@ -883,6 +895,12 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
   cardLabels,
   allWeaves,
   currentHiloId,
+  allLienzoObjects,
+  nudoEval,
+  onUpdateCard,
+  onNavigateToHilo,
+  onSelectObject,
+  onApplyNudoActions,
 }) => {
   const isContainer = obj.type === 'frame' || obj.type === 'swimlanes' || obj.type === 'matrix';
   const effectiveReadOnly = readOnly || Boolean(obj.locked);
@@ -1401,6 +1419,33 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
           <DiagramWidget obj={obj} readOnly={effectiveReadOnly} onUpdate={onUpdate} />
         )}
 
+        {obj.type === 'nudo-table' && (
+          <NudoTableWidget
+            obj={obj}
+            evalResult={nudoEval?.tableResults[obj.id]}
+            allObjects={allLienzoObjects ?? []}
+            readOnly={effectiveReadOnly}
+            onUpdateCard={onUpdateCard}
+            onUpdateObject={onUpdate}
+            onNavigateToHilo={onNavigateToHilo}
+            onSelectObject={onSelectObject}
+          />
+        )}
+
+        {obj.type === 'nudo-rollup' && (
+          <NudoRollupWidget evalResult={nudoEval?.rollupResults[obj.id]} />
+        )}
+
+        {obj.type === 'nudo-alerts' && (
+          <NudoAlertsWidget
+            evalResult={nudoEval?.alertsResults[obj.id]}
+            readOnly={effectiveReadOnly}
+            onApplyActions={onApplyNudoActions}
+            onNavigateToHilo={onNavigateToHilo}
+            onSelectObject={onSelectObject}
+          />
+        )}
+
         {obj.type === 'chart' && (
           <ChartWidget
             obj={obj}
@@ -1410,6 +1455,7 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
             cardLabels={cardLabels}
             allWeaves={allWeaves}
             currentHiloId={currentHiloId}
+            nudoChartEval={nudoEval?.chartResults[obj.id]}
           />
         )}
       </div>

@@ -50,7 +50,7 @@ const LEG20_DEFAULT_PROPS: LabelDefaultPropSpec[] = [
 const LEG21_TIPOS = [
   'Nota de Encargo (P03)',
   'Contrato Gremio (P14)',
-  'Adenda ODC',
+  'Adenda de Cambio',
   'Orden de Servicio / Libro Obra',
   'Póliza / Garantía',
   'Contrato Comercial / NDA',
@@ -490,9 +490,9 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
   // --------------------------------------------------------------------------
   {
     id: 'legal-contracts-clm',
-    title: 'Contratos, Adendas, Libro de Obra y Cumplimiento (CLM)',
+    title: 'Contratos, Adendas, Libro de Obra y Cumplimiento',
     description:
-      'Gestiona el ciclo completo de contratos (comitente, gremios, proveedores, NDAs), adendas ODC, órdenes de servicio del Libro de Obra, garantías y renovaciones con tablero CLM, calendario y galería documental.',
+      'Gestiona el ciclo de vida contractual completo (comitente, gremios, proveedores, confidencialidad), adendas por órdenes de cambio, órdenes de servicio del Libro de Obra, garantías y renovaciones con tablero, calendario y galería documental.',
     tier: 'principal',
     profile: 'hybrid',
     category: 'legal-docs',
@@ -516,7 +516,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         'URL Documentación',
       ],
       lienzoHighlights: [
-        'Tablero CLM de 6 estados',
+        'Tablero de Contratos de 6 estados',
         'Gráfico de documentos por estado',
         'Calendario de vencimientos y garantías',
         'Galería de contratos, adendas y OS (PDF)',
@@ -528,7 +528,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         objects: [
           makeStaticKanbanObject(
             'l21-fb-kanban',
-            'Ciclo de Vida Contractual (CLM)',
+            'Ciclo de Vida Contractual',
             [
               'Borrador',
               'Revisión Interna',
@@ -540,7 +540,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
             [
               ['NDA-005 Consultor'],
               ['OS-012 Libro Obra'],
-              ['ADE-003 Adenda ODC'],
+              ['ADE-003 Adenda de Cambio'],
               ['CTR-001 Nota Encargo', 'CTR-002 Estructura'],
               ['POL-004 Seguro RC'],
               ['—'],
@@ -553,7 +553,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
             430,
             420,
             140,
-            'Respaldo Dual ODC:\nTodo cambio de alcance aprobado requiere Adenda contractual firmada con el Comitente + Orden de Servicio asentada en Libro de Obra.'
+            'Respaldo Dual de Cambios:\nTodo cambio de alcance aprobado requiere Adenda contractual firmada con el Comitente + Orden de Servicio asentada en Libro de Obra.'
           ),
         ],
         connectors: [],
@@ -646,7 +646,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 properties: makeL21Props(
                   'l21-s2',
                   'ADE-001',
-                  'Adenda ODC',
+                  'Adenda de Cambio',
                   'Modalidad B (Proyecto + DO + Admin.)',
                   '',
                   false,
@@ -722,7 +722,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
               makeCard({
                 id: 'l21-3',
-                title: 'ADE-003 Adenda Contractual ODC-003 (Revestimiento Piedra)',
+                title: 'ADE-003 Adenda Contractual Cambio 003 (Revestimiento Piedra)',
                 notes: 'Enviada al comitente para firma previa a emisión de Orden de Servicio.',
                 label: 'Firma Pendiente',
                 status: 'In Progress',
@@ -735,7 +735,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 properties: makeL21Props(
                   'l21-3',
                   'ADE-003',
-                  'Adenda ODC',
+                  'Adenda de Cambio',
                   'Modalidad B (Proyecto + DO + Admin.)',
                   'Comitente Casa Sur',
                   false,
@@ -854,7 +854,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 60,
               width: 880,
               height: 360,
-              title: 'Ciclo de Vida Contractual (CLM) y Libro de Obra',
+              title: 'Ciclo de Vida Contractual y Libro de Obra',
             }),
             makeBoundChart({
               id: 'l21-chart',
@@ -872,7 +872,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               320,
               320,
               150,
-              'Respaldo Dual ODC:\nTodo cambio de alcance requiere Adenda firmada con el Comitente + Orden de Servicio asentada en Libro de Obra.'
+              'Respaldo Dual de Cambios:\nTodo cambio de alcance requiere Adenda firmada con el Comitente + Orden de Servicio asentada en Libro de Obra.'
             ),
             makeLiveBlock({
               id: 'l21-calendar',
