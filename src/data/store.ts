@@ -199,11 +199,22 @@ export interface WeaveStroke {
   color: string;
 }
 
+export interface WeaveProject {
+  id: string;
+  name: string;
+  description?: string;
+  color: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface WeaveSpace {
   id: string;
   title: string;
   description: string;
   folderId: string | null;
+  /** Ola 4: Proyecto directo solo cuando `folderId === null`. Si tiene Carpeta, hereda `folder.projectId`. */
+  projectId?: string | null;
   starred: boolean;
   trashed: boolean;
   updatedAt: number;
@@ -221,6 +232,8 @@ export interface WeaveFolder {
   id: string;
   name: string;
   color: string;
+  /** Ola 4: Proyecto padre opcional de la Carpeta. */
+  projectId?: string | null;
 }
 
 export interface HubTask {
@@ -253,6 +266,7 @@ export interface PocketItem {
 
 export interface WorkspaceState {
   schemaVersion: number;
+  projects?: WeaveProject[];
   folders: WeaveFolder[];
   weaves: WeaveSpace[];
   tasks: HubTask[];
@@ -715,25 +729,90 @@ function normalizeLienzo(raw: unknown): HiloLienzoState {
   };
 }
 
-function normalizeEntramado(raw: unknown): EntramadoState {
+function normalizeProjects(raw: unknown): WeaveProject[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: WeaveProject[] = [];
+  const seen = new Set<string>();
+  const now = Date.now();
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const p = entry as Partial<WeaveProject>;
+    if (typeof p.id !== 'string' || !p.id.trim() || seen.has(p.id)) continue;
+    const id = p.id.trim();
+    seen.add(id);
+    valid.push({
+      id,
+      name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : 'Proyecto sin nombre',
+      ...(typeof p.description === 'string' && p.description.trim()
+        ? { description: p.description.trim() }
+        : {}),
+      color: typeof p.color === 'string' && p.color.trim() ? p.color.trim() : '#ee7c2b',
+      createdAt:
+        typeof p.createdAt === 'number' && Number.isFinite(p.createdAt) ? p.createdAt : now,
+      updatedAt:
+        typeof p.updatedAt === 'number' && Number.isFinite(p.updatedAt) ? p.updatedAt : now,
+    });
+  }
+  return valid;
+}
+
+function normalizeEntramado(raw: unknown, validProjectIds?: Set<string>): EntramadoState {
   const empty = createEmptyEntramadoState();
   if (!raw || typeof raw !== 'object') return empty;
   const obj = raw as Partial<EntramadoState>;
   const vp = obj.viewport && typeof obj.viewport === 'object' ? obj.viewport : empty.viewport;
+  const rawFolderFrames =
+    obj.folderFrames && typeof obj.folderFrames === 'object' && !Array.isArray(obj.folderFrames)
+      ? obj.folderFrames
+      : {};
+  const folderFrames: NonNullable<EntramadoState['folderFrames']> = {};
+  for (const [k, rect] of Object.entries(rawFolderFrames)) {
+    if (k.startsWith('__unfiled__:')) {
+      const pid = k.slice('__unfiled__:'.length);
+      if (validProjectIds && !validProjectIds.has(pid)) continue;
+    }
+    folderFrames[k] = rect;
+  }
+
+  let projectViewports: EntramadoState['projectViewports'];
+  if (
+    obj.projectViewports &&
+    typeof obj.projectViewports === 'object' &&
+    !Array.isArray(obj.projectViewports)
+  ) {
+    const cleaned: Record<string, { x: number; y: number; zoom: number }> = {};
+    for (const [key, pvp] of Object.entries(obj.projectViewports)) {
+      if (key !== '__unassigned__' && validProjectIds && !validProjectIds.has(key)) continue;
+      if (!pvp || typeof pvp !== 'object') continue;
+      if (
+        typeof pvp.x === 'number' &&
+        Number.isFinite(pvp.x) &&
+        typeof pvp.y === 'number' &&
+        Number.isFinite(pvp.y) &&
+        typeof pvp.zoom === 'number' &&
+        Number.isFinite(pvp.zoom) &&
+        pvp.zoom > 0
+      ) {
+        cleaned[key] = { x: pvp.x, y: pvp.y, zoom: pvp.zoom };
+      }
+    }
+    if (Object.keys(cleaned).length > 0) {
+      projectViewports = cleaned;
+    }
+  }
+
   return {
     positions: obj.positions && typeof obj.positions === 'object' && !Array.isArray(obj.positions) ? obj.positions : {},
     connections: Array.isArray(obj.connections) ? obj.connections : [],
     portals: Array.isArray(obj.portals) ? obj.portals : [],
-    folderFrames:
-      obj.folderFrames && typeof obj.folderFrames === 'object' && !Array.isArray(obj.folderFrames)
-        ? obj.folderFrames
-        : {},
+    folderFrames,
     comments: Array.isArray(obj.comments) ? obj.comments : [],
     viewport: {
       x: typeof vp.x === 'number' && Number.isFinite(vp.x) ? vp.x : 0,
       y: typeof vp.y === 'number' && Number.isFinite(vp.y) ? vp.y : 0,
       zoom: typeof vp.zoom === 'number' && Number.isFinite(vp.zoom) && vp.zoom > 0 ? vp.zoom : 1,
     },
+    ...(projectViewports ? { projectViewports } : {}),
   };
 }
 
@@ -914,11 +993,23 @@ export function migrateWorkspaceWithReport(raw: unknown): MigrateWorkspaceReport
   const hasSchemaVersion = typeof parsed.schemaVersion === 'number' && parsed.schemaVersion >= 1;
   const defaults = createInitialWorkspaceState();
 
-  const folders = Array.isArray(parsed.folders)
+  const projects = normalizeProjects(parsed.projects);
+  const validProjectIds = new Set(projects.map((p) => p.id));
+
+  const rawFolders = Array.isArray(parsed.folders)
     ? parsed.folders
     : hasSchemaVersion
       ? []
       : defaults.folders;
+  const folders: WeaveFolder[] = rawFolders.map((f) => {
+    const pid =
+      typeof f.projectId === 'string' && validProjectIds.has(f.projectId) ? f.projectId : null;
+    if (f.projectId !== undefined && pid === null) {
+      return { ...f, projectId: null };
+    }
+    return pid ? { ...f, projectId: pid } : f;
+  });
+  const validFolderIds = new Set(folders.map((f) => f.id));
 
   let droppedWeavesCount = 0;
   let weaves: WeaveSpace[];
@@ -930,7 +1021,29 @@ export function migrateWorkspaceWithReport(raw: unknown): MigrateWorkspaceReport
         continue;
       }
       try {
-        weaves.push(normalizeWeave(entry));
+        const norm = normalizeWeave(entry);
+        // D4.2: si tiene carpeta válida, hereda el Proyecto de la carpeta (limpiar projectId redundante)
+        if (norm.folderId && validFolderIds.has(norm.folderId)) {
+          if (norm.projectId !== undefined) {
+            const { projectId: _omit, ...rest } = norm;
+            weaves.push(rest);
+          } else {
+            weaves.push(norm);
+          }
+        } else {
+          const validPid =
+            typeof norm.projectId === 'string' && validProjectIds.has(norm.projectId)
+              ? norm.projectId
+              : null;
+          if (norm.projectId !== undefined && validPid === null) {
+            const { projectId: _omit, ...rest } = norm;
+            weaves.push(rest);
+          } else if (validPid) {
+            weaves.push({ ...norm, projectId: validPid });
+          } else {
+            weaves.push(norm);
+          }
+        }
       } catch {
         droppedWeavesCount += 1;
       }
@@ -948,12 +1061,13 @@ export function migrateWorkspaceWithReport(raw: unknown): MigrateWorkspaceReport
     : defaults.cardLabels;
   const hiddenViews = Array.isArray(parsed.hiddenViews) ? parsed.hiddenViews : [];
   const deckPanels = Array.isArray(parsed.deckPanels) ? parsed.deckPanels : defaults.deckPanels;
-  const entramado = normalizeEntramado(parsed.entramado);
+  const entramado = normalizeEntramado(parsed.entramado, validProjectIds);
   const customPatterns = normalizeCustomPatterns(parsed.customPatterns);
 
   return {
     state: {
       schemaVersion: CURRENT_SCHEMA_VERSION,
+      ...(projects.length > 0 ? { projects } : {}),
       folders,
       weaves,
       tasks,

@@ -46,6 +46,7 @@ import {
   type WeaveCardNode,
   type WeaveEdge,
   type WeaveFolder,
+  type WeaveProject,
   type WeaveSpace,
   type WeaveStroke,
   type WorkspaceState,
@@ -55,11 +56,15 @@ import {
   applyLienzoCommandOp,
   applyNudoRuleActionsOp,
   applyPatternToWorkspaceOp,
+  createProjectOp,
   deleteCustomPatternOp,
   deleteFolderOp,
   deleteHiloPermanentlyOp,
+  deleteProjectOp,
   duplicateHiloOp,
   insertHybridTemplateIntoHiloOp,
+  moveFolderToProjectOp,
+  moveHiloToProjectOp,
   removeCardsOp,
   revertHybridTemplateInsertOp,
   revertNudoRuleActionsOp,
@@ -74,8 +79,10 @@ import {
   updateEntramadoOp,
   updateHiloCommentsOp,
   updateLienzoOp,
+  updateProjectOp,
   updateWeaveNodesAndEdgesOp,
   type CardPatchOrUpdater,
+  type DeleteProjectMode,
   type HiloUiPrefsPatch,
   type HybridTemplateInsertPayload,
   type HybridTemplateInsertReceipt,
@@ -111,6 +118,7 @@ export interface WorkspaceContextValue {
       lastView?: ViewLens;
       initialEdges?: WeaveEdge[];
       initialCardLabels?: CardLabelDef[];
+      projectId?: string | null;
     }
   ) => WeaveSpace;
   updateWeave: (id: string, patch: Partial<WeaveSpace>) => void;
@@ -159,8 +167,17 @@ export interface WorkspaceContextValue {
   // Nudos (Punto 3 — reglas asistidas atómicas con guard optimista)
   applyNudoRuleActions: (actions: ResolvedNudoAction[]) => NudoRuleApplyReceipt;
   revertNudoRuleActions: (receipt: NudoRuleApplyReceipt) => NudoRuleRevertResult;
+  // Projects (Ola 4)
+  createProject: (name: string, options?: { description?: string; color?: string }) => WeaveProject;
+  updateProject: (
+    projectId: string,
+    patch: Partial<Pick<WeaveProject, 'name' | 'description' | 'color'>>
+  ) => void;
+  deleteProject: (projectId: string, mode?: DeleteProjectMode) => void;
+  moveFolderToProject: (folderId: string, projectId: string | null) => void;
+  moveHiloToProject: (hiloId: string, projectId: string | null) => void;
   // Folders, tasks, habits, draft, pocket
-  createFolder: (name: string, color?: string) => WeaveFolder;
+  createFolder: (name: string, color?: string, projectId?: string | null) => WeaveFolder;
   deleteFolder: (id: string) => void;
   addTask: (text: string, due?: string) => void;
   toggleTask: (id: string) => void;
@@ -280,6 +297,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         lastView?: ViewLens;
         initialEdges?: WeaveEdge[];
         initialCardLabels?: CardLabelDef[];
+        projectId?: string | null;
       }
     ) => {
       const id = newId('wv');
@@ -304,11 +322,13 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           updatedAt: now,
         },
       ];
+      const directProjectId = !folderId && options?.projectId ? options.projectId : undefined;
       const weave: WeaveSpace = {
         id,
         title: title.trim() || 'Hilo sin título',
         description: options?.description?.trim() || 'Espacio visual creado en el Hub de TRAMA',
         folderId,
+        ...(directProjectId ? { projectId: directProjectId } : {}),
         starred: false,
         trashed: false,
         updatedAt: now,
@@ -329,12 +349,30 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateWeave = useCallback((id: string, patch: Partial<WeaveSpace>) => {
-    setState((prev) => ({
-      ...prev,
-      weaves: prev.weaves.map((w) =>
-        w.id === id ? { ...w, ...patch, updatedAt: Date.now() } : w
-      ),
-    }));
+    setState((prev) => {
+      const hasFolderChange = Object.prototype.hasOwnProperty.call(patch, 'folderId');
+      const hasExplicitProject = Object.prototype.hasOwnProperty.call(patch, 'projectId');
+      return {
+        ...prev,
+        weaves: prev.weaves.map((w) => {
+          if (w.id !== id) return w;
+          const next: WeaveSpace = { ...w, ...patch, updatedAt: Date.now() };
+          if (hasFolderChange && !hasExplicitProject) {
+            if (patch.folderId) {
+              // Al mover a una Carpeta, hereda el Proyecto de esa Carpeta
+              delete next.projectId;
+            } else if (w.folderId) {
+              // Al sacar de una Carpeta sin cambiar Proyecto, preservar el Proyecto de la Carpeta previa
+              const prevFolder = prev.folders.find((f) => f.id === w.folderId);
+              if (prevFolder?.projectId) {
+                next.projectId = prevFolder.projectId;
+              }
+            }
+          }
+          return next;
+        }),
+      };
+    });
   }, []);
 
   const duplicateWeave = useCallback((id: string) => {
@@ -484,15 +522,55 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const createFolder = useCallback((name: string, color = '#ee7c2b') => {
-    const folder: WeaveFolder = {
-      id: newId('fld'),
-      name: name.trim() || 'Nueva carpeta',
-      color,
-    };
-    setState((prev) => ({ ...prev, folders: [...prev.folders, folder] }));
-    return folder;
+  const createProject = useCallback(
+    (name: string, options?: { description?: string; color?: string }): WeaveProject => {
+      const now = Date.now();
+      const project: WeaveProject = {
+        id: newId('prj'),
+        name: name.trim() || 'Nuevo proyecto',
+        ...(options?.description?.trim() ? { description: options.description.trim() } : {}),
+        color: options?.color || '#ee7c2b',
+        createdAt: now,
+        updatedAt: now,
+      };
+      setState((prev) => createProjectOp(prev, project));
+      return project;
+    },
+    []
+  );
+
+  const updateProject = useCallback(
+    (projectId: string, patch: Partial<Pick<WeaveProject, 'name' | 'description' | 'color'>>) => {
+      setState((prev) => updateProjectOp(prev, projectId, patch));
+    },
+    []
+  );
+
+  const deleteProject = useCallback((projectId: string, mode: DeleteProjectMode = 'unassign') => {
+    setState((prev) => deleteProjectOp(prev, projectId, mode));
   }, []);
+
+  const moveFolderToProject = useCallback((folderId: string, projectId: string | null) => {
+    setState((prev) => moveFolderToProjectOp(prev, folderId, projectId));
+  }, []);
+
+  const moveHiloToProject = useCallback((hiloId: string, projectId: string | null) => {
+    setState((prev) => moveHiloToProjectOp(prev, hiloId, projectId));
+  }, []);
+
+  const createFolder = useCallback(
+    (name: string, color = '#ee7c2b', projectId: string | null = null) => {
+      const folder: WeaveFolder = {
+        id: newId('fld'),
+        name: name.trim() || 'Nueva carpeta',
+        color,
+        ...(projectId ? { projectId } : {}),
+      };
+      setState((prev) => ({ ...prev, folders: [...prev.folders, folder] }));
+      return folder;
+    },
+    []
+  );
 
   const deleteFolder = useCallback((id: string) => {
     setState((prev) => deleteFolderOp(prev, id));
@@ -737,6 +815,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       deleteCustomPattern,
       applyNudoRuleActions,
       revertNudoRuleActions,
+      createProject,
+      updateProject,
+      deleteProject,
+      moveFolderToProject,
+      moveHiloToProject,
       createFolder,
       deleteFolder,
       addTask,
@@ -789,6 +872,11 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       deleteCustomPattern,
       applyNudoRuleActions,
       revertNudoRuleActions,
+      createProject,
+      updateProject,
+      deleteProject,
+      moveFolderToProject,
+      moveHiloToProject,
       createFolder,
       deleteFolder,
       addTask,

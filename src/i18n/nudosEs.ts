@@ -101,8 +101,9 @@ export const NUDOS_ES = {
   // Editor de Nudo en Popover
   'nudo.editor.filtersTitle': 'Filtros en el cable (AND)',
   'nudo.editor.addFilter': '+ Filtro',
-  'nudo.editor.aliasesTitle': 'Alias de columnas (Origen → Destino)',
-  'nudo.editor.addAlias': '+ Alias',
+  'nudo.editor.aliasesTitle': 'Renombrar columnas (opcional)',
+  'nudo.editor.aliasesHint': 'Solo necesario si el origen y el destino usan nombres distintos.',
+  'nudo.editor.addAlias': '+ Renombrar columna',
   'nudo.editor.ruleTitle': 'Regla asistida en 1 clic',
   'nudo.editor.matchKey': 'Clave de cruce',
   'nudo.editor.conditionsTitle': 'Cuando el origen cumple',
@@ -111,6 +112,11 @@ export const NUDOS_ES = {
   'nudo.editor.applyBtn': 'Aplicar ({count})',
   'nudo.editor.upToDate': 'Sin cambios pendientes (todo al día).',
   'nudo.editor.unassigned': 'Asigná tarjetas a los bloques para evaluar la regla.',
+  'nudo.editor.targetUsageTitle': 'Uso en el destino',
+  'nudo.editor.editTargetBtn': 'Editar destino →',
+  'nudo.props.groupAutoCurrency': 'Automático por Moneda',
+  'nudo.props.groupNone': 'Sin agrupar (General)',
+  'nudo.props.literalValueOption': 'Valor numérico fijo…',
 
   // Propiedades e Inspector rápido
   'nudo.props.outgoingTitle': 'Conectar Nudo a nuevo bloque',
@@ -118,7 +124,7 @@ export const NUDOS_ES = {
   'nudo.props.configTitle': 'Configuración del receptor',
   'nudo.props.presetsTitle': 'Presets rápidos',
   'nudo.props.presetBudget': 'Presupuesto / Obra',
-  'nudo.props.presetPnl': 'P&L con signo',
+  'nudo.props.presetPnl': 'Ingresos vs. Egresos',
   'nudo.props.presetM2': 'Superficies m²',
   'nudo.props.presetStock': 'Valorización Stock',
   'nudo.props.presetCapacity': 'Ocupación Equipo',

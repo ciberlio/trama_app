@@ -100,6 +100,36 @@ const ROLLUP_PRESETS: Record<string, () => NudoRollupConfig> = {
   }),
 };
 
+const ColumnSelect: React.FC<{
+  value: string;
+  options: string[];
+  disabled?: boolean;
+  emptyLabel?: string;
+  style?: React.CSSProperties;
+  onChange: (next: string) => void;
+}> = ({ value, options, disabled, emptyLabel = '— Seleccionar —', style, onChange }) => {
+  const hasCurrent = Boolean(
+    value && !options.some((opt) => opt.toLowerCase() === value.toLowerCase())
+  );
+  return (
+    <select
+      className="prop-input"
+      style={style}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">{emptyLabel}</option>
+      {options.map((opt) => (
+        <option key={opt} value={opt}>
+          {opt}
+        </option>
+      ))}
+      {hasCurrent && <option value={value}>{value} (actual)</option>}
+    </select>
+  );
+};
+
 export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
   obj,
   disabled,
@@ -113,6 +143,8 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
   );
   const chartEval = obj.type === 'chart' ? nudoEval?.chartResults[obj.id] : undefined;
   const tableEval = obj.type === 'nudo-table' ? nudoEval?.tableResults[obj.id] : undefined;
+  const rollupEval = obj.type === 'nudo-rollup' ? nudoEval?.rollupResults[obj.id] : undefined;
+  const alertsEval = obj.type === 'nudo-alerts' ? nudoEval?.alertsResults[obj.id] : undefined;
 
   return (
     <>
@@ -214,6 +246,19 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
           });
         };
 
+        const rollupAllCols = rollupEval?.availableColumns ?? [];
+        const rollupNumCols = rollupEval?.numericColumns ?? [];
+        const groupSelectValue =
+          typeof cfg.groupByColumn === 'string' && cfg.groupByColumn.trim().length > 0
+            ? cfg.groupByColumn.trim()
+            : cfg.autoGroupCurrency !== false && cfg.groupByColumn !== ''
+              ? '__auto_currency__'
+              : '__none__';
+        const hasCustomGroupCol =
+          groupSelectValue !== '__auto_currency__' &&
+          groupSelectValue !== '__none__' &&
+          !rollupAllCols.some((c) => c.toLowerCase() === groupSelectValue.toLowerCase());
+
         return (
           <div className="prop-group">
             <div className="prop-label">{tn('nudo.props.presetsTitle')}</div>
@@ -235,20 +280,34 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
               </button>
             </div>
 
-            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, marginBottom: 6 }}>
-              <input
-                type="checkbox"
-                checked={cfg.autoGroupCurrency !== false}
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, marginBottom: 6 }}>
+              <span>{tn('nudo.props.groupBy')}</span>
+              <select
+                className="prop-input"
+                value={groupSelectValue}
                 disabled={disabled}
-                onChange={(e) =>
-                  patchRollup({
-                    ...cfg,
-                    autoGroupCurrency: e.target.checked,
-                    groupByColumn: e.target.checked ? undefined : '',
-                  })
-                }
-              />
-              <span>{tn('nudo.props.autoCurrency')}</span>
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__auto_currency__') {
+                    patchRollup({ ...cfg, autoGroupCurrency: true, groupByColumn: undefined });
+                  } else if (val === '__none__') {
+                    patchRollup({ ...cfg, autoGroupCurrency: false, groupByColumn: '' });
+                  } else {
+                    patchRollup({ ...cfg, autoGroupCurrency: false, groupByColumn: val });
+                  }
+                }}
+              >
+                <option value="__auto_currency__">{tn('nudo.props.groupAutoCurrency')}</option>
+                <option value="__none__">{tn('nudo.props.groupNone')}</option>
+                {rollupAllCols.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                {hasCustomGroupCol && (
+                  <option value={groupSelectValue}>{groupSelectValue} (actual)</option>
+                )}
+              </select>
             </label>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
@@ -335,25 +394,23 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
                         <option value="sum_product">SUM×B</option>
                       </select>
                       {m.op !== 'count' && (
-                        <input
-                          type="text"
-                          className="prop-input"
-                          style={{ flex: 1 }}
+                        <ColumnSelect
+                          style={{ flex: 1, minWidth: 0 }}
                           value={m.column ?? ''}
+                          options={rollupNumCols}
                           disabled={disabled}
-                          placeholder="Columna"
-                          onChange={(e) => updateMetric(m.id, { column: e.target.value })}
+                          emptyLabel="Columna numérica…"
+                          onChange={(nextCol) => updateMetric(m.id, { column: nextCol })}
                         />
                       )}
                       {m.op === 'sum_product' && (
-                        <input
-                          type="text"
-                          className="prop-input"
-                          style={{ flex: 1 }}
+                        <ColumnSelect
+                          style={{ flex: 1, minWidth: 0 }}
                           value={m.columnB ?? ''}
+                          options={rollupNumCols}
                           disabled={disabled}
-                          placeholder="Columna B"
-                          onChange={(e) => updateMetric(m.id, { columnB: e.target.value })}
+                          emptyLabel="Columna B…"
+                          onChange={(nextCol) => updateMetric(m.id, { columnB: nextCol })}
                         />
                       )}
                     </div>
@@ -387,7 +444,7 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
                             label: 'Nueva métrica',
                             kind: 'aggregate',
                             op: 'sum',
-                            column: 'Presupuesto',
+                            column: rollupNumCols[0] ?? '',
                             format: 'number',
                           },
                         ],
@@ -431,6 +488,12 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
         const rules = obj.nudoAlertsConfig?.rules ?? [];
         const patchRules = (next: NudoAlertRule[]) =>
           onUpdate(obj.id, { nudoAlertsConfig: { rules: next } });
+        const alertAllCols = alertsEval?.availableColumns ?? [];
+        const alertNumCols = alertsEval?.numericColumns ?? [];
+        const alertChkCols =
+          (alertsEval?.checkboxColumns ?? []).length > 0
+            ? alertsEval!.checkboxColumns
+            : alertAllCols;
 
         return (
           <div className="prop-group">
@@ -493,44 +556,99 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
                     <option value="gate-pending">{tn('nudo.props.alertKind.gatePending')}</option>
                     <option value="threshold">{tn('nudo.props.alertKind.threshold')}</option>
                   </select>
-                  {(r.kind === 'gate-pending' || r.kind === 'blocked-owner' || r.kind === 'threshold') && (
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      <input
-                        type="text"
-                        className="prop-input"
-                        style={{ flex: 1 }}
-                        value={r.field ?? ''}
-                        disabled={disabled}
-                        placeholder="Campo / Propiedad"
-                        onChange={(e) =>
-                          patchRules(
-                            rules.map((item) =>
-                              item.id === r.id ? { ...item, field: e.target.value } : item
-                            )
-                          )
-                        }
-                      />
-                      {r.kind === 'threshold' && (
-                        <input
-                          type="text"
-                          className="prop-input"
-                          style={{ flex: 1 }}
-                          value={r.compareField ?? r.value ?? ''}
-                          disabled={disabled}
-                          placeholder="Col. límite o valor"
-                          onChange={(e) =>
-                            patchRules(
-                              rules.map((item) =>
-                                item.id === r.id
-                                  ? { ...item, compareField: e.target.value, value: undefined }
-                                  : item
+                  {(r.kind === 'gate-pending' || r.kind === 'blocked-owner' || r.kind === 'threshold') && (() => {
+                    const fieldOptions =
+                      r.kind === 'gate-pending'
+                        ? alertChkCols
+                        : r.kind === 'threshold'
+                          ? alertNumCols
+                          : alertAllCols;
+                    const isLiteralMode =
+                      r.kind === 'threshold' && !r.compareField && r.value !== undefined;
+                    const compareSelectVal = isLiteralMode ? '__literal__' : (r.compareField ?? '');
+                    const hasCustomCompare = Boolean(
+                      r.compareField &&
+                        !alertNumCols.some((c) => c.toLowerCase() === r.compareField!.toLowerCase())
+                    );
+
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <ColumnSelect
+                            style={{ flex: 1, minWidth: 0 }}
+                            value={r.field ?? ''}
+                            options={fieldOptions}
+                            disabled={disabled}
+                            emptyLabel="Campo / Propiedad…"
+                            onChange={(nextField) =>
+                              patchRules(
+                                rules.map((item) =>
+                                  item.id === r.id ? { ...item, field: nextField } : item
+                                )
                               )
-                            )
-                          }
-                        />
-                      )}
-                    </div>
-                  )}
+                            }
+                          />
+                          {r.kind === 'threshold' && (
+                            <select
+                              className="prop-input"
+                              style={{ flex: 1, minWidth: 0 }}
+                              value={compareSelectVal}
+                              disabled={disabled}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                patchRules(
+                                  rules.map((item) => {
+                                    if (item.id !== r.id) return item;
+                                    if (val === '__literal__') {
+                                      return {
+                                        ...item,
+                                        compareField: undefined,
+                                        value: item.value ?? '0',
+                                      };
+                                    }
+                                    return {
+                                      ...item,
+                                      compareField: val || undefined,
+                                      value: undefined,
+                                    };
+                                  })
+                                );
+                              }}
+                            >
+                              <option value="">Col. límite…</option>
+                              {alertNumCols.map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                              {hasCustomCompare && r.compareField && (
+                                <option value={r.compareField}>{r.compareField} (actual)</option>
+                              )}
+                              <option value="__literal__">{tn('nudo.props.literalValueOption')}</option>
+                            </select>
+                          )}
+                        </div>
+                        {isLiteralMode && (
+                          <input
+                            type="text"
+                            className="prop-input"
+                            value={r.value ?? ''}
+                            disabled={disabled}
+                            placeholder="Valor numérico límite (ej. 10)"
+                            onChange={(e) =>
+                              patchRules(
+                                rules.map((item) =>
+                                  item.id === r.id
+                                    ? { ...item, compareField: undefined, value: e.target.value }
+                                    : item
+                                )
+                              )
+                            }
+                          />
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               ))}
               {!disabled && (
@@ -566,17 +684,21 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
         const patchChartNudo = (patch: Partial<ChartNudoConfig>) =>
           onUpdate(obj.id, { chartNudoConfig: { ...cfg, ...patch } });
         const cols = chartEval?.availableColumns ?? [];
+        const numCols = chartEval?.numericColumns ?? [];
 
         return (
           <div className="prop-group">
             <div className="prop-label">
               {tn('nudo.props.incomingTitle', { count: incomingData.length })}
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label style={{ fontSize: 11 }}>
-                <span>{tn('nudo.props.chartGroupBy')}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11 }}>
+                <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tn('nudo.props.chartGroupBy')}
+                </span>
                 <select
                   className="prop-input"
+                  style={{ width: '100%' }}
                   value={cfg.groupBy}
                   disabled={disabled}
                   onChange={(e) => patchChartNudo({ groupBy: e.target.value })}
@@ -593,10 +715,13 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
                 </select>
               </label>
 
-              <label style={{ fontSize: 11 }}>
-                <span>{tn('nudo.props.valueOp')}</span>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11 }}>
+                <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tn('nudo.props.valueOp')}
+                </span>
                 <select
                   className="prop-input"
+                  style={{ width: '100%' }}
                   value={cfg.valueOp}
                   disabled={disabled}
                   onChange={(e) =>
@@ -611,28 +736,30 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
 
               {cfg.valueOp !== 'count' && (
                 <>
-                  <label style={{ fontSize: 11 }}>
-                    <span>{tn('nudo.props.valueCol')}</span>
-                    <input
-                      type="text"
-                      className="prop-input"
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11 }}>
+                    <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+                      {tn('nudo.props.valueCol')}
+                    </span>
+                    <ColumnSelect
+                      style={{ width: '100%' }}
                       value={cfg.valueColumn ?? ''}
+                      options={numCols}
                       disabled={disabled}
-                      placeholder="ej. Presupuesto"
-                      onChange={(e) => patchChartNudo({ valueColumn: e.target.value })}
+                      emptyLabel="Seleccionar columna numérica…"
+                      onChange={(nextCol) => patchChartNudo({ valueColumn: nextCol || undefined })}
                     />
                   </label>
-                  <label style={{ fontSize: 11 }}>
-                    <span>{tn('nudo.props.value2Col')}</span>
-                    <input
-                      type="text"
-                      className="prop-input"
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11 }}>
+                    <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+                      {tn('nudo.props.value2Col')}
+                    </span>
+                    <ColumnSelect
+                      style={{ width: '100%' }}
                       value={cfg.value2Column ?? ''}
+                      options={numCols}
                       disabled={disabled}
-                      placeholder="ej. Ejecutado"
-                      onChange={(e) =>
-                        patchChartNudo({ value2Column: e.target.value || undefined })
-                      }
+                      emptyLabel="Ninguna"
+                      onChange={(nextCol) => patchChartNudo({ value2Column: nextCol || undefined })}
                     />
                   </label>
                 </>

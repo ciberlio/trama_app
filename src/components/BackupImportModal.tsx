@@ -127,9 +127,14 @@ export function BackupImportModal({
       if (kind === 'trama') {
         const restored = await rehydrateTramaBackup(parsed);
         onReplaceWorkspace(restored);
+        const projCount = restored.projects?.length ?? 0;
+        const projPart =
+          projCount > 0
+            ? `${projCount} ${projCount === 1 ? 'Proyecto' : 'Proyectos'}, `
+            : '';
         setStatusMsg({
           kind: 'ok',
-          text: `Respaldo TRAMA restaurado (${restored.weaves.length} Hilos, ${restored.pocket.length} elementos en Bolsillo).`,
+          text: `Respaldo TRAMA restaurado (${projPart}${restored.weaves.length} Hilos, ${restored.pocket.length} elementos en Bolsillo).`,
         });
         return;
       }

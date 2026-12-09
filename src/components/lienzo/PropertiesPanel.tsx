@@ -24,8 +24,9 @@ import {
   X,
 } from 'lucide-react';
 import { isMediaUri } from '../../data/mediaStore';
-import type { WeaveCardNode, WeaveSpace } from '../../data/store';
+import type { WeaveCardNode, WeaveFolder, WeaveProject, WeaveSpace } from '../../data/store';
 import { getLienzoTypeLabel, getViewLabel, t } from '../../i18n/es';
+import { tp } from '../../i18n/projectsUiEs';
 import type {
   ChartBindingMode,
   DeckLivePanelKind,
@@ -34,6 +35,7 @@ import type {
   LienzoObject,
   LienzoObjectType,
 } from '../../types/lienzo';
+import { partitionWeavesByScope } from '../../utils/projectScope';
 import { DECK_LIVE_PANEL_OPTIONS, resolveDeckSubViews } from '../../utils/liveMiniViews';
 import { DESERT_DUNE_SWATCHES, remapDarkColorOr } from '../../utils/paletteRemap';
 import {
@@ -72,6 +74,9 @@ interface PropertiesPanelProps {
   hiloNodes?: WeaveCardNode[];
   allWeaves?: WeaveSpace[];
   currentHiloId?: string;
+  currentHilo?: WeaveSpace;
+  folders?: WeaveFolder[];
+  projects?: WeaveProject[];
   onPromoteToCard?: (obj: LienzoObject) => void;
   onSaveToPocket?: (obj: LienzoObject) => void;
   onUpdate: (id: string, patch: Partial<LienzoObject>) => void;
@@ -103,6 +108,9 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   hiloNodes,
   allWeaves,
   currentHiloId,
+  currentHilo,
+  folders = [],
+  projects = [],
   onPromoteToCard,
   onSaveToPocket,
   onUpdate,
@@ -119,6 +127,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   const [colorsOpen, setColorsOpen] = useState(true);
   const [borderOpen, setBorderOpen] = useState(false);
   const [detailTab, setDetailTab] = useState<'simple' | 'advanced'>('advanced');
+  const [showOtherProjects, setShowOtherProjects] = useState(false);
 
   const isContainer = obj.type === 'frame' || obj.type === 'swimlanes' || obj.type === 'matrix';
   const hasTypography = obj.type === 'sticky' || obj.type === 'text' || obj.type === 'shape';
@@ -135,9 +144,99 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     !(obj.type === 'chart' && hasIncomingNudoData);
   const canSaveToPocket = Boolean(onSaveToPocket) && !NON_POCKET_TYPES.has(obj.type);
   const operationalCards = (hiloNodes ?? []).filter((n) => n.kind !== 'widget');
-  const otherActiveWeaves = (allWeaves ?? []).filter(
-    (w) => !w.trashed && (!currentHiloId || w.id !== currentHiloId)
-  );
+  const resolvedCurrentHilo =
+    currentHilo ?? (currentHiloId ? allWeaves?.find((w) => w.id === currentHiloId) : undefined);
+
+  const renderScopedHiloSelect = (opts: {
+    value: string;
+    onChange: (nextVal: string) => void;
+    emptyOptionLabel: string;
+    includeCurrent?: boolean;
+    marginBottom?: number;
+  }) => {
+    const weavesList = allWeaves ?? [];
+    const scope = resolvedCurrentHilo
+      ? partitionWeavesByScope(resolvedCurrentHilo, weavesList, folders, projects, {
+          includeCurrent: Boolean(opts.includeCurrent),
+        })
+      : null;
+
+    const visibleGroups = scope
+      ? showOtherProjects
+        ? [...scope.primaryGroups, ...scope.otherGroups]
+        : scope.primaryGroups
+      : [];
+    const visibleIds = new Set(visibleGroups.flatMap((g) => g.weaves.map((w) => w.id)));
+
+    const selectedWeave = opts.value ? weavesList.find((w) => w.id === opts.value) : undefined;
+    const needsFallbackOption = Boolean(opts.value) && !visibleIds.has(opts.value);
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: opts.marginBottom ?? 0 }}>
+        <select
+          className="dash-select"
+          style={{ width: '100%' }}
+          value={opts.value}
+          onChange={(e) => opts.onChange(e.target.value)}
+        >
+          <option value="">{opts.emptyOptionLabel}</option>
+          {scope ? (
+            visibleGroups.map((grp) => (
+              <optgroup key={grp.key} label={grp.label}>
+                {grp.weaves.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.title}
+                  </option>
+                ))}
+              </optgroup>
+            ))
+          ) : (
+            weavesList
+              .filter((w) => !w.trashed && (opts.includeCurrent || w.id !== currentHiloId))
+              .map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.title}
+                </option>
+              ))
+          )}
+          {needsFallbackOption && (
+            <option value={opts.value}>
+              {selectedWeave
+                ? selectedWeave.trashed
+                  ? `${selectedWeave.title} (en papelera)`
+                  : `${selectedWeave.title} (${tp('proj.scope.externalBadge')})`
+                : 'Hilo origen (no disponible)'}
+            </option>
+          )}
+        </select>
+        {scope && scope.otherCount > 0 && (
+          <label
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 5,
+              fontSize: 10.5,
+              color: 'var(--text-muted)',
+              cursor: 'pointer',
+              userSelect: 'none',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={showOtherProjects}
+              onChange={(e) => setShowOtherProjects(e.target.checked)}
+              style={{ accentColor: 'var(--action-primary-bg)' }}
+            />
+            <span>
+              {scope.scopeKind === 'folder-only'
+                ? tp('proj.scope.showOthersAll', { count: scope.otherCount })
+                : tp('proj.scope.showOthers', { count: scope.otherCount })}
+            </span>
+          </label>
+        )}
+      </div>
+    );
+  };
   const typeLabel = getLienzoTypeLabel(obj.type);
 
   const baseName = (obj.title || obj.type).toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -358,31 +457,22 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           {allWeaves && (
             <>
               <div className="sub-label">Hilo origen</div>
-              <select
-                className="dash-select"
-                style={{ width: '100%' }}
-                value={
+              {renderScopedHiloSelect({
+                value:
                   obj.sourceHiloId && obj.sourceHiloId !== currentHiloId
                     ? obj.sourceHiloId
-                    : ''
-                }
-                onChange={(e) => {
-                  const nextSourceId = e.target.value || undefined;
+                    : '',
+                emptyOptionLabel: tp('proj.scope.thisHilo'),
+                onChange: (val) => {
+                  const nextSourceId = val || undefined;
                   onUpdate(obj.id, {
                     sourceHiloId: nextSourceId,
                     originBlockId: undefined,
                     filterLabels: undefined,
                     visibleColumns: undefined,
                   });
-                }}
-              >
-                <option value="">Este Hilo</option>
-                {otherActiveWeaves.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.title}
-                  </option>
-                ))}
-              </select>
+                },
+              })}
             </>
           )}
           <div className="sub-label">{t('lienzo.props.liveViewKind')}</div>
@@ -476,53 +566,81 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         </div>
       )}
 
-      {obj.type === 'hilo-card' && !disabled && (
-        <div className="prop-section">
-          <div className="sub-label">{t('lienzo.props.liveTargetCard')}</div>
-          <select
-            className="dash-select"
-            style={{ width: '100%' }}
-            value={obj.targetCardId || ''}
-            onChange={(e) => {
-              const card = operationalCards.find((c) => c.id === e.target.value);
-              onUpdate(obj.id, {
-                targetCardId: e.target.value || undefined,
-                title: card ? card.title : obj.title,
-              });
-            }}
-          >
-            <option value="">{t('lienzo.props.selectCard')}</option>
-            {operationalCards.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
+      {obj.type === 'hilo-card' && !disabled && (() => {
+        const isExt = Boolean(obj.sourceHiloId && obj.sourceHiloId !== currentHiloId);
+        const extWeave = isExt ? allWeaves?.find((w) => w.id === obj.sourceHiloId) : undefined;
+        const cardSourceCards = isExt
+          ? (extWeave && !extWeave.trashed
+              ? extWeave.nodes.filter((n) => n.kind !== 'widget')
+              : [])
+          : operationalCards;
+
+        return (
+          <div className="prop-section">
+            {allWeaves && (
+              <>
+                <div className="sub-label">Hilo origen</div>
+                {renderScopedHiloSelect({
+                  value: isExt ? obj.sourceHiloId ?? '' : '',
+                  emptyOptionLabel: tp('proj.scope.thisHilo'),
+                  marginBottom: 6,
+                  onChange: (val) => {
+                    const nextSourceId = val || undefined;
+                    const nextWeave = nextSourceId
+                      ? allWeaves.find((w) => w.id === nextSourceId && !w.trashed)
+                      : undefined;
+                    const nextCards = nextSourceId
+                      ? (nextWeave?.nodes ?? []).filter((n) => n.kind !== 'widget')
+                      : operationalCards;
+                    const first = nextCards[0];
+                    onUpdate(obj.id, {
+                      sourceHiloId: nextSourceId,
+                      targetCardId: first?.id,
+                      ...(first ? { title: first.title } : {}),
+                    });
+                  },
+                })}
+              </>
+            )}
+            <div className="sub-label">{t('lienzo.props.liveTargetCard')}</div>
+            <select
+              className="dash-select"
+              style={{ width: '100%' }}
+              value={obj.targetCardId || ''}
+              onChange={(e) => {
+                const card = cardSourceCards.find((c) => c.id === e.target.value);
+                onUpdate(obj.id, {
+                  targetCardId: e.target.value || undefined,
+                  title: card ? card.title : obj.title,
+                });
+              }}
+            >
+              <option value="">{t('lienzo.props.selectCard')}</option>
+              {cardSourceCards.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        );
+      })()}
 
       {obj.type === 'hilo-ref' && !disabled && allWeaves && (
         <div className="prop-section">
           <div className="sub-label">{t('lienzo.props.liveTargetHilo')}</div>
-          <select
-            className="dash-select"
-            style={{ width: '100%' }}
-            value={obj.targetHiloId || ''}
-            onChange={(e) => {
-              const w = allWeaves.find((item) => item.id === e.target.value);
+          {renderScopedHiloSelect({
+            value: obj.targetHiloId || '',
+            emptyOptionLabel: t('lienzo.props.selectHilo'),
+            includeCurrent: true,
+            onChange: (val) => {
+              const w = allWeaves.find((item) => item.id === val);
               onUpdate(obj.id, {
-                targetHiloId: e.target.value || undefined,
+                targetHiloId: val || undefined,
                 title: w ? w.title : obj.title,
               });
-            }}
-          >
-            <option value="">{t('lienzo.props.selectHilo')}</option>
-            {allWeaves.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.title} {w.trashed ? '(Papelera)' : ''}
-              </option>
-            ))}
-          </select>
+            },
+          })}
         </div>
       )}
 
@@ -915,17 +1033,15 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               {(obj.chartBinding?.mode ?? 'manual') !== 'manual' && allWeaves && (
                 <>
                   <div className="sub-label">Hilo origen</div>
-                  <select
-                    className="dash-select"
-                    style={{ width: '100%' }}
-                    value={
+                  {renderScopedHiloSelect({
+                    value:
                       obj.chartBinding?.sourceHiloId &&
                       obj.chartBinding.sourceHiloId !== currentHiloId
                         ? obj.chartBinding.sourceHiloId
-                        : ''
-                    }
-                    onChange={(e) => {
-                      const nextSourceId = e.target.value || undefined;
+                        : '',
+                    emptyOptionLabel: tp('proj.scope.thisHilo'),
+                    onChange: (val) => {
+                      const nextSourceId = val || undefined;
                       onUpdate(obj.id, {
                         chartBinding: {
                           mode: obj.chartBinding?.mode ?? 'by-status',
@@ -934,15 +1050,8 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                           filterLabels: undefined,
                         },
                       });
-                    }}
-                  >
-                    <option value="">Este Hilo</option>
-                    {otherActiveWeaves.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.title}
-                      </option>
-                    ))}
-                  </select>
+                    },
+                  })}
                 </>
               )}
             </>

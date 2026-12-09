@@ -25,6 +25,7 @@ import {
   type HybridTemplateInsertPayload,
 } from '../data/workspaceOps';
 import { getLienzoTypeLabel, getViewLabel, t } from '../i18n/es';
+import { tp } from '../i18n/projectsUiEs';
 import {
   createEmptyLienzoState,
   type LienzoCommand,
@@ -74,6 +75,10 @@ import {
   materializePocketItemForLienzo,
   materializePocketItemForVistas,
 } from '../utils/pocketOps';
+import {
+  partitionWeavesByScope,
+  resolveHiloProjectId,
+} from '../utils/projectScope';
 
 const LazyLienzoWorkspace = lazyWithRetry(
   () => import('../components/lienzo/LienzoWorkspace')
@@ -123,6 +128,8 @@ export function SpacePage() {
   );
   const [sidebarSearch, setSidebarSearch] = useState('');
   const [sidebarFilter, setSidebarFilter] = useState<'all' | 'starred'>('all');
+  const [sidebarScopeMode, setSidebarScopeMode] = useState<'project' | 'all'>('project');
+  const [showOtherProjectsInMenu, setShowOtherProjectsInMenu] = useState(false);
   const [foldersExpanded, setFoldersExpanded] = useState(true);
   const [starredExpanded, setStarredExpanded] = useState(true);
   const [recentExpanded, setRecentExpanded] = useState(true);
@@ -178,8 +185,23 @@ export function SpacePage() {
     [state.weaves]
   );
 
+  const projects = useMemo(() => state.projects ?? [], [state.projects]);
+  const foldersById = useMemo(
+    () => new Map(state.folders.map((f) => [f.id, f])),
+    [state.folders]
+  );
+  const projectsById = useMemo(
+    () => new Map(projects.map((p) => [p.id, p])),
+    [projects]
+  );
+
   const weave = activeWeaves.find((w) => w.id === id) ?? activeWeaves[0] ?? state.weaves[0];
   const activeMode: HiloViewMode = weave?.lastMode ?? 'vistas';
+  const effectiveProjectId = useMemo(
+    () => (weave ? resolveHiloProjectId(weave, foldersById) : null),
+    [weave, foldersById]
+  );
+  const effectiveProject = effectiveProjectId ? projectsById.get(effectiveProjectId) ?? null : null;
 
   useEffect(() => {
     setCommentsDrawerOpen(false);
@@ -353,14 +375,23 @@ export function SpacePage() {
     onRedo: activeMode === 'vistas' ? handleVistasRedo : undefined,
   });
 
+  const scopedSidebarFolders = useMemo(() => {
+    if (sidebarScopeMode === 'all') return state.folders;
+    return state.folders.filter((f) => (f.projectId ?? null) === effectiveProjectId);
+  }, [state.folders, sidebarScopeMode, effectiveProjectId]);
+
   const filteredWeaves = useMemo(() => {
     const q = sidebarSearch.trim().toLowerCase();
     return activeWeaves.filter((w) => {
+      if (sidebarScopeMode === 'project') {
+        const wProjId = resolveHiloProjectId(w, foldersById);
+        if (wProjId !== effectiveProjectId) return false;
+      }
       if (sidebarFilter === 'starred' && !w.starred) return false;
       if (q) return w.title.toLowerCase().includes(q);
       return true;
     });
-  }, [activeWeaves, sidebarSearch, sidebarFilter]);
+  }, [activeWeaves, sidebarScopeMode, foldersById, effectiveProjectId, sidebarFilter, sidebarSearch]);
 
   const starredWeaves = useMemo(
     () => filteredWeaves.filter((w) => w.starred),
@@ -372,10 +403,28 @@ export function SpacePage() {
     [filteredWeaves]
   );
 
-  const otherWeaves = useMemo(
-    () => activeWeaves.filter((w) => w.id !== weave?.id).map((w) => ({ id: w.id, title: w.title })),
-    [activeWeaves, weave?.id]
+  const headerWeaveScope = useMemo(
+    () =>
+      weave
+        ? partitionWeavesByScope(weave, activeWeaves, state.folders, projects, {
+            includeCurrent: true,
+          })
+        : null,
+    [weave, activeWeaves, state.folders, projects]
   );
+
+  // Priorizar Hilos de la misma Carpeta y del mismo Proyecto en "Coser a Hilo" sin tocar InteractiveWorkspace.tsx
+  const otherWeaves = useMemo(() => {
+    if (!weave) return [];
+    const scoped = partitionWeavesByScope(weave, activeWeaves, state.folders, projects, {
+      includeCurrent: false,
+    });
+    const ordered = [
+      ...scoped.primaryGroups.flatMap((g) => g.weaves),
+      ...scoped.otherGroups.flatMap((g) => g.weaves),
+    ];
+    return ordered.map((w) => ({ id: w.id, title: w.title }));
+  }, [weave, activeWeaves, state.folders, projects]);
 
   if (!weave) {
     return (
@@ -423,8 +472,15 @@ export function SpacePage() {
     navigate(`/hilo/${targetId}`);
   };
 
+  // O4-A1.2: Preservar pertenencia al Proyecto al crear un Hilo nuevo cuando weave.folderId === null
   const handleNewWeave = () => {
-    const created = createWeave(t('space.untitledHilo'), weave.folderId);
+    const created = createWeave(
+      t('space.untitledHilo'),
+      weave.folderId,
+      undefined,
+      undefined,
+      !weave.folderId && effectiveProjectId ? { projectId: effectiveProjectId } : undefined
+    );
     setWeaveMenuOpen(false);
     navigateToHilo(created.id);
   };
@@ -674,28 +730,59 @@ export function SpacePage() {
         >
           <Icon name="expand_more" className="w-3.5 h-3.5" />
         </button>
-        {weaveMenuOpen && (
+        {weaveMenuOpen && headerWeaveScope && (
           <div
             data-menu-root
-            className="absolute left-0 top-10 z-50 w-56 max-h-60 overflow-y-auto rounded-2xl bg-white border border-border shadow-xl p-1.5 text-[12px]"
+            className="absolute left-0 top-10 z-50 w-64 max-h-72 overflow-y-auto rounded-2xl bg-white border border-border shadow-xl p-1.5 text-[12px] space-y-1"
           >
-            {activeWeaves.map((w) => (
-              <button
-                key={w.id}
-                type="button"
-                onClick={() => {
-                  setWeaveMenuOpen(false);
-                  navigateToHilo(w.id);
-                }}
-                className={`w-full px-3 py-1.5 rounded-xl text-left truncate ${
-                  w.id === weave.id
-                    ? 'bg-primary/15 text-primary font-semibold'
-                    : 'hover:bg-black/5 text-foreground'
-                }`}
-              >
-                {w.title}
-              </button>
+            {(showOtherProjectsInMenu
+              ? [...headerWeaveScope.primaryGroups, ...headerWeaveScope.otherGroups]
+              : headerWeaveScope.primaryGroups
+            ).map((grp) => (
+              <div key={grp.key} className="space-y-0.5">
+                <div className="px-2.5 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  {grp.color && (
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: grp.color }}
+                    />
+                  )}
+                  <span className="truncate">{grp.label}</span>
+                </div>
+                {grp.weaves.map((w) => (
+                  <button
+                    key={w.id}
+                    type="button"
+                    onClick={() => {
+                      setWeaveMenuOpen(false);
+                      navigateToHilo(w.id);
+                    }}
+                    className={`w-full px-3 py-1.5 rounded-xl text-left truncate ${
+                      w.id === weave.id
+                        ? 'bg-primary/15 text-primary font-semibold'
+                        : 'hover:bg-black/5 text-foreground'
+                    }`}
+                  >
+                    {w.title}
+                  </button>
+                ))}
+              </div>
             ))}
+            {headerWeaveScope.otherCount > 0 && (
+              <div className="pt-1 border-t border-border/60">
+                <button
+                  type="button"
+                  onClick={() => setShowOtherProjectsInMenu((v) => !v)}
+                  className="w-full px-2.5 py-1.5 rounded-xl text-left text-[11px] font-semibold text-primary hover:bg-primary/10"
+                >
+                  {showOtherProjectsInMenu
+                    ? tp('proj.scope.hideOthers')
+                    : headerWeaveScope.scopeKind === 'folder-only'
+                      ? tp('proj.scope.showOthersAll', { count: headerWeaveScope.otherCount })
+                      : tp('proj.scope.showOthers', { count: headerWeaveScope.otherCount })}
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -942,6 +1029,43 @@ export function SpacePage() {
               </div>
             </div>
 
+            {/* Contexto de Proyecto en barra lateral (Ola 4 — D4.7) */}
+            <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-2xl bg-white/80 border border-border/70">
+              <span className="flex items-center gap-1.5 min-w-0 text-[11px] font-bold text-foreground">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: effectiveProject ? effectiveProject.color : '#8f7868' }}
+                />
+                <span className="truncate">
+                  {effectiveProject ? effectiveProject.name : tp('proj.scope.unassigned')}
+                </span>
+              </span>
+              <div className="inline-flex items-center p-0.5 rounded-full bg-black/5 shrink-0 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setSidebarScopeMode('project')}
+                  className={`px-2 py-0.5 rounded-full transition-colors ${
+                    sidebarScopeMode === 'project'
+                      ? 'bg-primary text-white'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {tp('proj.scope.sidebarProject')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSidebarScopeMode('all')}
+                  className={`px-2 py-0.5 rounded-full transition-colors ${
+                    sidebarScopeMode === 'all'
+                      ? 'bg-primary text-white'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {tp('proj.scope.sidebarAll')}
+                </button>
+              </div>
+            </div>
+
             {/* CARPETAS */}
             <div className="pt-1">
               <button
@@ -952,18 +1076,22 @@ export function SpacePage() {
                 <span className="flex items-center gap-1.5">
                   <Icon name="folder_open" className="w-3.5 h-3.5" />
                   <span>{t('space.folders')}</span>
-                  <span className="text-[10px] font-normal">{state.folders.length}</span>
+                  <span className="text-[10px] font-normal">{scopedSidebarFolders.length}</span>
                 </span>
                 <Icon name={foldersExpanded ? 'expand_less' : 'expand_more'} className="w-3.5 h-3.5" />
               </button>
               {foldersExpanded && (
                 <div className="space-y-0.5 pl-1">
-                  {state.folders.map((folder) => {
+                  {scopedSidebarFolders.map((folder) => {
                     const count = filteredWeaves.filter((w) => w.folderId === folder.id).length;
                     return (
                       <Link
                         key={folder.id}
-                        to="/hub"
+                        to={
+                          folder.projectId
+                            ? `/hub?view=hilos&project=${encodeURIComponent(folder.projectId)}`
+                            : '/hub?view=hilos'
+                        }
                         className="px-2 py-1.5 rounded-xl flex items-center justify-between text-[12px] text-foreground hover:bg-black/5"
                       >
                         <span className="flex items-center gap-2 truncate">
@@ -1075,7 +1203,11 @@ export function SpacePage() {
                   type="button"
                   onClick={() => {
                     lienzoRef.current?.flushAll();
-                    navigate('/hub?view=entramado');
+                    navigate(
+                      effectiveProjectId
+                        ? `/hub?view=entramado&project=${encodeURIComponent(effectiveProjectId)}`
+                        : '/hub?view=entramado'
+                    );
                   }}
                   title={t('space.openEntramado')}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] sm:text-[12px] font-bold whitespace-nowrap bg-[#2a9d8f] text-white shadow-[0_4px_14px_rgba(42,157,143,0.36)] hover:bg-[#23867a] ring-2 ring-[#2a9d8f]/30 transition-all shrink-0"
@@ -1091,11 +1223,36 @@ export function SpacePage() {
                   className="h-7 px-2.5 rounded-full bg-transparent text-[12px] font-medium outline-none max-w-[130px] truncate"
                 >
                   <option value="">{t('space.unfiled')}</option>
-                  {state.folders.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
+                  {effectiveProjectId ? (
+                    <>
+                      <optgroup label={tp('proj.scope.thisProjectGroup')}>
+                        {state.folders
+                          .filter((f) => f.projectId === effectiveProjectId)
+                          .map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                      {state.folders.some((f) => f.projectId !== effectiveProjectId) && (
+                        <optgroup label={tp('proj.scope.otherProjectsGroup')}>
+                          {state.folders
+                            .filter((f) => f.projectId !== effectiveProjectId)
+                            .map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.name}
+                              </option>
+                            ))}
+                        </optgroup>
+                      )}
+                    </>
+                  ) : (
+                    state.folders.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))
+                  )}
                 </select>
                 <button
                   type="button"
@@ -1142,6 +1299,7 @@ export function SpacePage() {
                         hilo={weave}
                         allWeaves={state.weaves}
                         folders={state.folders}
+                        projects={projects}
                         cardLabels={activeCardLabels}
                         globalCardLabels={state.cardLabels}
                         deckPanels={state.deckPanels}
@@ -1218,11 +1376,36 @@ export function SpacePage() {
                   className="h-7 px-2.5 rounded-full bg-transparent text-[12px] font-medium outline-none max-w-[130px] truncate"
                 >
                   <option value="">{t('space.unfiled')}</option>
-                  {state.folders.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
+                  {effectiveProjectId ? (
+                    <>
+                      <optgroup label={tp('proj.scope.thisProjectGroup')}>
+                        {state.folders
+                          .filter((f) => f.projectId === effectiveProjectId)
+                          .map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name}
+                            </option>
+                          ))}
+                      </optgroup>
+                      {state.folders.some((f) => f.projectId !== effectiveProjectId) && (
+                        <optgroup label={tp('proj.scope.otherProjectsGroup')}>
+                          {state.folders
+                            .filter((f) => f.projectId !== effectiveProjectId)
+                            .map((f) => (
+                              <option key={f.id} value={f.id}>
+                                {f.name}
+                              </option>
+                            ))}
+                        </optgroup>
+                      )}
+                    </>
+                  ) : (
+                    state.folders.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))
+                  )}
                 </select>
                 <button
                   type="button"

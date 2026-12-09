@@ -74,6 +74,16 @@ export const ES = {
   'brand.tagline': 'Espacio visual conectado en dos escalas: Vistas operativas y Lienzo espacial infinito.',
   'brand.footerNote': 'TRAMA · Trabajo visual local-first en Desert Dune.',
 
+  // Hub — Proyectos (claves mínimas de arranque; resto en projectsUiEs.ts lazy)
+  'hub.projects.all': 'Todos los proyectos',
+  'hub.projects.unassigned': 'Sin proyecto',
+  'hub.projects.new': 'Nuevo proyecto',
+  'hub.projects.manage': 'Gestionar proyecto',
+  'hub.projects.sectionTitle': 'Proyectos',
+  'hub.projects.empty': 'Organiza carpetas, Hilos y Patrones agrupándolos en Proyectos.',
+  'hub.projects.selectAria': 'Filtrar por proyecto',
+  'hub.projects.moveToProject': 'Mover a proyecto',
+
   // Navegación principal
   'nav.cover': 'Inicio',
   'nav.pillars': 'Cómo funciona',

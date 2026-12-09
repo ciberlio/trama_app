@@ -14,6 +14,7 @@ import {
   zoomMiniMapAroundPoint,
   type MiniMapViewport,
 } from '../../utils/liveMiniViews';
+import { formatEsArNumber } from '../../utils/numberFormat';
 import { toSafeExternalHref } from '../../utils/urlSafety';
 
 function formatDocPropValue(prop: CardProperty): string | null {
@@ -24,7 +25,7 @@ function formatDocPropValue(prop: CardProperty): string | null {
     return joined || null;
   }
   if (typeof prop.value === 'number') {
-    return Number.isFinite(prop.value) ? String(prop.value) : null;
+    return Number.isFinite(prop.value) ? formatEsArNumber(prop.value) : null;
   }
   const str = String(prop.value).trim();
   return str || null;

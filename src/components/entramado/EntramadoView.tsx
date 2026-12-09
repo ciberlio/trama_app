@@ -11,11 +11,13 @@ import {
   type CardLabelDef,
   type DeckPanelItem,
   type WeaveFolder,
+  type WeaveProject,
   type WeaveSpace,
 } from '../../data/store';
 import { useCanvasViewport } from '../../hooks/useCanvasViewport';
 import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../../hooks/useWorkspaceShortcuts';
 import { t } from '../../i18n/es';
+import { tp } from '../../i18n/projectsUiEs';
 import type {
   CommentAnchorTarget,
   ConnectorStyle,
@@ -40,6 +42,7 @@ import {
 } from '../../utils/commentsOps';
 import {
   computeDefaultEntramadoPositions,
+  computeEntramadoFreeOrigin,
   ENTRAMADO_FRAME_PAD_BOTTOM,
   ENTRAMADO_FRAME_PAD_TOP,
   ENTRAMADO_FRAME_PAD_X,
@@ -48,11 +51,21 @@ import {
   ENTRAMADO_UNFILED_KEY,
 } from '../../utils/entramadoLayout';
 import { newId } from '../../utils/ids';
+import {
+  getUnfiledFrameKey,
+  matchesProjectFilter,
+  PROJECT_FILTER_ALL,
+  PROJECT_FILTER_UNASSIGNED,
+  resolveHiloProjectId,
+  type HubProjectFilter,
+} from '../../utils/projectScope';
 import { EntramadoPortalCard, PORTAL_MODE_OPTIONS } from './EntramadoPortalCard';
 
 export interface EntramadoViewProps {
   weaves: WeaveSpace[];
   folders: WeaveFolder[];
+  projects?: WeaveProject[];
+  activeProjectId?: HubProjectFilter;
   cardLabels?: CardLabelDef[];
   deckPanels?: DeckPanelItem[];
   entramado: EntramadoState;
@@ -80,6 +93,8 @@ const UNFILED_KEY = ENTRAMADO_UNFILED_KEY;
 export function EntramadoView({
   weaves,
   folders,
+  projects = [],
+  activeProjectId = PROJECT_FILTER_ALL,
   cardLabels = DEFAULT_CARD_LABELS,
   deckPanels = DEFAULT_DECK_PANELS,
   entramado,
@@ -94,8 +109,31 @@ export function EntramadoView({
 }: EntramadoViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastFocusedNonceRef = useRef<number>(0);
+  const activeScopeKeyRef = useRef<HubProjectFilter>(activeProjectId);
+  activeScopeKeyRef.current = activeProjectId;
+  const prevScopeKeyRef = useRef<HubProjectFilter>(activeProjectId);
 
-  const activeWeaves = useMemo(() => weaves.filter((w) => !w.trashed), [weaves]);
+  const foldersById = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders]);
+  const projectsById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+
+  const allActiveWeaves = useMemo(() => weaves.filter((w) => !w.trashed), [weaves]);
+  const activeWeaves = useMemo(
+    () =>
+      activeProjectId === PROJECT_FILTER_ALL
+        ? allActiveWeaves
+        : allActiveWeaves.filter((w) =>
+            matchesProjectFilter(resolveHiloProjectId(w, foldersById), activeProjectId)
+          ),
+    [allActiveWeaves, foldersById, activeProjectId]
+  );
+  const visibleWeaveIdSet = useMemo(() => new Set(activeWeaves.map((w) => w.id)), [activeWeaves]);
+  const visibleFolders = useMemo(
+    () =>
+      activeProjectId === PROJECT_FILTER_ALL
+        ? folders
+        : folders.filter((f) => matchesProjectFilter(f.projectId ?? null, activeProjectId)),
+    [folders, activeProjectId]
+  );
   const weaveById = useMemo(() => {
     const map = new Map<string, WeaveSpace>();
     for (const w of weaves) map.set(w.id, w);
@@ -110,8 +148,20 @@ export function EntramadoView({
     return map;
   }, [weaves]);
 
-  const portals = entramado.portals ?? [];
-  const comments = entramado.comments ?? [];
+  const allPortals = entramado.portals ?? [];
+  const portals = useMemo(
+    () =>
+      activeProjectId === PROJECT_FILTER_ALL
+        ? allPortals
+        : allPortals.filter((p) => visibleWeaveIdSet.has(p.hiloId)),
+    [allPortals, activeProjectId, visibleWeaveIdSet]
+  );
+  const allComments = entramado.comments ?? [];
+
+  const initialScopedViewport =
+    activeProjectId !== PROJECT_FILTER_ALL && entramado.projectViewports?.[activeProjectId]
+      ? entramado.projectViewports[activeProjectId]
+      : entramado.viewport;
 
   const {
     viewport,
@@ -121,12 +171,24 @@ export function EntramadoView({
     handleBackgroundPointerUp,
     handleNativeWheel,
     zoomBy,
+    resetViewport,
     fitToBounds,
     setViewportCommitted,
   } = useCanvasViewport({
-    initialViewport: entramado.viewport,
+    initialViewport: initialScopedViewport,
     onCommit: (nextVp) => {
-      onUpdateEntramado((prev) => ({ ...prev, viewport: nextVp }));
+      const scopeKey = activeScopeKeyRef.current;
+      onUpdateEntramado((prev) =>
+        scopeKey === PROJECT_FILTER_ALL
+          ? { ...prev, viewport: nextVp }
+          : {
+              ...prev,
+              projectViewports: {
+                ...(prev.projectViewports ?? {}),
+                [scopeKey]: nextVp,
+              },
+            }
+      );
     },
   });
 
@@ -141,10 +203,10 @@ export function EntramadoView({
     return () => el.removeEventListener('wheel', onNativeWheel);
   }, [handleNativeWheel, activeWeaves.length]);
 
-  // Posiciones resueltas (guardadas + fallback automático para Hilos nuevos)
+  // O4-C1.2: Calcular defaultPositions SIEMPRE sobre el espacio mundial global para cero colisiones entre Proyectos
   const defaultPositions = useMemo(
-    () => computeDefaultEntramadoPositions(activeWeaves, folders),
-    [activeWeaves, folders]
+    () => computeDefaultEntramadoPositions(allActiveWeaves, folders),
+    [allActiveWeaves, folders]
   );
 
   // Estado transitorio de arrastre de nodo Hilo (commit solo en pointerUp)
@@ -283,34 +345,46 @@ export function EntramadoView({
     });
   }, [portals, draggingPortal, draggingFolder, resizingPortal]);
 
-  // Marcos dinámicos por carpeta (U-4: incluye Portales de sus Hilos y soporta redimensión con mínimo envolvente)
+  // Marcos dinámicos por carpeta (U-4 + O4-C1.3: particiona sin carpeta por Proyecto efectivo)
   const folderFrames = useMemo(() => {
     const groups = new Map<
       string,
-      { id: string; name: string; color: string; items: WeaveSpace[] }
+      { id: string; name: string; color: string; items: WeaveSpace[]; projectTag?: string }
     >();
 
-    for (const folder of folders) {
+    for (const folder of visibleFolders) {
       const items = activeWeaves.filter((w) => w.folderId === folder.id);
       if (items.length > 0) {
+        const proj = folder.projectId ? projectsById.get(folder.projectId) : undefined;
         groups.set(folder.id, {
           id: folder.id,
           name: folder.name,
           color: folder.color,
           items,
+          ...(activeProjectId === PROJECT_FILTER_ALL && proj ? { projectTag: proj.name } : {}),
         });
       }
     }
 
     const unfiled = activeWeaves.filter(
-      (w) => !w.folderId || !folders.some((f) => f.id === w.folderId)
+      (w) => !w.folderId || !foldersById.has(w.folderId)
     );
-    if (unfiled.length > 0) {
-      groups.set(UNFILED_KEY, {
-        id: UNFILED_KEY,
-        name: t('entramado.unfiled'),
-        color: '#8f7868',
-        items: unfiled,
+    const unfiledByProj = new Map<string, WeaveSpace[]>();
+    for (const w of unfiled) {
+      const key = getUnfiledFrameKey(w.projectId ?? null);
+      const list = unfiledByProj.get(key) ?? [];
+      list.push(w);
+      unfiledByProj.set(key, list);
+    }
+    for (const [key, items] of unfiledByProj.entries()) {
+      if (items.length === 0) continue;
+      const projId = items[0].projectId ?? null;
+      const proj = projId ? projectsById.get(projId) : undefined;
+      groups.set(key, {
+        id: key,
+        name: proj ? tp('proj.entramado.directFrame', { project: proj.name }) : t('entramado.unfiled'),
+        color: proj ? proj.color : '#8f7868',
+        items,
       });
     }
 
@@ -381,7 +455,10 @@ export function EntramadoView({
     });
   }, [
     activeWeaves,
-    folders,
+    visibleFolders,
+    foldersById,
+    projectsById,
+    activeProjectId,
     resolvedPositions,
     resolvedPortals,
     entramado.folderFrames,
@@ -427,6 +504,19 @@ export function EntramadoView({
     return map;
   }, [connectableRects, folderFrames]);
 
+  const comments = useMemo(() => {
+    if (activeProjectId === PROJECT_FILTER_ALL) return allComments;
+    return allComments.filter((cmt) => {
+      if (cmt.anchor) {
+        return commentAnchorRects.has(cmt.anchor.targetId);
+      }
+      if (activeProjectId === PROJECT_FILTER_UNASSIGNED) {
+        return !cmt.projectId || cmt.projectId === PROJECT_FILTER_UNASSIGNED;
+      }
+      return cmt.projectId === activeProjectId;
+    });
+  }, [allComments, activeProjectId, commentAnchorRects]);
+
   const resolvedCommentPins = useMemo(
     () => resolveCommentPins(comments, commentAnchorRects),
     [comments, commentAnchorRects]
@@ -464,12 +554,16 @@ export function EntramadoView({
 
   const handleCreateComment = (text: string, pin?: PendingCommentPin | null) => {
     const center = getViewportWorldCenter();
-    const nextComment = createWorkspaceComment({
+    const baseComment = createWorkspaceComment({
       x: pin ? pin.x : center.x,
       y: pin ? pin.y : center.y,
       text,
       anchor: pin?.anchor,
     });
+    const nextComment =
+      !pin?.anchor && activeProjectId !== PROJECT_FILTER_ALL
+        ? { ...baseComment, projectId: activeProjectId }
+        : baseComment;
     onUpdateEntramado((prev) => ({
       ...prev,
       comments: [...(prev.comments ?? []), nextComment],
@@ -532,19 +626,32 @@ export function EntramadoView({
     [entramado.connections, connectableRects]
   );
 
+  // O4-M2.3: filtrar banner de papelera al ámbito activo
   const trashedReferencedHilos = useMemo(() => {
     const ids = new Set<string>();
+    const matchesScope = (hilo: WeaveSpace) =>
+      activeProjectId === PROJECT_FILTER_ALL ||
+      matchesProjectFilter(resolveHiloProjectId(hilo, foldersById), activeProjectId);
     for (const c of entramado.connections) {
-      if (trashedById.has(c.fromHiloId)) ids.add(c.fromHiloId);
-      if (trashedById.has(c.toHiloId)) ids.add(c.toHiloId);
+      const fromTrashed = trashedById.get(c.fromHiloId);
+      const toTrashed = trashedById.get(c.toHiloId);
+      if (fromTrashed && (matchesScope(fromTrashed) || visibleWeaveIdSet.has(c.toHiloId))) {
+        ids.add(fromTrashed.id);
+      }
+      if (toTrashed && (matchesScope(toTrashed) || visibleWeaveIdSet.has(c.fromHiloId))) {
+        ids.add(toTrashed.id);
+      }
     }
-    for (const p of portals) {
-      if (trashedById.has(p.hiloId)) ids.add(p.hiloId);
+    for (const p of allPortals) {
+      const trashed = trashedById.get(p.hiloId);
+      if (trashed && matchesScope(trashed)) {
+        ids.add(trashed.id);
+      }
     }
     return Array.from(ids)
       .map((id) => trashedById.get(id))
       .filter((w): w is WeaveSpace => Boolean(w));
-  }, [entramado.connections, portals, trashedById]);
+  }, [entramado.connections, allPortals, trashedById, activeProjectId, foldersById, visibleWeaveIdSet]);
 
   const handleFitView = (customPositions?: Record<string, EntramadoPosition>) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -573,14 +680,110 @@ export function EntramadoView({
     fitToBounds({ minX, minY, maxX, maxY }, width, height, 48);
   };
 
+  // O4-C1.1: Auto-ordenar seguro por ámbito (merge no destructivo cuando hay Proyecto activo)
   const handleAutoOrganize = () => {
-    const nextPositions = computeDefaultEntramadoPositions(activeWeaves, folders);
-    onUpdateEntramado((prev) => ({
-      ...prev,
-      positions: nextPositions,
-    }));
-    handleFitView(nextPositions);
+    if (activeProjectId === PROJECT_FILTER_ALL) {
+      const nextPositions = computeDefaultEntramadoPositions(allActiveWeaves, folders);
+      onUpdateEntramado((prev) => ({
+        ...prev,
+        positions: nextPositions,
+        folderFrames: {},
+      }));
+      handleFitView(nextPositions);
+      return;
+    }
+
+    const relativeLayout = computeDefaultEntramadoPositions(activeWeaves, visibleFolders);
+    // Anclar al (minX, minY) actual del ámbito o a zona libre respecto a los Hilos fuera del ámbito
+    const outsideWeaves = allActiveWeaves.filter((w) => !visibleWeaveIdSet.has(w.id));
+    const outsideFolders = folders.filter(
+      (f) => !matchesProjectFilter(f.projectId ?? null, activeProjectId)
+    );
+    let anchorX = Number.POSITIVE_INFINITY;
+    let anchorY = Number.POSITIVE_INFINITY;
+    for (const w of activeWeaves) {
+      const explicit = entramado.positions[w.id];
+      if (explicit) {
+        anchorX = Math.min(anchorX, explicit.x);
+        anchorY = Math.min(anchorY, explicit.y);
+      }
+    }
+    if (!Number.isFinite(anchorX)) {
+      const free = computeEntramadoFreeOrigin(
+        outsideWeaves,
+        outsideFolders,
+        entramado,
+        160,
+        projects
+      );
+      anchorX = free.x;
+      anchorY = free.y;
+    }
+
+    const offsetX = anchorX - 80;
+    const offsetY = anchorY - 90;
+    const scopedPositions: Record<string, EntramadoPosition> = {};
+    for (const [id, pos] of Object.entries(relativeLayout)) {
+      scopedPositions[id] = {
+        x: Math.round(pos.x + offsetX),
+        y: Math.round(pos.y + offsetY),
+      };
+    }
+
+    const reorganizedFrameKeys = new Set<string>([
+      ...visibleFolders.map((f) => f.id),
+      getUnfiledFrameKey(
+        activeProjectId === PROJECT_FILTER_UNASSIGNED ? null : activeProjectId
+      ),
+    ]);
+
+    onUpdateEntramado((prev) => {
+      const nextFrames = { ...(prev.folderFrames ?? {}) };
+      for (const fk of reorganizedFrameKeys) {
+        delete nextFrames[fk];
+      }
+      return {
+        ...prev,
+        positions: {
+          ...prev.positions,
+          ...scopedPositions,
+        },
+        folderFrames: nextFrames,
+      };
+    });
+    handleFitView(scopedPositions);
   };
+
+  // O4-M2.1 + O4-M2.2: Restaurar viewport del Proyecto al cambiar activeProjectId (cediendo prioridad a focusNonce)
+  useEffect(() => {
+    if (prevScopeKeyRef.current === activeProjectId) return;
+    prevScopeKeyRef.current = activeProjectId;
+
+    // Si hay un focusFolderId pendiente (p. ej. tras aplicar Patrón), ceder prioridad al efecto de focusNonce
+    const hasPendingFocus = Boolean(
+      focusFolderId && focusNonce && lastFocusedNonceRef.current !== focusNonce
+    );
+    if (hasPendingFocus) {
+      resetViewport(viewport);
+      return;
+    }
+
+    const saved =
+      activeProjectId === PROJECT_FILTER_ALL
+        ? entramado.viewport
+        : entramado.projectViewports?.[activeProjectId];
+    if (saved) {
+      resetViewport(saved);
+    } else if (activeWeaves.length > 0) {
+      const rafId = window.requestAnimationFrame(() => {
+        handleFitView();
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    } else {
+      resetViewport({ x: 40, y: 40, zoom: 1 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeProjectId]);
 
   // A3: Auto-encuadre seguro tras carga Suspense al aplicar un Patrón (se dispara exactamente una vez por focusNonce)
   useEffect(() => {
@@ -1200,10 +1403,27 @@ export function EntramadoView({
               <Icon name="hub" className="w-3.5 h-3.5" />
               <span>{t('hub.entramado.badge')}</span>
             </span>
+            {activeProjectId !== PROJECT_FILTER_ALL && (() => {
+              const activeProj =
+                activeProjectId === PROJECT_FILTER_UNASSIGNED
+                  ? null
+                  : projectsById.get(activeProjectId) ?? null;
+              return (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-card border border-border text-[10.5px] font-bold text-foreground">
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: activeProj ? activeProj.color : '#8f7868' }}
+                  />
+                  <span>
+                    {activeProj ? activeProj.name : tp('proj.entramado.unassignedBadge')}
+                  </span>
+                </span>
+              );
+            })()}
             <span className="text-[11px] font-semibold text-muted-foreground">
               {t('hub.entramado.summary', {
                 hilos: activeWeaves.length,
-                folders: folders.length,
+                folders: visibleFolders.length,
               })}
             </span>
           </div>
@@ -1610,10 +1830,15 @@ export function EntramadoView({
                         style={{ backgroundColor: frame.color }}
                       />
                       <span>{frame.name}</span>
+                      {frame.projectTag && (
+                        <span className="text-[9.5px] font-bold normal-case tracking-normal px-2 py-0.5 rounded-full bg-[#2f2419]/10 text-[#5e4d3c]">
+                          {frame.projectTag}
+                        </span>
+                      )}
                     </span>
                     <div className="flex items-center gap-1.5">
                       {onSaveFolderAsPattern &&
-                        frame.id !== UNFILED_KEY &&
+                        !frame.id.startsWith(UNFILED_KEY) &&
                         frame.items.length > 0 &&
                         !connectMode &&
                         !commentMode && (

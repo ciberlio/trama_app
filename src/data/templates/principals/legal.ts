@@ -4,6 +4,7 @@ import {
   DUNE_COLORS,
   makeBoundChart,
   makeCard,
+  makeEdge,
   makeFlowShapes,
   makeLabel,
   makeLiveBlock,
@@ -249,8 +250,8 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Aprobado / Concedido',
                 status: 'Done',
                 priority: 'High',
-                x: 100,
-                y: 120,
+                x: 80,
+                y: 80,
                 startDelta: -25,
                 dueDelta: -12,
                 now,
@@ -278,8 +279,8 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Aprobado / Concedido',
                 status: 'Done',
                 priority: 'High',
-                x: 380,
-                y: 120,
+                x: 400,
+                y: 80,
                 startDelta: -15,
                 dueDelta: -8,
                 now,
@@ -303,8 +304,8 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Presentado / En Trámite',
                 status: 'In Progress',
                 priority: 'High',
-                x: 660,
-                y: 120,
+                x: 720,
+                y: 220,
                 startDelta: -6,
                 dueDelta: 18,
                 now,
@@ -333,8 +334,8 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Observado por Organismo',
                 status: 'In Progress',
                 priority: 'High',
-                x: 100,
-                y: 310,
+                x: 400,
+                y: 290,
                 startDelta: -8,
                 dueDelta: 6,
                 now,
@@ -358,8 +359,8 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Aprobado / Concedido',
                 status: 'Done',
                 priority: 'Medium',
-                x: 380,
-                y: 310,
+                x: 400,
+                y: 500,
                 startDelta: -30,
                 dueDelta: -20,
                 now,
@@ -383,8 +384,8 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'En Preparación',
                 status: 'Backlog',
                 priority: 'Medium',
-                x: 660,
-                y: 310,
+                x: 1040,
+                y: 220,
                 startDelta: 120,
                 dueDelta: 150,
                 now,
@@ -403,6 +404,17 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
             ];
 
+      const edges =
+        mode === 'skeleton'
+          ? [makeEdge('l20-se1', 'l20-s2', 'l20-s1', { label: 'Requisito' })]
+          : [
+              makeEdge('l20-e1', 'l20-1', 'l20-2', { label: 'P06 → P09' }),
+              makeEdge('l20-e2', 'l20-2', 'l20-3', { label: 'Encomienda' }),
+              makeEdge('l20-e3', 'l20-4', 'l20-3', { label: 'Requisito' }),
+              makeEdge('l20-e4', 'l20-5', 'l20-3', { label: 'Catastro' }),
+              makeEdge('l20-e5', 'l20-3', 'l20-6', { label: 'Final P20' }),
+            ];
+
       const flow = makeFlowShapes(
         'l20-flow',
         ['1. Visado P06', '2. Colegio P09', '3. Permiso P10', '4. Final P20'],
@@ -412,7 +424,7 @@ export const LEGAL_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
 
       return {
         nodes,
-        edges: [],
+        edges,
         cardLabels,
         defaultView: 'table',
         defaultMode: 'vistas',

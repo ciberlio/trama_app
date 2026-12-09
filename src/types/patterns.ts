@@ -5,6 +5,7 @@ import type {
   WeaveCardNode,
   WeaveEdge,
   WeaveFolder,
+  WeaveProject,
   WeaveSpace,
   WeaveStroke,
 } from '../data/store';
@@ -136,6 +137,10 @@ export interface InstantiatedPatternPayload {
   entramadoConnections: EntramadoConnection[];
   entramadoPortals: EntramadoPortal[];
   entramadoFolderFrame?: EntramadoFolderRect;
+  /** Ola 4: Proyecto destino existente (o null para Sin proyecto). */
+  targetProjectId?: string | null;
+  /** Ola 4: Si se define, crea atómicamente este Proyecto nuevo al aplicar el Patrón. */
+  createProject?: WeaveProject;
 }
 
 export interface PatternApplyReceipt {
@@ -145,4 +150,6 @@ export interface PatternApplyReceipt {
   createdPortalIds: string[];
   createdConnectionIds: string[];
   executiveHiloId: string | null;
+  /** Ola 4: Presente solo si aplicar el Patrón creó un Proyecto nuevo. */
+  createdProjectId?: string;
 }

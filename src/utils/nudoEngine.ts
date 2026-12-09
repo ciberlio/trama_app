@@ -272,6 +272,13 @@ export interface NudoRollupGroupResult {
   values: NudoRollupMetricValue[];
 }
 
+export interface NudoColumnCatalog {
+  allColumns: string[];
+  numericColumns: string[];
+  checkboxColumns: string[];
+  hasCardSource: boolean;
+}
+
 export interface NudoRollupEvalResult {
   objectId: string;
   status: NudoEvalStatus;
@@ -279,6 +286,9 @@ export interface NudoRollupEvalResult {
   groups: NudoRollupGroupResult[];
   sourceCount: number;
   totalRows: number;
+  availableColumns: string[];
+  numericColumns: string[];
+  checkboxColumns: string[];
 }
 
 export interface NudoChartEvalResult {
@@ -290,6 +300,7 @@ export interface NudoChartEvalResult {
   availableCurrencies: string[];
   activeCurrency: string | null;
   availableColumns: string[];
+  numericColumns: string[];
 }
 
 export interface NudoAlertItem {
@@ -308,6 +319,9 @@ export interface NudoAlertsEvalResult {
   items: NudoAlertItem[];
   sourceCount: number;
   totalRows: number;
+  availableColumns: string[];
+  numericColumns: string[];
+  checkboxColumns: string[];
 }
 
 export interface LienzoNudosEvaluation {
@@ -321,6 +335,8 @@ export interface LienzoNudosEvaluation {
   incomingByTargetId: Record<string, LienzoConnector[]>;
   /** Conectores Nudo que salen de cada objeto por `objectId`. */
   outgoingBySourceId: Record<string, LienzoConnector[]>;
+  /** Catálogo tipado de columnas por `objectId` (O-A2 + R2-O2). */
+  sourceColumnsByObjectId: Record<string, NudoColumnCatalog>;
   hasAnyNudo: boolean;
 }
 
@@ -466,6 +482,268 @@ function collectAvailableColumns(rows: NudoRow[]): string[] {
   return cols;
 }
 
+export function emptyColumnCatalog(hasCardSource: boolean = false): NudoColumnCatalog {
+  return {
+    allColumns: [],
+    numericColumns: [],
+    checkboxColumns: [],
+    hasCardSource,
+  };
+}
+
+function mergeColumnCatalogs(catalogs: NudoColumnCatalog[]): NudoColumnCatalog {
+  const allSeen = new Set<string>();
+  const numSeen = new Set<string>();
+  const chkSeen = new Set<string>();
+  const allColumns: string[] = [];
+  const numericColumns: string[] = [];
+  const checkboxColumns: string[] = [];
+  let hasCardSource = false;
+
+  for (const cat of catalogs) {
+    if (cat.hasCardSource) hasCardSource = true;
+    for (const c of cat.allColumns) {
+      const trimmed = c.trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (!allSeen.has(lower)) {
+        allSeen.add(lower);
+        allColumns.push(trimmed);
+      }
+    }
+    for (const c of cat.numericColumns) {
+      const trimmed = c.trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (!numSeen.has(lower)) {
+        numSeen.add(lower);
+        numericColumns.push(trimmed);
+      }
+    }
+    for (const c of cat.checkboxColumns) {
+      const trimmed = c.trim();
+      if (!trimmed) continue;
+      const lower = trimmed.toLowerCase();
+      if (!chkSeen.has(lower)) {
+        chkSeen.add(lower);
+        checkboxColumns.push(trimmed);
+      }
+    }
+  }
+
+  return { allColumns, numericColumns, checkboxColumns, hasCardSource };
+}
+
+/**
+ * Proyecta un catálogo de columnas a través de `columnAliases` de un cable de forma
+ * case-insensitive (R2-O2), preservando la clasificación numérica y checkbox incluso con 0 filas.
+ */
+function projectCatalogWithAliases(
+  catalog: NudoColumnCatalog,
+  columnAliases?: Record<string, string>
+): NudoColumnCatalog {
+  if (!columnAliases || Object.keys(columnAliases).length === 0) return catalog;
+  const aliasMap = new Map<string, string>();
+  for (const [from, to] of Object.entries(columnAliases)) {
+    const f = from.trim().toLowerCase();
+    const t = to.trim();
+    if (f && t) aliasMap.set(f, t);
+  }
+  if (aliasMap.size === 0) return catalog;
+
+  const mapCol = (c: string) => aliasMap.get(c.trim().toLowerCase()) ?? c;
+  return mergeColumnCatalogs([
+    {
+      allColumns: catalog.allColumns.map(mapCol),
+      numericColumns: catalog.numericColumns.map(mapCol),
+      checkboxColumns: catalog.checkboxColumns.map(mapCol),
+      hasCardSource: catalog.hasCardSource,
+    },
+  ]);
+}
+
+/**
+ * Detecta tipos de columnas sobre filas evaluadas (O-A2):
+ * - En tarjetas (`card`): traduce primero por `fieldOriginMap` para preservar tipos tras `columnAliases`.
+ * - En filas de tabla libre (`table-row`): clasifica como numérica si hay al menos un valor numérico y ningún no-vacío no numérico.
+ */
+function detectRowColumnsCatalog(
+  rows: NudoRow[],
+  fallbackHasCardSource: boolean
+): NudoColumnCatalog {
+  const allSeen = new Set<string>();
+  const numSeen = new Set<string>();
+  const chkSeen = new Set<string>();
+  const allColumns: string[] = [];
+  const numericColumns: string[] = [];
+  const checkboxColumns: string[] = [];
+  let hasCardSource = fallbackHasCardSource;
+
+  // Estadísticas por columna para filas `table-row`
+  const tableStats = new Map<string, { display: string; numCount: number; nonNumCount: number }>();
+
+  for (const row of rows) {
+    if (row.originRef.sourceKind === 'card') {
+      hasCardSource = true;
+    }
+
+    for (const key of Object.keys(row.props)) {
+      const col = key.trim();
+      if (!col) continue;
+      const lower = col.toLowerCase();
+      if (!allSeen.has(lower)) {
+        allSeen.add(lower);
+        allColumns.push(col);
+      }
+
+      if (row.originRef.sourceKind === 'card' && row.card) {
+        const realName = row.originRef.fieldOriginMap[lower] ?? col;
+        const schema = resolveCardPropertySchema(row.card, realName, row.sourceCardLabels);
+        if (schema.inSchema) {
+          if (schema.type === 'number' && !numSeen.has(lower)) {
+            numSeen.add(lower);
+            numericColumns.push(col);
+          } else if (schema.type === 'checkbox' && !chkSeen.has(lower)) {
+            chkSeen.add(lower);
+            checkboxColumns.push(col);
+          }
+        }
+      } else if (row.originRef.sourceKind === 'table-row') {
+        const stat = tableStats.get(lower) ?? { display: col, numCount: 0, nonNumCount: 0 };
+        const val = row.props[key];
+        if (!isNudoCellEmpty(val)) {
+          if (parseNudoNumber(val) !== null) {
+            stat.numCount += 1;
+          } else {
+            stat.nonNumCount += 1;
+          }
+        }
+        tableStats.set(lower, stat);
+      }
+    }
+  }
+
+  for (const [lower, stat] of tableStats.entries()) {
+    if (stat.numCount > 0 && stat.nonNumCount === 0 && !numSeen.has(lower)) {
+      numSeen.add(lower);
+      numericColumns.push(stat.display);
+    }
+  }
+
+  return { allColumns, numericColumns, checkboxColumns, hasCardSource };
+}
+
+function catalogFromCardLabels(
+  labels: CardLabelDef[],
+  filterLabels?: string[]
+): NudoColumnCatalog {
+  const filterSet =
+    filterLabels && filterLabels.length > 0
+      ? new Set(filterLabels.map((l) => l.trim().toLowerCase()))
+      : null;
+
+  const allColumns: string[] = [];
+  const numericColumns: string[] = [];
+  const checkboxColumns: string[] = [];
+
+  for (const lbl of labels) {
+    if (filterSet && !filterSet.has(lbl.name.trim().toLowerCase())) continue;
+    for (const def of lbl.defaultProperties ?? []) {
+      const name = def.name.trim();
+      if (!name) continue;
+      allColumns.push(name);
+      if (def.type === 'number') numericColumns.push(name);
+      if (def.type === 'checkbox') checkboxColumns.push(name);
+    }
+  }
+
+  return mergeColumnCatalogs([
+    { allColumns, numericColumns, checkboxColumns, hasCardSource: true },
+  ]);
+}
+
+function buildPrimitiveSourceCatalog(
+  obj: LienzoObject,
+  rows: NudoRow[],
+  weavesById: Map<string, WeaveSpace>,
+  currentHilo: WeaveSpace,
+  globalCardLabels: CardLabelDef[]
+): NudoColumnCatalog {
+  if (obj.type === 'table' || obj.type === 'spreadsheet') {
+    const headerCols = (obj.rows?.[0] ?? [])
+      .map((h, idx) => (h && h.trim() ? h.trim() : `Col ${idx + 1}`))
+      .filter(Boolean);
+    const rowCat = detectRowColumnsCatalog(rows, false);
+    return mergeColumnCatalogs([
+      rowCat,
+      { allColumns: headerCols, numericColumns: [], checkboxColumns: [], hasCardSource: false },
+    ]);
+  }
+
+  if (obj.type === 'hilo-view' || obj.type === 'hilo-ref' || obj.type === 'hilo-card') {
+    const rowCat = detectRowColumnsCatalog(rows, true);
+    let sourceHilo: WeaveSpace | undefined;
+    if (obj.type === 'hilo-ref') {
+      sourceHilo = obj.targetHiloId ? weavesById.get(obj.targetHiloId) : undefined;
+    } else {
+      const hiloId = obj.sourceHiloId ?? currentHilo.id;
+      sourceHilo = weavesById.get(hiloId);
+    }
+
+    if (!sourceHilo || sourceHilo.trashed) {
+      return rowCat;
+    }
+
+    const labels = sourceHilo.cardLabels ?? globalCardLabels;
+    let labelFilter: string[] | undefined;
+    if (obj.type === 'hilo-view' && obj.filterLabels && obj.filterLabels.length > 0) {
+      labelFilter = obj.filterLabels;
+    } else if (obj.type === 'hilo-card' && obj.targetCardId) {
+      const card = sourceHilo.nodes.find((n) => n.id === obj.targetCardId && n.kind !== 'widget');
+      if (card?.label) labelFilter = [card.label];
+    }
+
+    return mergeColumnCatalogs([rowCat, catalogFromCardLabels(labels, labelFilter)]);
+  }
+
+  return emptyColumnCatalog(false);
+}
+
+/**
+ * Extrae columnas referenciadas en la configuración de receptores terminales para sugerencias
+ * de `Col. destino` en `NudoConnectorEditor` (R2-O2).
+ */
+function extractConfiguredReceptorColumns(obj: LienzoObject): string[] {
+  const cols: string[] = [];
+  if (obj.type === 'nudo-rollup' && obj.nudoRollupConfig) {
+    if (obj.nudoRollupConfig.groupByColumn) cols.push(obj.nudoRollupConfig.groupByColumn);
+    if (obj.nudoRollupConfig.autoGroupCurrency !== false) cols.push('Moneda');
+    for (const m of obj.nudoRollupConfig.metrics) {
+      if (m.column) cols.push(m.column);
+      if (m.columnB) cols.push(m.columnB);
+      for (const f of m.filters ?? []) {
+        if (f.field) cols.push(f.field);
+      }
+    }
+  } else if (obj.type === 'chart' && obj.chartNudoConfig) {
+    const g = obj.chartNudoConfig.groupBy;
+    if (g && !['sourceHilo', 'status', 'priority', 'label'].includes(g)) cols.push(g);
+    if (obj.chartNudoConfig.valueColumn) cols.push(obj.chartNudoConfig.valueColumn);
+    if (obj.chartNudoConfig.value2Column) cols.push(obj.chartNudoConfig.value2Column);
+  } else if (obj.type === 'nudo-table' && obj.nudoTableConfig?.visibleColumns) {
+    cols.push(...obj.nudoTableConfig.visibleColumns);
+  } else if (obj.type === 'nudo-alerts' && obj.nudoAlertsConfig) {
+    for (const r of obj.nudoAlertsConfig.rules) {
+      if (r.field) cols.push(r.field);
+      if (r.compareField) cols.push(r.compareField);
+      for (const f of r.filters ?? []) {
+        if (f.field) cols.push(f.field);
+      }
+    }
+  }
+  return cols;
+}
+
 // ============================================================================
 // EVALUADORES DE LOS 4 RECEPTORES
 // ============================================================================
@@ -511,6 +789,7 @@ function evaluateRollupObject(
   obj: LienzoObject,
   rows: NudoRow[],
   sourceCount: number,
+  catalog: NudoColumnCatalog,
   now: number
 ): NudoRollupEvalResult {
   const cfg: NudoRollupConfig = obj.nudoRollupConfig ?? {
@@ -528,6 +807,9 @@ function evaluateRollupObject(
       groups: [],
       sourceCount: 0,
       totalRows: 0,
+      availableColumns: [],
+      numericColumns: [],
+      checkboxColumns: [],
     };
   }
 
@@ -662,20 +944,25 @@ function evaluateRollupObject(
     groups,
     sourceCount,
     totalRows: rows.length,
+    availableColumns: catalog.allColumns,
+    numericColumns: catalog.numericColumns,
+    checkboxColumns: catalog.checkboxColumns,
   };
 }
 
 function evaluateChartObject(
   obj: LienzoObject,
   rows: NudoRow[],
-  sourceCount: number
+  sourceCount: number,
+  catalog: NudoColumnCatalog
 ): NudoChartEvalResult {
   const cfg: ChartNudoConfig = obj.chartNudoConfig ?? {
     groupBy: 'sourceHilo',
     valueOp: 'count',
   };
 
-  const availableColumns = collectAvailableColumns(rows);
+  const availableColumns =
+    catalog.allColumns.length > 0 ? catalog.allColumns : collectAvailableColumns(rows);
   const currencySet = new Set<string>();
   for (const r of rows) {
     const cur = getNudoRowFieldValue(r, 'Moneda');
@@ -771,6 +1058,7 @@ function evaluateChartObject(
     availableCurrencies,
     activeCurrency,
     availableColumns,
+    numericColumns: catalog.numericColumns,
   };
 }
 
@@ -778,6 +1066,7 @@ function evaluateAlertsObject(
   obj: LienzoObject,
   rows: NudoRow[],
   sourceCount: number,
+  catalog: NudoColumnCatalog,
   weavesById: Map<string, WeaveSpace>,
   globalCardLabels: CardLabelDef[],
   now: number
@@ -789,6 +1078,9 @@ function evaluateAlertsObject(
       items: [],
       sourceCount: 0,
       totalRows: 0,
+      availableColumns: [],
+      numericColumns: [],
+      checkboxColumns: [],
     };
   }
 
@@ -937,6 +1229,9 @@ function evaluateAlertsObject(
     items,
     sourceCount,
     totalRows: rows.length,
+    availableColumns: catalog.allColumns,
+    numericColumns: catalog.numericColumns,
+    checkboxColumns: catalog.checkboxColumns,
   };
 }
 
@@ -1041,11 +1336,12 @@ export function evaluateLienzoNudos(
     }
   }
 
-  // Caché de datasets por nodo fuente / nudo-table
+  // Caché de datasets y catálogos tipados de columnas por nodo fuente / nudo-table (O-A2 + R2-O2)
   const nodeDatasetCache = new Map<
     string,
     { status: NudoEvalStatus; rows: NudoRow[] }
   >();
+  const sourceColumnsByObjectId: Record<string, NudoColumnCatalog> = {};
 
   const resolvePrimitiveSource = (
     obj: LienzoObject
@@ -1143,6 +1439,9 @@ export function evaluateLienzoNudos(
           groups: [],
           sourceCount: incoming.length,
           totalRows: 0,
+          availableColumns: [],
+          numericColumns: [],
+          checkboxColumns: [],
         };
       } else if (obj.type === 'chart' && incoming.length > 0) {
         chartResults[nodeId] = {
@@ -1153,6 +1452,7 @@ export function evaluateLienzoNudos(
           availableCurrencies: [],
           activeCurrency: null,
           availableColumns: [],
+          numericColumns: [],
         };
       } else if (obj.type === 'nudo-alerts') {
         alertsResults[nodeId] = {
@@ -1161,23 +1461,39 @@ export function evaluateLienzoNudos(
           items: [],
           sourceCount: incoming.length,
           totalRows: 0,
+          availableColumns: [],
+          numericColumns: [],
+          checkboxColumns: [],
         };
       }
       continue;
     }
 
     if (!NUDO_DATA_TARGET_TYPES.has(obj.type)) {
-      nodeDatasetCache.set(nodeId, resolvePrimitiveSource(obj));
+      const primitive = resolvePrimitiveSource(obj);
+      nodeDatasetCache.set(nodeId, primitive);
+      sourceColumnsByObjectId[nodeId] = buildPrimitiveSourceCatalog(
+        obj,
+        primitive.rows,
+        weavesById,
+        currentHilo,
+        globalCardLabels
+      );
       continue;
     }
 
     // Es un receptor (nudo-table, nudo-rollup, chart, nudo-alerts)
     const combinedRows: NudoRow[] = [];
+    const projectedCatalogs: NudoColumnCatalog[] = [];
     const seenRowKeys = new Set<string>();
     let deduplicatedCount = 0;
 
     for (const conn of incoming) {
       const srcData = nodeDatasetCache.get(conn.fromId) ?? { status: 'missing' as const, rows: [] };
+      const srcCat = sourceColumnsByObjectId[conn.fromId];
+      if (srcCat) {
+        projectedCatalogs.push(projectCatalogWithAliases(srcCat, conn.nudo?.columnAliases));
+      }
       if (srcData.status !== 'ok') {
         const pillText =
           srcData.status === 'trashed'
@@ -1227,9 +1543,17 @@ export function evaluateLienzoNudos(
       }
     }
 
+    const combinedCatalog = mergeColumnCatalogs([
+      ...projectedCatalogs,
+      detectRowColumnsCatalog(combinedRows, false),
+    ]);
+
     if (obj.type === 'nudo-table') {
       const cfg: NudoTableConfig = obj.nudoTableConfig ?? {};
-      const availableColumns = collectAvailableColumns(combinedRows);
+      const availableColumns =
+        combinedCatalog.allColumns.length > 0
+          ? combinedCatalog.allColumns
+          : collectAvailableColumns(combinedRows);
       const columns =
         cfg.visibleColumns && cfg.visibleColumns.length > 0
           ? cfg.visibleColumns
@@ -1263,19 +1587,48 @@ export function evaluateLienzoNudos(
         deduplicatedCount,
       };
       nodeDatasetCache.set(nodeId, { status, rows: limitedRows });
+      sourceColumnsByObjectId[nodeId] = combinedCatalog;
     } else if (obj.type === 'nudo-rollup') {
-      rollupResults[nodeId] = evaluateRollupObject(obj, combinedRows, incoming.length, now);
+      rollupResults[nodeId] = evaluateRollupObject(obj, combinedRows, incoming.length, combinedCatalog, now);
+      sourceColumnsByObjectId[nodeId] = mergeColumnCatalogs([
+        combinedCatalog,
+        {
+          allColumns: extractConfiguredReceptorColumns(obj),
+          numericColumns: [],
+          checkboxColumns: [],
+          hasCardSource: false,
+        },
+      ]);
     } else if (obj.type === 'chart' && incoming.length > 0) {
-      chartResults[nodeId] = evaluateChartObject(obj, combinedRows, incoming.length);
+      chartResults[nodeId] = evaluateChartObject(obj, combinedRows, incoming.length, combinedCatalog);
+      sourceColumnsByObjectId[nodeId] = mergeColumnCatalogs([
+        combinedCatalog,
+        {
+          allColumns: extractConfiguredReceptorColumns(obj),
+          numericColumns: [],
+          checkboxColumns: [],
+          hasCardSource: false,
+        },
+      ]);
     } else if (obj.type === 'nudo-alerts') {
       alertsResults[nodeId] = evaluateAlertsObject(
         obj,
         combinedRows,
         incoming.length,
+        combinedCatalog,
         weavesById,
         globalCardLabels,
         now
       );
+      sourceColumnsByObjectId[nodeId] = mergeColumnCatalogs([
+        combinedCatalog,
+        {
+          allColumns: extractConfiguredReceptorColumns(obj),
+          numericColumns: [],
+          checkboxColumns: [],
+          hasCardSource: false,
+        },
+      ]);
     }
   }
 
@@ -1313,6 +1666,9 @@ export function evaluateLienzoNudos(
         groups: [],
         sourceCount: (dataIncoming.get(nodeId) ?? []).length,
         totalRows: 0,
+        availableColumns: [],
+        numericColumns: [],
+        checkboxColumns: [],
       };
     } else if (obj.type === 'chart') {
       chartResults[nodeId] = {
@@ -1323,6 +1679,7 @@ export function evaluateLienzoNudos(
         availableCurrencies: [],
         activeCurrency: null,
         availableColumns: [],
+        numericColumns: [],
       };
     } else if (obj.type === 'nudo-alerts') {
       alertsResults[nodeId] = {
@@ -1331,7 +1688,40 @@ export function evaluateLienzoNudos(
         items: [],
         sourceCount: (dataIncoming.get(nodeId) ?? []).length,
         totalRows: 0,
+        availableColumns: [],
+        numericColumns: [],
+        checkboxColumns: [],
       };
+    }
+  }
+
+  // Completar `sourceColumnsByObjectId` para objetos que participan solo en reglas o aún sin cables (O-A2 + R2-O2)
+  for (const obj of lienzo.objects) {
+    if (sourceColumnsByObjectId[obj.id]) continue;
+    if (
+      obj.type === 'hilo-view' ||
+      obj.type === 'hilo-ref' ||
+      obj.type === 'hilo-card' ||
+      obj.type === 'table' ||
+      obj.type === 'spreadsheet'
+    ) {
+      const primitive = nodeDatasetCache.get(obj.id) ?? resolvePrimitiveSource(obj);
+      sourceColumnsByObjectId[obj.id] = buildPrimitiveSourceCatalog(
+        obj,
+        primitive.rows,
+        weavesById,
+        currentHilo,
+        globalCardLabels
+      );
+    } else if (isNudoReceptorType(obj.type)) {
+      sourceColumnsByObjectId[obj.id] = mergeColumnCatalogs([
+        {
+          allColumns: extractConfiguredReceptorColumns(obj),
+          numericColumns: [],
+          checkboxColumns: [],
+          hasCardSource: false,
+        },
+      ]);
     }
   }
 
@@ -1432,6 +1822,7 @@ export function evaluateLienzoNudos(
     ruleResults,
     incomingByTargetId,
     outgoingBySourceId,
+    sourceColumnsByObjectId,
     hasAnyNudo,
   };
 }

@@ -1,5 +1,6 @@
-import type { WeaveFolder, WeaveSpace } from '../data/store';
+import type { WeaveFolder, WeaveProject, WeaveSpace } from '../data/store';
 import type { EntramadoPosition, EntramadoState } from '../types/lienzo';
+import { extractProjectIdFromUnfiledFrameKey, getUnfiledFrameKey } from './projectScope';
 
 export const ENTRAMADO_NODE_W = 264;
 export const ENTRAMADO_NODE_H = 138;
@@ -26,11 +27,22 @@ export function computeDefaultEntramadoPositions(
       folderOrder.push({ key: folder.id, items });
     }
   }
+  // R2-O4-1: Agrupar Hilos sin carpeta por Proyecto efectivo (`__unfiled__` o `__unfiled__:<projectId>`)
+  // para que sus marcos separados tengan 110 px de separación y no se rocen en «Todos los proyectos».
   const unfiled = activeWeaves.filter(
     (w) => !w.folderId || !folders.some((f) => f.id === w.folderId)
   );
-  if (unfiled.length > 0) {
-    folderOrder.push({ key: ENTRAMADO_UNFILED_KEY, items: unfiled });
+  const unfiledByKey = new Map<string, WeaveSpace[]>();
+  for (const w of unfiled) {
+    const key = getUnfiledFrameKey(w.projectId ?? null);
+    const list = unfiledByKey.get(key) ?? [];
+    list.push(w);
+    unfiledByKey.set(key, list);
+  }
+  for (const [key, items] of unfiledByKey.entries()) {
+    if (items.length > 0) {
+      folderOrder.push({ key, items });
+    }
   }
 
   let cursorX = 80;
@@ -62,11 +74,13 @@ export function computeEntramadoFreeOrigin(
   weaves: WeaveSpace[],
   folders: WeaveFolder[],
   entramado: EntramadoState,
-  gapX: number = 160
+  gapX: number = 160,
+  projects?: WeaveProject[]
 ): EntramadoPosition {
   const activeWeaves = weaves.filter((w) => !w.trashed);
   const activeIds = new Set(activeWeaves.map((w) => w.id));
   const activeFolderIds = new Set(folders.map((f) => f.id));
+  const activeProjectIds = projects ? new Set(projects.map((p) => p.id)) : null;
 
   const defaults = computeDefaultEntramadoPositions(activeWeaves, folders);
   let maxRight = Number.NEGATIVE_INFINITY;
@@ -84,7 +98,11 @@ export function computeEntramadoFreeOrigin(
   }
 
   for (const [folderId, frame] of Object.entries(entramado.folderFrames ?? {})) {
-    if (folderId !== ENTRAMADO_UNFILED_KEY && !activeFolderIds.has(folderId)) continue;
+    const unfiledProjId = extractProjectIdFromUnfiledFrameKey(folderId);
+    const isKnownUnfiled =
+      folderId === ENTRAMADO_UNFILED_KEY ||
+      (unfiledProjId !== null && (!activeProjectIds || activeProjectIds.has(unfiledProjId)));
+    if (!isKnownUnfiled && !activeFolderIds.has(folderId)) continue;
     if (
       frame &&
       typeof frame.x === 'number' &&

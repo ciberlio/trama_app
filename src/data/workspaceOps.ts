@@ -20,6 +20,7 @@ import type {
 } from '../types/nudos';
 import { computeDefaultEntramadoPositions } from '../utils/entramadoLayout';
 import { newId, remapIds } from '../utils/ids';
+import { getUnfiledFrameKey, resolveHiloProjectId } from '../utils/projectScope';
 import {
   cloneCardLabels,
   type CardLabelDef,
@@ -29,6 +30,7 @@ import {
   type ViewLens,
   type WeaveCardNode,
   type WeaveEdge,
+  type WeaveProject,
   type WeaveSpace,
   type WeaveStroke,
   type WorkspaceState,
@@ -185,6 +187,7 @@ export function invertLienzoCommand(command: LienzoCommand): LienzoCommand {
       return {
         type: 'batch',
         commands: command.commands.slice().reverse().map(invertLienzoCommand),
+        ...(command.label ? { label: command.label } : {}),
       };
   }
 }
@@ -608,8 +611,10 @@ export function deleteFolderOp(
   state: WorkspaceState,
   folderId: string
 ): WorkspaceState {
+  const deletedFolder = state.folders.find((f) => f.id === folderId);
+  if (!deletedFolder) return state;
   const nextFolders = state.folders.filter((f) => f.id !== folderId);
-  if (nextFolders.length === state.folders.length) return state;
+  const inheritedProjectId = deletedFolder.projectId ?? null;
 
   const prevFrames = state.entramado.folderFrames ?? {};
   const hasFrame = Object.prototype.hasOwnProperty.call(prevFrames, folderId);
@@ -626,8 +631,15 @@ export function deleteFolderOp(
   return {
     ...state,
     folders: nextFolders,
+    // O4-A1.1: preservar projectId de la Carpeta eliminada en sus Hilos al pasar folderId a null
     weaves: state.weaves.map((w) =>
-      w.folderId === folderId ? { ...w, folderId: null } : w
+      w.folderId === folderId
+        ? {
+            ...w,
+            folderId: null,
+            ...(inheritedProjectId ? { projectId: inheritedProjectId } : {}),
+          }
+        : w
     ),
     entramado:
       hasFrame || nextComments.length !== prevComments.length
@@ -1036,20 +1048,50 @@ export function applyPatternToWorkspaceOp(
     nextPositions[hiloId] = { x: pos.x, y: pos.y };
   }
 
-  const stampedWeaves = payload.weaves.map((w) => ({
-    ...w,
-    folderId: payload.folder.id,
-    updatedAt: now,
-  }));
+  const existingProjects = state.projects ?? [];
+  let nextProjects = existingProjects;
+  let resolvedProjectId: string | null = null;
+  let createdProjectId: string | undefined;
+
+  if (payload.createProject) {
+    const freshProject: WeaveProject = {
+      ...payload.createProject,
+      createdAt: payload.createProject.createdAt || now,
+      updatedAt: now,
+    };
+    nextProjects = [...existingProjects, freshProject];
+    resolvedProjectId = freshProject.id;
+    createdProjectId = freshProject.id;
+  } else if (
+    payload.targetProjectId &&
+    existingProjects.some((p) => p.id === payload.targetProjectId)
+  ) {
+    resolvedProjectId = payload.targetProjectId;
+  }
+
+  const stampedFolder = {
+    ...payload.folder,
+    ...(resolvedProjectId ? { projectId: resolvedProjectId } : {}),
+  };
+
+  const stampedWeaves = payload.weaves.map((w) => {
+    const { projectId: _omit, ...rest } = w;
+    return {
+      ...rest,
+      folderId: stampedFolder.id,
+      updatedAt: now,
+    };
+  });
 
   const nextFolderFrames = { ...(state.entramado.folderFrames ?? {}) };
   if (payload.entramadoFolderFrame) {
-    nextFolderFrames[payload.folder.id] = { ...payload.entramadoFolderFrame };
+    nextFolderFrames[stampedFolder.id] = { ...payload.entramadoFolderFrame };
   }
 
   const nextState: WorkspaceState = {
     ...state,
-    folders: [...state.folders, { ...payload.folder }],
+    ...(nextProjects.length > 0 ? { projects: nextProjects } : {}),
+    folders: [...state.folders, stampedFolder],
     weaves: [...stampedWeaves, ...state.weaves],
     entramado: {
       ...state.entramado,
@@ -1064,17 +1106,18 @@ export function applyPatternToWorkspaceOp(
     state: nextState,
     receipt: {
       patternTitle: payload.patternTitle,
-      createdFolderId: payload.folder.id,
+      createdFolderId: stampedFolder.id,
       createdHiloIds: stampedWeaves.map((w) => w.id),
       createdPortalIds: payload.entramadoPortals.map((p) => p.id),
       createdConnectionIds: payload.entramadoConnections.map((c) => c.id),
       executiveHiloId: payload.executiveHiloId,
+      ...(createdProjectId ? { createdProjectId } : {}),
     },
   };
 }
 
 /**
- * Revierte atómicamente un Patrón aplicado sin alterar Hilos o ediciones externas (C2.1 / M2).
+ * Revierte atómicamente un Patrón aplicado sin alterar Hilos o ediciones externas (C2.1 / M2 / D4.6).
  */
 export function revertPatternApplyOp(
   state: WorkspaceState,
@@ -1090,6 +1133,17 @@ export function revertPatternApplyOp(
 
   const nextFolders = state.folders.filter((f) => f.id !== receipt.createdFolderId);
   const nextWeaves = state.weaves.filter((w) => !hiloIdSet.has(w.id));
+
+  let nextProjects = state.projects;
+  let removedProjectId: string | null = null;
+  if (receipt.createdProjectId && state.projects) {
+    const hasOtherFolders = nextFolders.some((f) => f.projectId === receipt.createdProjectId);
+    const hasOtherWeaves = nextWeaves.some((w) => w.projectId === receipt.createdProjectId);
+    if (!hasOtherFolders && !hasOtherWeaves) {
+      nextProjects = state.projects.filter((p) => p.id !== receipt.createdProjectId);
+      removedProjectId = receipt.createdProjectId;
+    }
+  }
 
   const nextPositions = { ...state.entramado.positions };
   for (const id of receipt.createdHiloIds) {
@@ -1109,10 +1163,27 @@ export function revertPatternApplyOp(
 
   const nextFolderFrames = { ...(state.entramado.folderFrames ?? {}) };
   delete nextFolderFrames[receipt.createdFolderId];
+  if (removedProjectId) {
+    delete nextFolderFrames[getUnfiledFrameKey(removedProjectId)];
+  }
+
+  let nextProjectViewports = state.entramado.projectViewports;
+  if (removedProjectId && nextProjectViewports && removedProjectId in nextProjectViewports) {
+    const copy = { ...nextProjectViewports };
+    delete copy[removedProjectId];
+    nextProjectViewports = Object.keys(copy).length > 0 ? copy : undefined;
+  }
 
   const nextComments = (state.entramado.comments ?? []).filter((cmt) => {
     if (!cmt.anchor) return true;
     if (cmt.anchor.kind === 'folder' && cmt.anchor.targetId === receipt.createdFolderId) {
+      return false;
+    }
+    if (
+      removedProjectId &&
+      cmt.anchor.kind === 'folder' &&
+      cmt.anchor.targetId === getUnfiledFrameKey(removedProjectId)
+    ) {
       return false;
     }
     if (cmt.anchor.kind === 'hilo' && hiloIdSet.has(cmt.anchor.targetId)) return false;
@@ -1120,17 +1191,22 @@ export function revertPatternApplyOp(
     return true;
   });
 
+  const { projects: _prevProjects, ...restState } = state;
+  const { projectViewports: _prevPvp, ...restEntramado } = state.entramado;
+
   return {
-    ...state,
+    ...restState,
+    ...(nextProjects && nextProjects.length > 0 ? { projects: nextProjects } : {}),
     folders: nextFolders,
     weaves: nextWeaves,
     entramado: {
-      ...state.entramado,
+      ...restEntramado,
       positions: nextPositions,
       portals: nextPortals,
       connections: nextConnections,
       folderFrames: nextFolderFrames,
       comments: nextComments,
+      ...(nextProjectViewports ? { projectViewports: nextProjectViewports } : {}),
     },
   };
 }
@@ -1427,4 +1503,183 @@ export function revertNudoRuleActionsOp(
     state: anyChanged ? { ...state, weaves: nextWeaves } : state,
     result: { revertedCount, skippedCount },
   };
+}
+
+// ============================================================================
+// OPERACIONES PURAS DE PROYECTOS (Ola 4 — D4.1 / D4.2 / O4-C1)
+// ============================================================================
+
+export type DeleteProjectMode = 'unassign' | 'trash-hilos';
+
+export function createProjectOp(
+  state: WorkspaceState,
+  project: WeaveProject
+): WorkspaceState {
+  const prev = state.projects ?? [];
+  if (prev.some((p) => p.id === project.id)) return state;
+  return {
+    ...state,
+    projects: [...prev, { ...project }],
+  };
+}
+
+export function updateProjectOp(
+  state: WorkspaceState,
+  projectId: string,
+  patch: Partial<Pick<WeaveProject, 'name' | 'description' | 'color'>>,
+  now: number = Date.now()
+): WorkspaceState {
+  const prev = state.projects ?? [];
+  let changed = false;
+  const nextProjects = prev.map((p) => {
+    if (p.id !== projectId) return p;
+    changed = true;
+    return {
+      ...p,
+      ...(patch.name !== undefined ? { name: patch.name.trim() || p.name } : {}),
+      ...(patch.description !== undefined
+        ? patch.description.trim()
+          ? { description: patch.description.trim() }
+          : { description: undefined }
+        : {}),
+      ...(patch.color !== undefined ? { color: patch.color } : {}),
+      updatedAt: now,
+    };
+  });
+  return changed ? { ...state, projects: nextProjects } : state;
+}
+
+/**
+ * Elimina un Proyecto en uno de los 2 modos explícitos (D4.2):
+ * - `'unassign'`: sus Carpetas e Hilos pasan a «Sin proyecto» sin borrar datos.
+ * - `'trash-hilos'`: todos los Hilos cuya pertenencia efectiva es este Proyecto pasan a Papelera
+ *   y las Carpetas se desvinculan (`projectId: null`) para restauración limpia.
+ * Limpia también `projectViewports[projectId]`, `folderFrames['__unfiled__:<projectId>']` y comentarios anclados.
+ */
+export function deleteProjectOp(
+  state: WorkspaceState,
+  projectId: string,
+  mode: DeleteProjectMode = 'unassign',
+  now: number = Date.now()
+): WorkspaceState {
+  const prevProjects = state.projects ?? [];
+  if (!prevProjects.some((p) => p.id === projectId)) return state;
+
+  const foldersById = new Map(state.folders.map((f) => [f.id, f]));
+  const nextProjects = prevProjects.filter((p) => p.id !== projectId);
+  const nextFolders = state.folders.map((f) =>
+    f.projectId === projectId ? { ...f, projectId: null } : f
+  );
+
+  const nextWeaves = state.weaves.map((w) => {
+    const effectiveProjectId = resolveHiloProjectId(w, foldersById);
+    if (effectiveProjectId !== projectId) return w;
+    const { projectId: _omit, ...rest } = w;
+    if (mode === 'trash-hilos') {
+      return {
+        ...rest,
+        trashed: true,
+        updatedAt: now,
+      };
+    }
+    return rest;
+  });
+
+  const unfiledKey = getUnfiledFrameKey(projectId);
+  const prevFrames = state.entramado.folderFrames ?? {};
+  const nextFrames = { ...prevFrames };
+  delete nextFrames[unfiledKey];
+
+  let nextProjectViewports = state.entramado.projectViewports;
+  if (nextProjectViewports && projectId in nextProjectViewports) {
+    const copy = { ...nextProjectViewports };
+    delete copy[projectId];
+    nextProjectViewports = Object.keys(copy).length > 0 ? copy : undefined;
+  }
+
+  const nextComments = (state.entramado.comments ?? []).filter(
+    (cmt) => !(cmt.anchor?.kind === 'folder' && cmt.anchor.targetId === unfiledKey)
+  );
+
+  const { projects: _prevProjects, ...restState } = state;
+  const { projectViewports: _prevPvp, ...restEntramado } = state.entramado;
+
+  return {
+    ...restState,
+    ...(nextProjects.length > 0 ? { projects: nextProjects } : {}),
+    folders: nextFolders,
+    weaves: nextWeaves,
+    entramado: {
+      ...restEntramado,
+      folderFrames: nextFrames,
+      comments: nextComments,
+      ...(nextProjectViewports ? { projectViewports: nextProjectViewports } : {}),
+    },
+  };
+}
+
+export function moveFolderToProjectOp(
+  state: WorkspaceState,
+  folderId: string,
+  projectId: string | null
+): WorkspaceState {
+  if (projectId && !(state.projects ?? []).some((p) => p.id === projectId)) {
+    return state;
+  }
+  let changed = false;
+  const nextFolders = state.folders.map((f) => {
+    if (f.id !== folderId) return f;
+    if ((f.projectId ?? null) === (projectId ?? null)) return f;
+    changed = true;
+    return { ...f, projectId: projectId ?? null };
+  });
+  if (!changed) return state;
+
+  // Limpiar projectId redundante en Hilos dentro de esta Carpeta (heredan de la Carpeta)
+  const nextWeaves = state.weaves.map((w) => {
+    if (w.folderId !== folderId || w.projectId === undefined) return w;
+    const { projectId: _omit, ...rest } = w;
+    return rest;
+  });
+
+  return {
+    ...state,
+    folders: nextFolders,
+    weaves: nextWeaves,
+  };
+}
+
+export function moveHiloToProjectOp(
+  state: WorkspaceState,
+  hiloId: string,
+  projectId: string | null,
+  now: number = Date.now()
+): WorkspaceState {
+  if (projectId && !(state.projects ?? []).some((p) => p.id === projectId)) {
+    return state;
+  }
+  const foldersById = new Map(state.folders.map((f) => [f.id, f]));
+  let changed = false;
+
+  const nextWeaves = state.weaves.map((w) => {
+    if (w.id !== hiloId) return w;
+    const currentFolder = w.folderId ? foldersById.get(w.folderId) : undefined;
+    // Si la carpeta actual ya pertenece al Proyecto destino, no hace falta sacarlo de la carpeta
+    if (currentFolder && (currentFolder.projectId ?? null) === (projectId ?? null)) {
+      if (w.projectId === undefined) return w;
+      changed = true;
+      const { projectId: _omit, ...rest } = w;
+      return { ...rest, updatedAt: now };
+    }
+    changed = true;
+    const { projectId: _omit, ...rest } = w;
+    return {
+      ...rest,
+      folderId: null,
+      ...(projectId ? { projectId } : {}),
+      updatedAt: now,
+    };
+  });
+
+  return changed ? { ...state, weaves: nextWeaves } : state;
 }

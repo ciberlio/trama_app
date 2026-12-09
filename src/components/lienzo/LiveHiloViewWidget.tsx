@@ -22,6 +22,7 @@ import {
 } from '../../utils/cardProperties';
 import { DECK_LIVE_PANEL_OPTIONS, resolveDeckSubViews } from '../../utils/liveMiniViews';
 import { toSafeExternalHref } from '../../utils/urlSafety';
+import { FormattedNumberInput } from './FormattedNumberInput';
 import {
   LiveMiniCalendarView,
   LiveMiniDocView,
@@ -253,6 +254,58 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
 
   // --- 2. HILO-CARD (Tarjeta operativa viva individual) ---
   if (obj.type === 'hilo-card') {
+    // O-M2: evaluar missing / trashed antes de buscar la tarjeta para evitar fallback engañoso
+    if (isExternalSource) {
+      if (!externalSource) {
+        return (
+          <div
+            className="lienzo-stub-banner"
+            style={{ height: '100%', justifyContent: 'center', alignItems: 'center', textAlign: 'center', padding: 12 }}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <strong style={{ color: 'var(--danger-color)', fontSize: 12 }}>
+              {t('lienzo.live.hiloUnavailable')}
+            </strong>
+            <span style={{ fontSize: 11 }}>{t('lienzo.live.hiloUnavailableHint')}</span>
+          </div>
+        );
+      }
+
+      if (externalSource.trashed) {
+        return (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              alignItems: 'center',
+              textAlign: 'center',
+              height: '100%',
+              gap: 8,
+              padding: 12,
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <strong style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              {externalSource.title}
+            </strong>
+            <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              Hilo origen en papelera
+            </span>
+            {!readOnly && (
+              <button
+                type="button"
+                className="tool-btn primary-fill"
+                onClick={() => onRestoreHilo(externalSource.id)}
+              >
+                {t('lienzo.live.inTrashRestore')}
+              </button>
+            )}
+          </div>
+        );
+      }
+    }
+
     const card = sourceHilo.nodes.find((n) => n.id === obj.targetCardId && n.kind !== 'widget');
 
     if (!card) {
@@ -273,6 +326,33 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
         style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
         onPointerDown={(e) => e.stopPropagation()}
       >
+        {isExternalSource && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+              fontSize: 10,
+              color: '#1f7a6f',
+              fontWeight: 600,
+            }}
+          >
+            <span
+              style={{
+                padding: '1px 7px',
+                borderRadius: 999,
+                background: 'rgba(42, 157, 143, 0.12)',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+              title={sourceHilo.title}
+            >
+              De: {sourceHilo.title}
+            </span>
+          </div>
+        )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <input
             type="text"
@@ -282,14 +362,20 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
             readOnly={readOnly}
             onChange={(e) => onUpdateCard(sourceHilo.id, card.id, { title: e.target.value })}
           />
-          <button
-            type="button"
-            className="icon-btn-sm"
-            style={{ whiteSpace: 'nowrap' }}
-            onClick={() => onOpenFullView('mindmap')}
-          >
-            {t('lienzo.live.openInVistas')}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              className="icon-btn-sm"
+              style={{ whiteSpace: 'nowrap' }}
+              onClick={() =>
+                isExternalSource
+                  ? onNavigateToHilo(sourceHilo.id)
+                  : onOpenFullView('mindmap')
+              }
+            >
+              {isExternalSource ? 'Abrir Hilo' : t('lienzo.live.openInVistas')}
+            </button>
+          )}
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
@@ -786,21 +872,18 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
         }
 
         if (effectiveType === 'number') {
-          const numStr =
-            existingProp?.value === undefined || existingProp?.value === ''
-              ? ''
-              : String(existingProp.value);
           return (
-            <input
-              type="number"
+            <FormattedNumberInput
               className="table-cell-input"
               style={{ fontSize: 10.5 }}
-              value={numStr}
+              value={
+                typeof existingProp?.value === 'number' || typeof existingProp?.value === 'string'
+                  ? existingProp.value
+                  : ''
+              }
               readOnly={readOnly}
               placeholder="0"
-              onChange={(e) =>
-                commitProp(e.target.value === '' ? '' : Number(e.target.value))
-              }
+              onCommit={(nextVal) => commitProp(nextVal)}
             />
           );
         }

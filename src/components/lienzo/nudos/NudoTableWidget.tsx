@@ -17,6 +17,7 @@ import {
   type NudoTableEvalResult,
 } from '../../../utils/nudoEngine';
 import { toSafeExternalHref } from '../../../utils/urlSafety';
+import { FormattedNumberInput } from '../FormattedNumberInput';
 import { useRegisterFlush } from '../flushRegistry';
 
 interface NudoTableWidgetProps {
@@ -160,6 +161,27 @@ export const NudoTableWidget: React.FC<NudoTableWidgetProps> = ({
     onUpdateCard(row.originRef.sourceHiloId, row.card.id, { properties: nextProps });
   };
 
+  // O-A1: commit interactivo para celdas numéricas permitiendo vaciado `''` y guardando `number` puro
+  const commitCardNumericProp = (row: NudoRow, colName: string, nextVal: number | '') => {
+    if (readOnly || !onUpdateCard || !row.card || !row.originRef.sourceHiloId) return;
+    const realName = row.originRef.fieldOriginMap[colName.toLowerCase()] ?? colName;
+    const currentProps = row.card.properties ?? [];
+    const propKey = realName.trim().toLowerCase();
+    const idx = currentProps.findIndex((p) => p.name.trim().toLowerCase() === propKey);
+    let nextProps: CardProperty[];
+    if (idx >= 0) {
+      nextProps = currentProps.map((p, i) =>
+        i === idx ? { ...p, type: 'number', value: nextVal } : p
+      );
+    } else {
+      nextProps = [
+        ...currentProps,
+        { id: newId('prop'), name: realName, type: 'number', value: nextVal },
+      ];
+    }
+    onUpdateCard(row.originRef.sourceHiloId, row.card.id, { properties: nextProps });
+  };
+
   const commitTableCell = (row: NudoRow, colName: string, nextVal: string) => {
     if (readOnly || !onUpdateObject || row.originRef.rowIndex === undefined) return;
     const srcObj = allObjects.find((o) => o.id === row.originRef.sourceObjectId);
@@ -284,13 +306,16 @@ export const NudoTableWidget: React.FC<NudoTableWidgetProps> = ({
     }
 
     if (schema.type === 'number') {
-      const strVal = rawVal === undefined || rawVal === null ? '' : String(rawVal);
       return (
-        <DraftCellInput
-          type="text"
-          value={strVal}
+        <FormattedNumberInput
+          className="nudo-cell-input"
+          value={
+            typeof rawVal === 'number' || typeof rawVal === 'string'
+              ? rawVal
+              : ''
+          }
           readOnly={readOnly}
-          onCommit={(nextVal) => commitCardProp(row, colName, nextVal)}
+          onCommit={(nextVal) => commitCardNumericProp(row, colName, nextVal)}
         />
       );
     }

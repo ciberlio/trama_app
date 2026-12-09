@@ -20,8 +20,10 @@ import type {
   ViewLens,
   WeaveEdge,
   WeaveFolder,
+  WeaveProject,
   WeaveSpace,
 } from '../data/store';
+import type { HubProjectFilter } from '../utils/projectScope';
 import type { HybridTemplateInsertPayload } from '../data/workspaceOps';
 import {
   getLienzoTypeLabel,
@@ -64,6 +66,8 @@ export interface HubPlantillasProps {
   mode: 'hub';
   activeWeaves: WeaveSpace[];
   folders: WeaveFolder[];
+  projects?: WeaveProject[];
+  activeProjectId?: HubProjectFilter;
   existingCardLabels: CardLabelDef[];
   entramado?: EntramadoState;
   customPatterns?: CustomPatternDefinition[];
@@ -669,6 +673,8 @@ export function PlantillasGallery(props: PlantillasGalleryProps) {
               <PatronesGalleryComp
                 activeWeaves={props.activeWeaves}
                 folders={props.folders}
+                projects={props.projects}
+                activeProjectId={props.activeProjectId}
                 entramado={
                   props.entramado ?? {
                     positions: {},

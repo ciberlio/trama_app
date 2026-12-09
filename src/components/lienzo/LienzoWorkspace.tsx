@@ -65,9 +65,11 @@ import type {
   ViewLens,
   WeaveCardNode,
   WeaveFolder,
+  WeaveProject,
   WeaveSpace,
 } from '../../data/store';
 import { getLienzoTypeLabel, t } from '../../i18n/es';
+import { tm } from '../../i18n/lienzoMultiEs';
 import { tn } from '../../i18n/nudosEs';
 import type {
   CommentAnchorTarget,
@@ -110,8 +112,26 @@ import { CanvasObjectView } from './CanvasObjectView';
 import { type FlushFn, FlushRegistryProvider } from './flushRegistry';
 import { LienzoMinimap } from './LienzoMinimap';
 import { LiveHiloViewWidget } from './LiveHiloViewWidget';
+import { MultiSelectionPanel } from './MultiSelectionPanel';
 import { DEFAULT_PROCESS_EDGES, DEFAULT_PROCESS_NODES } from './ProcessChartWidget';
 import { PropertiesPanel } from './PropertiesPanel';
+import {
+  buildAlignObjectsCommand,
+  buildBatchPatchCommand,
+  buildDeleteGroupCommand,
+  buildDistributeObjectsCommand,
+  buildDuplicateGroupCommand,
+  collectMovableGroupIds,
+  getContainedUnblockedSnapshot,
+  getSelectionBounds,
+  isLienzoContainerType,
+  normalizeMarqueeRect,
+  selectObjectsInMarquee,
+  type AlignAxis,
+  type DistributeAxis,
+  type MarqueeRect,
+} from '../../utils/lienzoSelection';
+import { pickFallbackHiloInScope } from '../../utils/projectScope';
 
 const LazyPlantillasGallery = lazyWithRetry(() => import('../PlantillasGallery'));
 
@@ -151,6 +171,7 @@ export interface LienzoWorkspaceProps {
   hilo?: WeaveSpace;
   allWeaves?: WeaveSpace[];
   folders?: WeaveFolder[];
+  projects?: WeaveProject[];
   cardLabels?: CardLabelDef[];
   deckPanels?: DeckPanelItem[];
   onUpdateCard?: (hiloId: string, cardId: string, patch: Partial<WeaveCardNode>) => void;
@@ -173,30 +194,11 @@ export interface LienzoWorkspaceProps {
 type ToolMode = 'select' | 'pan' | 'draw' | 'erase' | 'connect' | 'nudo' | 'comment';
 
 function isContainerType(type: LienzoObjectType): boolean {
-  return type === 'frame' || type === 'swimlanes' || type === 'matrix';
+  return isLienzoContainerType(type);
 }
 
 function getContainedSnapshot(container: LienzoObject, all: LienzoObject[]) {
-  if (!isContainerType(container.type)) return [];
-  return all
-    .filter((o) => {
-      if (o.id === container.id || isContainerType(o.type)) return false;
-      const cx = o.x + o.width / 2;
-      const cy = o.y + o.height / 2;
-      return (
-        cx >= container.x &&
-        cx <= container.x + container.width &&
-        cy >= container.y &&
-        cy <= container.y + container.height
-      );
-    })
-    .map((o) => ({
-      id: o.id,
-      origX: o.x,
-      origY: o.y,
-      origW: o.width,
-      origH: o.height,
-    }));
+  return getContainedUnblockedSnapshot(container, all);
 }
 
 function getSpaceModeLabel(mode: FocusSpaceMode): string {
@@ -240,7 +242,7 @@ function describeCommand(cmd: LienzoCommand): string {
     case 'setSpaceMode':
       return t('lienzo.cmd.setSpaceMode', { mode: getSpaceModeLabel(cmd.after) });
     case 'batch':
-      return t('lienzo.cmd.batch', { count: cmd.commands.length });
+      return cmd.label || t('lienzo.cmd.batch', { count: cmd.commands.length });
   }
 }
 
@@ -262,6 +264,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       hilo,
       allWeaves,
       folders,
+      projects,
       cardLabels,
       deckPanels,
       onUpdateCard,
@@ -305,9 +308,17 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     const undoStackRef = useRef<LienzoCommand[]>([]);
     const redoStackRef = useRef<LienzoCommand[]>([]);
 
-    // UI state
+    // UI state (Ola 3: multiselección por ventana)
     const [tool, setTool] = useState<ToolMode>('select');
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedIds, setSelectedIds] = useState<string[]>([]);
+    const [marqueeRect, setMarqueeRect] = useState<MarqueeRect | null>(null);
+    const [isSpacePan, setIsSpacePan] = useState(false);
+    const spacePanRef = useRef(false);
+    const selectedIdsRef = useRef<string[]>(selectedIds);
+    selectedIdsRef.current = selectedIds;
+    const setSingleSelectedId = useCallback((id: string | null) => {
+      setSelectedIds(id ? [id] : []);
+    }, []);
     const [selectedConnectorId, setSelectedConnectorId] = useState<string | null>(null);
     const [connectorPopupPos, setConnectorPopupPos] = useState<{ x: number; y: number } | null>(null);
     const [connectFromId, setConnectFromId] = useState<string | null>(null);
@@ -354,7 +365,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     const flushersRef = useRef<Set<FlushFn>>(new Set());
 
     const dragState = useRef<{
-      kind: 'pan' | 'obj' | 'obj-resize' | 'draw' | 'space-move' | 'space-resize';
+      kind: 'pan' | 'obj' | 'obj-resize' | 'draw' | 'space-move' | 'space-resize' | 'marquee';
       startX: number;
       startY: number;
       origX: number;
@@ -362,13 +373,68 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       origW?: number;
       origH?: number;
       objId?: string;
+      moveIds?: string[];
       spaceId?: string;
       lastDx?: number;
       lastDy?: number;
       lastResizeMap?: Record<string, { x: number; y: number; width: number; height: number }>;
       lastSpaceRect?: { id: string; x: number; y: number; width: number; height: number };
       contained?: { id: string; origX: number; origY: number; origW: number; origH: number }[];
+      // Marquee transient state (O3-A2 / R2-O3-1)
+      pointerId?: number;
+      startWorldX?: number;
+      startWorldY?: number;
+      additive?: boolean;
+      baseSelection?: string[];
+      fallbackClickObjectId?: string;
+      marqueeActive?: boolean;
+      lastMarqueeRect?: MarqueeRect;
     } | null>(null);
+
+    // Saneamiento reactivo si Undo/Redo o cambios externos eliminan objetos seleccionados
+    useEffect(() => {
+      const existing = new Set(lienzo.objects.map((o) => o.id));
+      setSelectedIds((prev) => {
+        if (prev.length === 0) return prev;
+        const filtered = prev.filter((id) => existing.has(id));
+        return filtered.length === prev.length ? prev : filtered;
+      });
+    }, [lienzo.objects]);
+
+    // O3-M1.1: Espacio + arrastre para panear en modo Seleccionar (sin activar botones enfocados)
+    useEffect(() => {
+      const onSpaceDown = (e: KeyboardEvent) => {
+        if (e.code !== 'Space') return;
+        const active = document.activeElement as HTMLElement | null;
+        if (isEditableTarget(e.target) || isEditableTarget(active)) return;
+        e.preventDefault();
+        if (!spacePanRef.current) {
+          spacePanRef.current = true;
+          setIsSpacePan(true);
+        }
+      };
+      const onSpaceUp = (e: KeyboardEvent) => {
+        if (e.code !== 'Space') return;
+        if (spacePanRef.current) {
+          spacePanRef.current = false;
+          setIsSpacePan(false);
+        }
+      };
+      const onWindowBlur = () => {
+        if (spacePanRef.current) {
+          spacePanRef.current = false;
+          setIsSpacePan(false);
+        }
+      };
+      window.addEventListener('keydown', onSpaceDown);
+      window.addEventListener('keyup', onSpaceUp);
+      window.addEventListener('blur', onWindowBlur);
+      return () => {
+        window.removeEventListener('keydown', onSpaceDown);
+        window.removeEventListener('keyup', onSpaceUp);
+        window.removeEventListener('blur', onWindowBlur);
+      };
+    }, []);
 
     // Sync external viewport when not dragging
     useEffect(() => {
@@ -488,7 +554,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         if (!result) return;
         // Barrera de historial M7: limpia pila Undo del Lienzo para evitar divergencia entre capas
         clearHistory();
-        setSelectedId(result.promotedObject.id);
+        setSingleSelectedId(result.promotedObject.id);
         showToast(
           t('lienzo.toast.promoted'),
           {
@@ -496,14 +562,14 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             onAction: () => {
               result.revert();
               clearHistory();
-              setSelectedId(latest.id);
+              setSingleSelectedId(latest.id);
               showToast(t('lienzo.toast.reverted'));
             },
           },
           8000
         );
       },
-      [readOnly, onPromoteToCard, flushAll, clearHistory, showToast]
+      [readOnly, onPromoteToCard, flushAll, clearHistory, showToast, setSingleSelectedId]
     );
 
     const resolvedLiveBlockRenderer = useMemo(() => {
@@ -549,6 +615,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       hilo,
       allWeaves,
       folders,
+      projects,
       cardLabels,
       deckPanels,
       readOnly,
@@ -589,10 +656,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         flushAll,
         clearHistory,
         dispatchCommand,
-        selectObject: (id: string | null) => setSelectedId(id),
+        selectObject: (id: string | null) => setSingleSelectedId(id),
         showToast,
       }),
-      [getViewportCenter, flushAll, clearHistory, dispatchCommand, showToast]
+      [getViewportCenter, flushAll, clearHistory, dispatchCommand, showToast, setSingleSelectedId]
     );
 
     const handleUndo = useCallback(() => {
@@ -867,7 +934,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       });
 
       dispatchCommand({ type: 'addObjects', objects: [obj] });
-      setSelectedId(id);
+      setSingleSelectedId(id);
       setTool('select');
     };
 
@@ -902,7 +969,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           { type: 'removeObjects', objects: [target] },
         ];
         dispatchCommand(cmds.length === 1 ? cmds[0] : { type: 'batch', commands: cmds });
-        setSelectedId((prev) => (prev === id ? null : prev));
+        setSelectedIds((prev) => prev.filter((item) => item !== id));
         if (selectedConnectorId && attached.some((c) => c.id === selectedConnectorId)) {
           setSelectedConnectorId(null);
           setConnectorPopupPos(null);
@@ -1039,10 +1106,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             { type: 'addConnector', connector: conn },
           ],
         });
-        setSelectedId(targetId);
+        setSingleSelectedId(targetId);
         showToast(tn('nudo.toast.quickCreated', { title: spec.title }));
       },
-      [readOnly, dispatchCommand, showToast]
+      [readOnly, dispatchCommand, showToast, setSingleSelectedId]
     );
 
     const handleDeleteConnector = useCallback(
@@ -1070,10 +1137,132 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           y: src.y + 28,
         };
         dispatchCommand({ type: 'addObjects', objects: [copy] });
-        setSelectedId(copy.id);
+        setSingleSelectedId(copy.id);
+      },
+      [readOnly, flushAll, dispatchCommand, setSingleSelectedId]
+    );
+
+    // Acciones en lote para multiselección (Ola 3 — H1 inversible)
+    const handleAlignSelection = useCallback(
+      (axis: AlignAxis) => {
+        if (readOnly) return;
+        flushAll();
+        const curIds = new Set(selectedIdsRef.current);
+        const objs = lienzoRef.current.objects.filter((o) => curIds.has(o.id));
+        const movableCount = objs.filter((o) => !o.locked).length;
+        const cmd = buildAlignObjectsCommand(
+          objs,
+          axis,
+          tm('multi.cmd.align', { count: movableCount })
+        );
+        if (cmd) dispatchCommand(cmd);
       },
       [readOnly, flushAll, dispatchCommand]
     );
+
+    const handleDistributeSelection = useCallback(
+      (axis: DistributeAxis) => {
+        if (readOnly) return;
+        flushAll();
+        const curIds = new Set(selectedIdsRef.current);
+        const objs = lienzoRef.current.objects.filter((o) => curIds.has(o.id));
+        const movableCount = objs.filter((o) => !o.locked).length;
+        const cmd = buildDistributeObjectsCommand(
+          objs,
+          axis,
+          tm('multi.cmd.distribute', { count: movableCount })
+        );
+        if (cmd) dispatchCommand(cmd);
+      },
+      [readOnly, flushAll, dispatchCommand]
+    );
+
+    const handleBatchColorSelection = useCallback(
+      (color: string) => {
+        if (readOnly) return;
+        flushAll();
+        const curIds = new Set(selectedIdsRef.current);
+        const objs = lienzoRef.current.objects.filter((o) => curIds.has(o.id));
+        const movableCount = objs.filter((o) => !o.locked).length;
+        const cmd = buildBatchPatchCommand(
+          objs,
+          { color },
+          { includeLocked: false, label: tm('multi.cmd.color', { count: movableCount }) }
+        );
+        if (cmd) dispatchCommand(cmd);
+      },
+      [readOnly, flushAll, dispatchCommand]
+    );
+
+    const handleToggleLockSelection = useCallback(
+      (nextLocked: boolean) => {
+        if (readOnly) return;
+        flushAll();
+        const curIds = new Set(selectedIdsRef.current);
+        const objs = lienzoRef.current.objects.filter((o) => curIds.has(o.id));
+        const cmd = buildBatchPatchCommand(
+          objs,
+          { locked: nextLocked },
+          {
+            includeLocked: true,
+            label: tm(nextLocked ? 'multi.cmd.lock' : 'multi.cmd.unlock', { count: objs.length }),
+          }
+        );
+        if (cmd) dispatchCommand(cmd);
+      },
+      [readOnly, flushAll, dispatchCommand]
+    );
+
+    const handleDuplicateSelection = useCallback(() => {
+      if (readOnly) return;
+      flushAll();
+      const ids = selectedIdsRef.current;
+      if (ids.length === 0) return;
+      if (ids.length === 1) {
+        handleDuplicateObject(ids[0]);
+        return;
+      }
+      const res = buildDuplicateGroupCommand(
+        ids,
+        lienzoRef.current.objects,
+        lienzoRef.current.connectors,
+        28,
+        tm('multi.cmd.duplicate', { count: ids.length })
+      );
+      if (!res) return;
+      dispatchCommand(res.command);
+      setSelectedIds(res.newSelectedIds);
+    }, [readOnly, flushAll, handleDuplicateObject, dispatchCommand]);
+
+    const handleDeleteSelection = useCallback(() => {
+      if (readOnly) return;
+      flushAll();
+      const ids = selectedIdsRef.current;
+      if (ids.length === 0) return;
+      if (ids.length === 1) {
+        handleDeleteObject(ids[0]);
+        return;
+      }
+      const cur = lienzoRef.current;
+      const movableCount = cur.objects.filter((o) => ids.includes(o.id) && !o.locked).length;
+      if (movableCount === 0) {
+        showToast(tm('multi.toast.allLocked'));
+        return;
+      }
+      const res = buildDeleteGroupCommand(
+        ids,
+        cur,
+        tm('multi.cmd.delete', { count: movableCount })
+      );
+      if (!res) return;
+      dispatchCommand(res.command);
+      const removedSet = new Set(res.removedIds);
+      setSelectedIds((prev) => prev.filter((item) => !removedSet.has(item)));
+      if (selectedConnectorId) {
+        setSelectedConnectorId(null);
+        setConnectorPopupPos(null);
+      }
+    }, [readOnly, flushAll, handleDeleteObject, dispatchCommand, showToast, selectedConnectorId]);
 
     const handleLayerObject = useCallback(
       (id: string, action: 'front' | 'forward' | 'backward' | 'back') => {
@@ -1109,9 +1298,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           color: '#f6d57a',
         };
         dispatchCommand({ type: 'addObjects', objects: [sticky] });
-        setSelectedId(sticky.id);
+        setSingleSelectedId(sticky.id);
       },
-      [readOnly, dispatchCommand]
+      [readOnly, dispatchCommand, setSingleSelectedId]
     );
 
     const handleArrangeInside = useCallback(
@@ -1245,13 +1434,96 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         return;
       }
 
-      setSelectedId(id);
       setSelectedConnectorId(null);
       setConnectorPopupPos(null);
-      if (readOnly || tool === 'pan') return;
+
+      // Espacio+arrastre o modo pan: panear aunque el puntero inicie sobre un objeto
+      if (tool === 'pan' || spacePanRef.current) {
+        setIsPanning(true);
+        try {
+          canvasRef.current?.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignorar
+        }
+        dragState.current = {
+          kind: 'pan',
+          startX: e.clientX,
+          startY: e.clientY,
+          origX: viewportRef.current.x,
+          origY: viewportRef.current.y,
+          pointerId: e.pointerId,
+        };
+        return;
+      }
+
+      if (readOnly) {
+        setSingleSelectedId(id);
+        return;
+      }
 
       const target = lienzoRef.current.objects.find((o) => o.id === id);
-      if (!target || target.locked) return;
+      if (!target) return;
+
+      // Shift+clic en modo Seleccionar: alterna pertenencia en la selección múltiple sin arrastrar
+      if (tool === 'select' && e.shiftKey) {
+        setSelectedIds((prev) =>
+          prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+        );
+        return;
+      }
+
+      // O3-A2 + R2-O3-1: En contenedores no seleccionados (fuera de .obj-widget-head y campos editables)
+      // o en objetos bloqueados, iniciar marquee con fallback a selección por clic simple (<= 4 px)
+      const targetEl = e.target as HTMLElement | null;
+      const inContainerHead = Boolean(targetEl?.closest('.obj-widget-head'));
+      const inEditable = isEditableTarget(targetEl);
+      const curSelected = selectedIdsRef.current;
+      const isAlreadySelected = curSelected.includes(id);
+
+      if (
+        tool === 'select' &&
+        e.button === 0 &&
+        !inEditable &&
+        (Boolean(target.locked) || (isContainerType(target.type) && !isAlreadySelected && !inContainerHead))
+      ) {
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (rect) {
+          const vp = viewportRef.current;
+          const startWorldX = (e.clientX - rect.left - vp.x) / vp.zoom;
+          const startWorldY = (e.clientY - rect.top - vp.y) / vp.zoom;
+          try {
+            canvasRef.current?.setPointerCapture?.(e.pointerId);
+          } catch {
+            // Ignorar si no soporta pointer capture
+          }
+          dragState.current = {
+            kind: 'marquee',
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: startWorldX,
+            origY: startWorldY,
+            startWorldX,
+            startWorldY,
+            pointerId: e.pointerId,
+            additive: false,
+            baseSelection: curSelected,
+            fallbackClickObjectId: id,
+            marqueeActive: false,
+          };
+          return;
+        }
+      }
+
+      const nextSelection =
+        isAlreadySelected && curSelected.length > 1 ? curSelected : [id];
+      if (!isAlreadySelected || curSelected.length <= 1) {
+        setSelectedIds([id]);
+      }
+
+      if (target.locked) return;
+
+      const moveIds = collectMovableGroupIds(nextSelection, lienzoRef.current.objects);
+      if (moveIds.length === 0) return;
 
       dragState.current = {
         kind: 'obj',
@@ -1260,9 +1532,13 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         origX: target.x,
         origY: target.y,
         objId: id,
+        moveIds,
         lastDx: 0,
         lastDy: 0,
-        contained: getContainedSnapshot(target, lienzoRef.current.objects),
+        contained:
+          nextSelection.length === 1
+            ? getContainedSnapshot(target, lienzoRef.current.objects)
+            : [],
       };
     };
 
@@ -1271,7 +1547,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       e.stopPropagation();
       const target = lienzoRef.current.objects.find((o) => o.id === id);
       if (!target || target.locked) return;
-      setSelectedId(id);
+      setSingleSelectedId(id);
       dragState.current = {
         kind: 'obj-resize',
         startX: e.clientX,
@@ -1286,16 +1562,28 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     };
 
     const handleCanvasPointerDown = (e: React.PointerEvent) => {
-      if (e.button === 1) {
-        e.preventDefault();
+      if (e.button === 1 || tool === 'pan' || spacePanRef.current || readOnly) {
+        if (e.button === 1) e.preventDefault();
         setIsPanning(true);
-        e.currentTarget.setPointerCapture?.(e.pointerId);
+        try {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Ignorar
+        }
+        if (e.button !== 1) {
+          setSelectedConnectorId(null);
+          setConnectorPopupPos(null);
+          setActiveCommentId(null);
+          setPendingCommentPin(null);
+          setSpacesOpen(false);
+        }
         dragState.current = {
           kind: 'pan',
           startX: e.clientX,
           startY: e.clientY,
           origX: viewportRef.current.x,
           origY: viewportRef.current.y,
+          pointerId: e.pointerId,
         };
         return;
       }
@@ -1331,7 +1619,6 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         return;
       }
 
-      setSelectedId(null);
       setSelectedConnectorId(null);
       setConnectorPopupPos(null);
       setActiveCommentId(null);
@@ -1340,12 +1627,44 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       if (activeDrawer !== 'comments') {
         setActiveDrawer(null);
       }
+
+      // D3.1 + R2-O3-1: En modo Seleccionar con botón izquierdo, iniciar ventana de selección (marquee)
+      if (tool === 'select' && e.button === 0) {
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (rect) {
+          const vp = viewportRef.current;
+          const startWorldX = (e.clientX - rect.left - vp.x) / vp.zoom;
+          const startWorldY = (e.clientY - rect.top - vp.y) / vp.zoom;
+          try {
+            canvasRef.current?.setPointerCapture?.(e.pointerId);
+          } catch {
+            // Ignorar
+          }
+          dragState.current = {
+            kind: 'marquee',
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: startWorldX,
+            origY: startWorldY,
+            startWorldX,
+            startWorldY,
+            pointerId: e.pointerId,
+            additive: e.shiftKey,
+            baseSelection: selectedIdsRef.current,
+            marqueeActive: false,
+          };
+          return;
+        }
+      }
+
+      setSelectedIds([]);
       dragState.current = {
         kind: 'pan',
         startX: e.clientX,
         startY: e.clientY,
         origX: viewportRef.current.x,
         origY: viewportRef.current.y,
+        pointerId: e.pointerId,
       };
     };
 
@@ -1363,12 +1682,43 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         };
         viewportRef.current = nextVp;
         setViewport(nextVp);
+      } else if (st.kind === 'marquee') {
+        const dist = Math.hypot(e.clientX - st.startX, e.clientY - st.startY);
+        if (!st.marqueeActive && dist <= 4) return;
+        if (!st.marqueeActive) {
+          st.marqueeActive = true;
+          setSelectedConnectorId(null);
+          setConnectorPopupPos(null);
+          setActiveCommentId(null);
+          setPendingCommentPin(null);
+          setSpacesOpen(false);
+          if (activeDrawer !== 'comments') {
+            setActiveDrawer(null);
+          }
+        }
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const vp = viewportRef.current;
+        const worldX = (e.clientX - rect.left - vp.x) / vp.zoom;
+        const worldY = (e.clientY - rect.top - vp.y) / vp.zoom;
+        const nextRect: MarqueeRect = {
+          x1: st.startWorldX ?? st.origX,
+          y1: st.startWorldY ?? st.origY,
+          x2: worldX,
+          y2: worldY,
+        };
+        st.lastMarqueeRect = nextRect;
+        setMarqueeRect(nextRect);
       } else if (st.kind === 'obj' && st.objId) {
         const dx = Math.round((e.clientX - st.startX) / viewportRef.current.zoom);
         const dy = Math.round((e.clientY - st.startY) / viewportRef.current.zoom);
         st.lastDx = dx;
         st.lastDy = dy;
-        const ids = new Set<string>([st.objId, ...(st.contained || []).map((c) => c.id)]);
+        const ids = new Set<string>(
+          st.moveIds && st.moveIds.length > 0
+            ? st.moveIds
+            : [st.objId, ...(st.contained || []).map((c) => c.id)]
+        );
         setDragOffset({ ids, dx, dy });
       } else if (st.kind === 'obj-resize' && st.objId) {
         const dx = (e.clientX - st.startX) / viewportRef.current.zoom;
@@ -1436,15 +1786,44 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       if (!st) return;
       dragState.current = null;
       setIsPanning(false);
+      if (st.pointerId !== undefined) {
+        try {
+          canvasRef.current?.releasePointerCapture?.(st.pointerId);
+        } catch {
+          // Ignorar
+        }
+      }
 
       if (st.kind === 'pan') {
         onViewportCommit?.({ ...viewportRef.current });
+      } else if (st.kind === 'marquee') {
+        setMarqueeRect(null);
+        if (!st.marqueeActive) {
+          if (st.fallbackClickObjectId) {
+            setSelectedIds([st.fallbackClickObjectId]);
+          } else if (!st.additive) {
+            setSelectedIds([]);
+          }
+          return;
+        }
+        if (st.lastMarqueeRect) {
+          const picked = selectObjectsInMarquee(lienzoRef.current.objects, st.lastMarqueeRect);
+          if (st.additive) {
+            const merged = Array.from(new Set([...(st.baseSelection ?? []), ...picked]));
+            setSelectedIds(merged);
+          } else {
+            setSelectedIds(picked);
+          }
+        }
       } else if (st.kind === 'obj' && st.objId) {
         const dx = st.lastDx || 0;
         const dy = st.lastDy || 0;
         setDragOffset(null);
         if (dx !== 0 || dy !== 0) {
-          const ids = [st.objId, ...(st.contained || []).map((c) => c.id)];
+          const ids =
+            st.moveIds && st.moveIds.length > 0
+              ? st.moveIds
+              : [st.objId, ...(st.contained || []).map((c) => c.id)];
           dispatchCommand({ type: 'moveObjects', ids, dx, dy });
         }
       } else if (st.kind === 'obj-resize' && st.objId) {
@@ -1606,14 +1985,34 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
             setConnectFromId(null);
             return;
           }
-          if (selectedId) {
+          if (selectedIdsRef.current.length > 0) {
             e.preventDefault();
-            setSelectedId(null);
+            setSelectedIds([]);
           }
           return;
         }
 
         if (isEditingText) return;
+
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          const selectable = lienzoRef.current.objects
+            .filter((o) => !o.locked)
+            .map((o) => o.id);
+          setSelectedIds(selectable);
+          if (selectable.length > 0) {
+            showToast(tm('multi.toast.selectedAll', { count: selectable.length }));
+          }
+          return;
+        }
+
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'd' && !readOnly) {
+          if (selectedIdsRef.current.length > 0) {
+            e.preventDefault();
+            handleDuplicateSelection();
+          }
+          return;
+        }
 
         if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
           e.preventDefault();
@@ -1630,15 +2029,15 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           return;
         }
 
-        if (e.key === 'Delete' && !readOnly) {
+        if ((e.key === 'Delete' || e.key === 'Backspace') && !readOnly) {
           if (selectedConnectorId) {
             e.preventDefault();
             handleDeleteConnector(selectedConnectorId);
             return;
           }
-          if (selectedId) {
+          if (selectedIdsRef.current.length > 0) {
             e.preventDefault();
-            handleDeleteObject(selectedId);
+            handleDeleteSelection();
           }
         }
       };
@@ -1648,9 +2047,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     }, [
       handleUndo,
       handleRedo,
-      handleDeleteObject,
+      handleDuplicateSelection,
+      handleDeleteSelection,
       handleDeleteConnector,
-      selectedId,
       selectedConnectorId,
       readOnly,
       templatesModalOpen,
@@ -1660,6 +2059,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       connectFromId,
       pendingCommentPin,
       activeCommentId,
+      showToast,
     ]);
 
     // Comentarios con pines anclados a objetos o coordenadas (Etapa 6c — H1 Undo/Redo)
@@ -1908,7 +2308,23 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       );
     }, [lienzo.objects, lienzo.connectors, hilo, allWeaves, globalCardLabels, cardLabels]);
 
-    const selectedObj = lienzo.objects.find((o) => o.id === selectedId) || null;
+    const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+    const selectedObjects = useMemo(
+      () => lienzo.objects.filter((o) => selectedIdSet.has(o.id)),
+      [lienzo.objects, selectedIdSet]
+    );
+    const selectedObj = selectedObjects.length === 1 ? selectedObjects[0] : null;
+    const multiSelectionBounds = useMemo(() => {
+      if (selectedIdSet.size < 2) return null;
+      const renderedSelected = renderedObjects.filter((o) => selectedIdSet.has(o.id));
+      return getSelectionBounds(renderedSelected);
+    }, [renderedObjects, selectedIdSet]);
+    const multiInternalConnectorCount = useMemo(() => {
+      if (selectedIdSet.size < 2) return 0;
+      return lienzo.connectors.filter(
+        (c) => selectedIdSet.has(c.fromId) && selectedIdSet.has(c.toId)
+      ).length;
+    }, [lienzo.connectors, selectedIdSet]);
     const selectedConnector =
       lienzo.connectors.find((c) => c.id === selectedConnectorId) || null;
 
@@ -1920,8 +2336,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         const to = byId.get(c.toId);
         if (!from || !to) continue;
         const evalSt = c.kind === 'nudo' ? nudoEval?.connectorStates[c.id] : undefined;
+        // O3-M1.4: evaluar relación sobre todo selectedIdSet (soporta multiselección)
         const isRelatedToSelection =
-          selectedId !== null && (c.fromId === selectedId || c.toId === selectedId);
+          selectedIdSet.size > 0 && (selectedIdSet.has(c.fromId) || selectedIdSet.has(c.toId));
         list.push({
           id: c.id,
           fromRect: { x: from.x, y: from.y, width: from.width, height: from.height },
@@ -1946,7 +2363,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         });
       }
       return list;
-    }, [lienzo.connectors, renderedObjects, nudoEval, dimNudoCables, selectedId]);
+    }, [lienzo.connectors, renderedObjects, nudoEval, dimNudoCables, selectedIdSet]);
 
     return (
       <FlushRegistryProvider value={flushRegistryValue}>
@@ -1968,7 +2385,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 ? 'grabbing'
                 : tool === 'comment'
                   ? 'crosshair'
-                  : tool === 'pan'
+                  : tool === 'pan' || isSpacePan || readOnly
                   ? 'grab'
                   : tool === 'draw'
                     ? 'crosshair'
@@ -2107,7 +2524,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     handleDeleteConnector(connId);
                     return;
                   }
-                  setSelectedId(null);
+                  setSelectedIds([]);
                   setSelectedConnectorId(connId);
                   setConnectorPopupPos(clientPos);
                 }}
@@ -2193,10 +2610,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                   >
                     <CanvasObjectView
                       obj={obj}
-                      selected={selectedId === obj.id}
+                      selected={selectedIdSet.has(obj.id)}
                       readOnly={readOnly}
                       onPointerDown={handleObjectPointerDown}
-                      onResizeStart={handleObjectResizeStart}
+                      onResizeStart={
+                        selectedIds.length <= 1 ? handleObjectResizeStart : undefined
+                      }
                       onUpdate={handleUpdateObject}
                       renderLiveBlock={resolvedLiveBlockRenderer}
                       hiloNodes={hilo?.nodes}
@@ -2207,11 +2626,40 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       nudoEval={nudoEval}
                       onUpdateCard={onUpdateCard}
                       onNavigateToHilo={onNavigateToHilo}
-                      onSelectObject={(targetId) => setSelectedId(targetId)}
+                      onSelectObject={(targetId) => setSingleSelectedId(targetId)}
                       onApplyNudoActions={onApplyNudoActions}
                     />
                   </ErrorBoundary>
                 ))}
+
+              {/* Ola 3: Marco envolvente de multiselección (2+ objetos) */}
+              {multiSelectionBounds && (
+                <div
+                  className="multi-selection-bounds"
+                  style={{
+                    left: multiSelectionBounds.x - 6,
+                    top: multiSelectionBounds.y - 6,
+                    width: multiSelectionBounds.width + 12,
+                    height: multiSelectionBounds.height + 12,
+                  }}
+                />
+              )}
+
+              {/* Ola 3: Ventana de selección (marquee) en coordenadas de mundo */}
+              {marqueeRect && (() => {
+                const box = normalizeMarqueeRect(marqueeRect);
+                return (
+                  <div
+                    className="marquee-selection-box"
+                    style={{
+                      left: box.left,
+                      top: box.top,
+                      width: Math.max(1, box.width),
+                      height: Math.max(1, box.height),
+                    }}
+                  />
+                );
+              })()}
 
               {/* Capa de pines de comentarios anclados a objetos o coordenadas (Etapa 6c) */}
               <CommentPinLayer
@@ -2544,7 +2992,20 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                           type="button"
                           className="tool-btn primary-fill"
                           onClick={() => {
-                            const firstCard = hilo.nodes.find((n) => n.kind !== 'widget');
+                            let targetHilo = hilo;
+                            let firstCard = hilo.nodes.find((n) => n.kind !== 'widget');
+                            if (!firstCard && allWeaves && allWeaves.length > 0) {
+                              const picked = pickFallbackHiloInScope(
+                                hilo,
+                                allWeaves,
+                                folders ?? [],
+                                (w) => w.nodes.some((n) => n.kind !== 'widget')
+                              );
+                              if (picked) {
+                                targetHilo = picked;
+                                firstCard = picked.nodes.find((n) => n.kind !== 'widget');
+                              }
+                            }
                             if (!firstCard) {
                               showToast(t('lienzo.toast.noCardsToLink'));
                               return;
@@ -2552,7 +3013,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                             addObject('hilo-card', {
                               title: firstCard.title,
                               targetCardId: firstCard.id,
-                              sourceHiloId: hilo.id,
+                              sourceHiloId: targetHilo.id,
                               width: 280,
                               height: 190,
                             });
@@ -2563,10 +3024,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                         </button>
                         <button
                           type="button"
-                          className="tool-btn primary-fill full"
+                          className="tool-btn primary-fill"
                           onClick={() => {
                             const other =
-                              (allWeaves ?? []).find((w) => w.id !== hilo.id && !w.trashed) ?? hilo;
+                              (allWeaves &&
+                                pickFallbackHiloInScope(hilo, allWeaves, folders ?? [])) ??
+                              hilo;
                             addObject('hilo-ref', {
                               title: other.title,
                               targetHiloId: other.id,
@@ -3168,6 +3631,22 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
               )}
             </div>
 
+            {/* Right-Side Multi-Selection Batch Inspector (Ola 3) */}
+            {selectedObjects.length >= 2 && !focusMode && !activeDrawer && (
+              <MultiSelectionPanel
+                selectedObjects={selectedObjects}
+                internalConnectorCount={multiInternalConnectorCount}
+                readOnly={readOnly}
+                onAlign={handleAlignSelection}
+                onDistribute={handleDistributeSelection}
+                onBatchColor={handleBatchColorSelection}
+                onToggleLockAll={handleToggleLockSelection}
+                onDuplicateGroup={handleDuplicateSelection}
+                onDeleteGroup={handleDeleteSelection}
+                onClose={() => setSelectedIds([])}
+              />
+            )}
+
             {/* Right-Side Object Properties Inspector */}
             {selectedObj && !focusMode && !activeDrawer && (
               <PropertiesPanel
@@ -3177,6 +3656,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 hiloNodes={hilo?.nodes}
                 allWeaves={allWeaves}
                 currentHiloId={hilo?.id}
+                currentHilo={hilo}
+                folders={folders}
+                projects={projects}
                 onPromoteToCard={onPromoteToCard ? handlePromoteObject : undefined}
                 onSaveToPocket={onSaveToPocket ? handleSaveObjectToPocket : undefined}
                 onUpdate={handleUpdateObject}
@@ -3205,7 +3687,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     });
                   }
                 }}
-                onClose={() => setSelectedId(null)}
+                onClose={() => setSelectedIds([])}
               />
             )}
 
@@ -3243,9 +3725,19 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     classification: nudoCls,
                     evalState: nudoEval?.connectorStates[selectedConnector.id],
                     ruleResult: nudoEval?.ruleResults[selectedConnector.id],
+                    sourceCatalog: fromObj ? nudoEval?.sourceColumnsByObjectId[fromObj.id] : undefined,
+                    targetCatalog: toObj ? nudoEval?.sourceColumnsByObjectId[toObj.id] : undefined,
+                    targetObject: toObj,
                     onUpdateNudo: (nextNudo) =>
                       handlePatchConnector(selectedConnector.id, { kind: 'nudo', nudo: nextNudo }),
                     onApplyActions: onApplyNudoActions,
+                    onFocusTarget: (targetId) => {
+                      setSelectedConnectorId(null);
+                      setConnectorPopupPos(null);
+                      setFocusMode(false);
+                      setActiveDrawer(null);
+                      setSingleSelectedId(targetId);
+                    },
                   }}
                   onActivateNudo={() => {
                     if (!fromObj || !toObj) return;
@@ -3409,7 +3901,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                               })),
                             ],
                           });
-                          setSelectedId(built.objects[0].id);
+                          setSingleSelectedId(built.objects[0].id);
                         }
                         setTemplatesModalOpen(false);
                         showToast(t('templates.insertedToast', { title: templateTitle }));

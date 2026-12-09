@@ -221,7 +221,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
     hilos: [
       {
         slotKey: 's1',
-        title: 'Finanzas de Empresa: P&L y Flujo de Caja',
+        title: 'Finanzas de Empresa: Ingresos, Egresos y Caja',
         description: 'Ingresos por honorarios, gastos operativos de estructura y resultado mensual.',
         templateId: 'ops-company-pnl-cashflow',
       },
@@ -248,7 +248,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
         buildCustomHilo: (_mode, slotIdMap, slotLabelsByKey) =>
           buildExecutivePanelPayload(
             [
-              { slotKey: 's1', title: 'P&L y Flujo de Caja' },
+              { slotKey: 's1', title: 'Ingresos y Caja' },
               { slotKey: 's2', title: 'Facturación y Cobros' },
               { slotKey: 's3', title: 'Capacidad y Equipo' },
             ],
@@ -256,7 +256,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
               {
                 kind: 'hilo-view',
                 id: 'p2-exec-pnl',
-                title: 'Movimientos P&L y Flujo de Caja (Vivo)',
+                title: 'Movimientos de Ingresos, Egresos y Caja (Vivo)',
                 sourceSlotKey: 's1',
                 viewKind: 'table',
                 visibleColumns: ['Tipo Movimiento', 'Categoría', 'Presupuesto', 'Real', 'Moneda'],
@@ -310,7 +310,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
               top: {
                 kind: 'nudo-rollup',
                 id: 'p2-exec-nudo-rollup',
-                title: 'Resultado Neto P&L por Moneda',
+                title: 'Resultado Neto por Moneda',
                 config: {
                   autoGroupCurrency: true,
                   metrics: [
@@ -345,7 +345,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     },
                   ],
                 },
-                cables: [{ fromObjectId: 'p2-exec-pnl', label: 'Flujo P&L' }],
+                cables: [{ fromObjectId: 'p2-exec-pnl', label: 'Flujo de Caja' }],
               },
               bottom: {
                 kind: 'nudo-alerts',
@@ -383,7 +383,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
               bottomStrip: {
                 kind: 'guide',
                 id: 'p2-exec-guide',
-                text: 'Guía de Nudos en este Panel: • Resultado Neto P&L separa Ingresos y Egresos por Moneda mediante filtros por métrica. • Gráfico Presupuesto vs. Real admite cambiar entre USD y $ARS en vivo. • Gráfico de Capacidad compara Horas Asignadas vs. Capacidad Máx. • Alertas combina 2 Hilos: detecta sobrecarga horaria (46 > 40 hs) y permite elevar a prioridad Alta los cobros próximos con ⚡ Aplicar.',
+                text: 'Guía de Nudos en este Panel: • Resultado Neto separa Ingresos y Egresos por Moneda mediante filtros por métrica. • Gráfico Presupuesto vs. Real admite cambiar entre USD y $ARS en vivo. • Gráfico de Capacidad compara Horas Asignadas vs. Capacidad Máx. • Alertas combina 2 Hilos: detecta sobrecarga horaria (46 > 40 hs) y permite elevar a prioridad Alta los cobros próximos con ⚡ Aplicar.',
               },
             }
           ),

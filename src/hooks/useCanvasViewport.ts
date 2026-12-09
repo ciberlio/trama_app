@@ -180,9 +180,24 @@ export function useCanvasViewport({
     [clampZoom, commit]
   );
 
-  const resetViewport = useCallback(() => {
-    commit({ x: 40, y: 40, zoom: 1 });
-  }, [commit]);
+  const resetViewport = useCallback(
+    (next?: LienzoViewport) => {
+      // O4-M2.1: cancelar timer pendiente de 180 ms y pan activo al cambiar de Proyecto
+      if (wheelCommitTimerRef.current) {
+        clearTimeout(wheelCommitTimerRef.current);
+        wheelCommitTimerRef.current = null;
+      }
+      panOriginRef.current = null;
+      setIsPanning(false);
+      if (next) {
+        viewportRef.current = { ...next };
+        setViewport({ ...next });
+      } else {
+        commit({ x: 40, y: 40, zoom: 1 });
+      }
+    },
+    [commit]
+  );
 
   const fitToBounds = useCallback(
     (bounds: CanvasBounds, containerWidth: number, containerHeight: number, padding = 64) => {

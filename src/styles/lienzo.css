@@ -1730,6 +1730,47 @@
       background: #d97706;
       color: #ffffff;
     }
+
+    /* Ola 3: Ventana de selección (marquee) y marco envolvente de multiselección */
+    & .marquee-selection-box {
+      position: absolute;
+      border: 1.5px dashed var(--action-primary-bg, #ee7c2b);
+      background: rgba(238, 124, 43, 0.12);
+      border-radius: 6px;
+      pointer-events: none;
+      z-index: 45;
+    }
+
+    & .multi-selection-bounds {
+      position: absolute;
+      border: 1.5px dashed rgba(42, 157, 143, 0.78);
+      background: rgba(42, 157, 143, 0.04);
+      border-radius: 10px;
+      pointer-events: none;
+      z-index: 40;
+    }
+
+    & .multi-align-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+
+    & .multi-align-grid .tool-btn {
+      justify-content: center;
+      padding: 6px 4px;
+    }
+
+    & .multi-locked-banner {
+      padding: 6px 8px;
+      border-radius: var(--radius-sm);
+      background: rgba(217, 119, 6, 0.12);
+      border: 1px solid rgba(217, 119, 6, 0.32);
+      color: #9a5404;
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
   }
 
   @media (max-width: 780px) {

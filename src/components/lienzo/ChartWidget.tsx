@@ -5,7 +5,13 @@ import { tn } from '../../i18n/nudosEs';
 import type { ChartBindingMode, LienzoObject } from '../../types/lienzo';
 import { computeBoundChartData, resolveChartBindingSource } from '../../utils/chartBinding';
 import type { NudoChartEvalResult } from '../../utils/nudoEngine';
+import { formatEsArNumber } from '../../utils/numberFormat';
 import { DESERT_DUNE_CHART_COLORS } from '../../utils/paletteRemap';
+
+function formatAxisLabel(raw: string, maxChars: number = 14): string {
+  const trimmed = raw.trim();
+  return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars)}…` : trimmed;
+}
 
 interface ChartWidgetProps {
   obj: LienzoObject;
@@ -96,19 +102,25 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
   };
 
   const renderSvg = () => {
+    const shouldRotateAxis = data.length > 4 || data.some((d) => d.label.length > 7);
+
     if (kind === 'bar' || kind === 'stacked') {
-      const w = 320;
-      const h = 160;
-      const slot = w / data.length;
-      const barW = Math.min(42, slot * 0.56);
+      const w = shouldRotateAxis ? 340 : 320;
+      const h = shouldRotateAxis ? 192 : 160;
+      const plotLeft = shouldRotateAxis ? 38 : 0;
+      const plotW = shouldRotateAxis ? 290 : w;
+      const slot = plotW / Math.max(1, data.length);
+      const barW = Math.min(shouldRotateAxis ? 40 : 42, slot * 0.56);
       return (
         <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: '100%', display: 'block' }}>
           {data.map((d, i) => {
-            const x = i * slot + (slot - barW) / 2;
+            const x = plotLeft + i * slot + (slot - barW) / 2;
             const h1 = (d.value / maxVal) * 116;
             const h2 = kind === 'stacked' ? ((d.value2 || 0) / maxVal) * 116 : 0;
             const y1 = 132 - h1;
             const y2 = y1 - h2;
+            const centerX = x + barW / 2;
+            const rotX = centerX + 4;
             return (
               <g key={i}>
                 <rect
@@ -118,13 +130,32 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
                   height={h1}
                   rx={4}
                   fill={DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length]}
-                />
+                >
+                  <title>{`${d.label}: ${formatEsArNumber(d.value)}`}</title>
+                </rect>
                 {kind === 'stacked' && h2 > 0 && (
-                  <rect x={x} y={y2} width={barW} height={h2} rx={4} fill="#726a95" opacity={0.88} />
+                  <rect x={x} y={y2} width={barW} height={h2} rx={4} fill="#726a95" opacity={0.88}>
+                    <title>{`${d.label}: ${formatEsArNumber(d.value2 ?? 0)}`}</title>
+                  </rect>
                 )}
-                <text x={x + barW / 2} y={148} textAnchor="middle" fill="#756357" fontSize="10">
-                  {d.label}
-                </text>
+                {shouldRotateAxis ? (
+                  <text
+                    x={rotX}
+                    y={142}
+                    textAnchor="end"
+                    transform={`rotate(-25, ${rotX}, 142)`}
+                    fill="#756357"
+                    fontSize="9.2"
+                  >
+                    {formatAxisLabel(d.label, 14)}
+                    <title>{d.label}</title>
+                  </text>
+                ) : (
+                  <text x={centerX} y={148} textAnchor="middle" fill="#756357" fontSize="10">
+                    {formatAxisLabel(d.label, 14)}
+                    <title>{d.label}</title>
+                  </text>
+                )}
               </g>
             );
           })}
@@ -133,28 +164,40 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
     }
 
     if (kind === 'line' || kind === 'area') {
-      const w = 320;
-      const h = 160;
-      const step = data.length > 1 ? 260 / (data.length - 1) : 0;
+      const w = shouldRotateAxis ? 340 : 320;
+      const h = shouldRotateAxis ? 192 : 160;
+      const plotLeft = shouldRotateAxis ? 58 : 30;
+      const plotRight = shouldRotateAxis ? 326 : 290;
+      const step = data.length > 1 ? (plotRight - plotLeft) / (data.length - 1) : 0;
       const pts = data.map((d, i) => ({
-        x: 30 + i * step,
+        x: plotLeft + i * step,
         y: 130 - (d.value / maxVal) * 105,
         label: d.label,
+        value: d.value,
       }));
       const lineStr = pts.map((p) => `${p.x},${p.y}`).join(' ');
-      const areaStr = `30,130 ${lineStr} ${pts[pts.length - 1]?.x || 30},130`;
+      const areaStr = `${plotLeft},130 ${lineStr} ${pts[pts.length - 1]?.x || plotLeft},130`;
       const pts2 = hasSecondSeries
         ? data.map((d, i) => ({
-            x: 30 + i * step,
+            x: plotLeft + i * step,
             y: 130 - ((d.value2 ?? 0) / maxVal) * 105,
+            label: d.label,
+            value: d.value2 ?? 0,
           }))
         : [];
       const lineStr2 = pts2.map((p) => `${p.x},${p.y}`).join(' ');
       const areaStr2 =
-        pts2.length > 0 ? `30,130 ${lineStr2} ${pts2[pts2.length - 1]?.x || 30},130` : '';
+        pts2.length > 0 ? `${plotLeft},130 ${lineStr2} ${pts2[pts2.length - 1]?.x || plotLeft},130` : '';
       return (
         <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: '100%', display: 'block' }}>
-          <line x1="24" y1="130" x2="296" y2="130" stroke="#e2cfb0" strokeWidth="1.2" />
+          <line
+            x1={plotLeft - 6}
+            y1="130"
+            x2={plotRight + 6}
+            y2="130"
+            stroke="#e2cfb0"
+            strokeWidth="1.2"
+          />
           {kind === 'area' && <polygon points={areaStr} fill="#ee7c2b" opacity="0.2" />}
           {kind === 'area' && hasSecondSeries && areaStr2 && (
             <polygon points={areaStr2} fill="#2a9d8f" opacity="0.16" />
@@ -163,21 +206,41 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
           {hasSecondSeries && lineStr2 && (
             <polyline fill="none" stroke="#2a9d8f" strokeWidth="2.5" points={lineStr2} />
           )}
-          {pts.map((p, i) => (
-            <g key={i}>
-              <circle
-                cx={p.x}
-                cy={p.y}
-                r="4"
-                fill={hasSecondSeries ? '#ee7c2b' : '#2a9d8f'}
-                stroke="#fffaf2"
-                strokeWidth="1.2"
-              />
-              <text x={p.x} y="148" textAnchor="middle" fill="#756357" fontSize="10">
-                {p.label}
-              </text>
-            </g>
-          ))}
+          {pts.map((p, i) => {
+            const rotX = p.x + 4;
+            return (
+              <g key={i}>
+                <circle
+                  cx={p.x}
+                  cy={p.y}
+                  r="4"
+                  fill={hasSecondSeries ? '#ee7c2b' : '#2a9d8f'}
+                  stroke="#fffaf2"
+                  strokeWidth="1.2"
+                >
+                  <title>{`${p.label}: ${formatEsArNumber(p.value)}`}</title>
+                </circle>
+                {shouldRotateAxis ? (
+                  <text
+                    x={rotX}
+                    y={142}
+                    textAnchor="end"
+                    transform={`rotate(-25, ${rotX}, 142)`}
+                    fill="#756357"
+                    fontSize="9.2"
+                  >
+                    {formatAxisLabel(p.label, 14)}
+                    <title>{p.label}</title>
+                  </text>
+                ) : (
+                  <text x={p.x} y="148" textAnchor="middle" fill="#756357" fontSize="10">
+                    {formatAxisLabel(p.label, 14)}
+                    <title>{p.label}</title>
+                  </text>
+                )}
+              </g>
+            );
+          })}
           {hasSecondSeries &&
             pts2.map((p, i) => (
               <circle
@@ -188,7 +251,9 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
                 fill="#2a9d8f"
                 stroke="#fffaf2"
                 strokeWidth="1.2"
-              />
+              >
+                <title>{`${p.label}: ${formatEsArNumber(p.value)}`}</title>
+              </circle>
             ))}
         </svg>
       );
@@ -223,8 +288,9 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
           {kind === 'donut' && (
             <>
               <circle cx={cx} cy={cy} r={34} fill="#fffaf2" />
-              <text x={cx} y={cy + 4} textAnchor="middle" fill="#463f39" fontSize="13" fontWeight="700">
-                {total}
+              <text x={cx} y={cy + 4} textAnchor="middle" fill="#463f39" fontSize="11.5" fontWeight="700">
+                {formatEsArNumber(total)}
+                <title>{formatEsArNumber(total)}</title>
               </text>
             </>
           )}
@@ -236,8 +302,9 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
                 rx="2"
                 fill={DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length]}
               />
-              <text x="16" y="9" fill="#463f39" fontSize="10.5">
-                {d.label}: {d.value}
+              <text x="16" y="9" fill="#463f39" fontSize="10">
+                {formatAxisLabel(d.label, 16)}: {formatEsArNumber(d.value)}
+                <title>{`${d.label}: ${formatEsArNumber(d.value)}`}</title>
               </text>
             </g>
           ))}
@@ -334,7 +401,7 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
                   }}
                 >
                   <span>{d.label}</span>
-                  <span>{d.value}</span>
+                  <span>{formatEsArNumber(d.value)}</span>
                 </div>
               </div>
             );

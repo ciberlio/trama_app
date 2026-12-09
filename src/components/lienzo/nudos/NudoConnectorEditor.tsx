@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { tn } from '../../../i18n/nudosEs';
+import type { LienzoObject } from '../../../types/lienzo';
 import type {
   NudoConfig,
   NudoFilterOperator,
@@ -11,6 +12,7 @@ import type {
 } from '../../../types/nudos';
 import { newId } from '../../../utils/ids';
 import type {
+  NudoColumnCatalog,
   NudoConnectionClassification,
   NudoConnectorEvalState,
   NudoRuleConnectorResult,
@@ -21,8 +23,89 @@ export interface NudoPopoverContext {
   classification: NudoConnectionClassification;
   evalState?: NudoConnectorEvalState;
   ruleResult?: NudoRuleConnectorResult;
+  sourceCatalog?: NudoColumnCatalog;
+  targetCatalog?: NudoColumnCatalog;
+  targetObject?: LienzoObject;
   onUpdateNudo: (nextNudo: NudoConfig) => void;
   onApplyActions?: (actions: ResolvedNudoAction[]) => void;
+  onFocusTarget?: (targetId: string) => void;
+}
+
+const NATIVE_CARD_FIELDS: { value: string; label: string }[] = [
+  { value: 'title', label: 'Título' },
+  { value: 'status', label: 'Estado' },
+  { value: 'priority', label: 'Prioridad' },
+  { value: 'label', label: 'Etiqueta' },
+  { value: 'dueDate', label: 'Vencimiento' },
+];
+
+function summarizeTargetUsage(targetObj?: LienzoObject): { heading: string; details: string[] } | null {
+  if (!targetObj) return null;
+  const title = targetObj.title || targetObj.type;
+  if (targetObj.type === 'chart') {
+    const cfg = targetObj.chartNudoConfig;
+    const axis = cfg?.groupBy || 'sourceHilo';
+    const axisLabel =
+      axis === 'sourceHilo'
+        ? 'Hilo origen'
+        : axis === 'status'
+          ? 'Estado'
+          : axis === 'priority'
+            ? 'Prioridad'
+            : axis === 'label'
+              ? 'Etiqueta'
+              : axis;
+    const op = cfg?.valueOp ?? 'count';
+    const series =
+      op === 'count'
+        ? 'Conteo'
+        : `${op === 'avg' ? 'Promedio' : 'Suma'}(${[cfg?.valueColumn, cfg?.value2Column].filter(Boolean).join(', ') || 'sin columna'})`;
+    const details = [`Eje: ${axisLabel} · ${series}`];
+    if (cfg?.currencyFilter) details.push(`Moneda activa: ${cfg.currencyFilter}`);
+    return { heading: `Gráfico · ${title}`, details };
+  }
+  if (targetObj.type === 'nudo-rollup') {
+    const cfg = targetObj.nudoRollupConfig;
+    const groupLabel =
+      cfg?.groupByColumn && cfg.groupByColumn.trim()
+        ? cfg.groupByColumn
+        : cfg?.autoGroupCurrency === false || cfg?.groupByColumn === ''
+          ? 'General'
+          : 'Por Moneda';
+    const cols = Array.from(
+      new Set(
+        (cfg?.metrics ?? [])
+          .flatMap((m) => [m.column, m.columnB])
+          .filter((c): c is string => Boolean(c && c.trim()))
+      )
+    );
+    return {
+      heading: `Cuadro Resumen · ${title}`,
+      details: [
+        `Agrupación: ${groupLabel} · ${(cfg?.metrics ?? []).length} métricas`,
+        cols.length > 0 ? `Columnas: ${cols.slice(0, 4).join(', ')}${cols.length > 4 ? '…' : ''}` : 'Sin columnas numéricas asignadas',
+      ],
+    };
+  }
+  if (targetObj.type === 'nudo-table') {
+    const cols = targetObj.nudoTableConfig?.visibleColumns ?? [];
+    return {
+      heading: `Tabla Maestra · ${title}`,
+      details: [cols.length > 0 ? `Columnas: ${cols.join(', ')}` : 'Columnas: detección automática'],
+    };
+  }
+  if (targetObj.type === 'nudo-alerts') {
+    const rules = targetObj.nudoAlertsConfig?.rules ?? [];
+    return {
+      heading: `Alertas · ${title}`,
+      details: [
+        rules.length > 0
+          ? `${rules.length} reglas: ${rules.map((r) => r.label).slice(0, 2).join(', ')}${rules.length > 2 ? '…' : ''}`
+          : 'Sin reglas configuradas',
+      ],
+    };
+  }
+  return null;
 }
 
 const FILTER_OPS: { id: NudoFilterOperator; label: string; needsValue: boolean }[] = [
@@ -40,11 +123,39 @@ const FILTER_OPS: { id: NudoFilterOperator; label: string; needsValue: boolean }
 ];
 
 export const NudoConnectorEditor: React.FC<{ ctx: NudoPopoverContext }> = ({ ctx }) => {
-  const { nudo, classification, evalState, ruleResult, onUpdateNudo, onApplyActions } = ctx;
+  const {
+    nudo,
+    classification,
+    evalState,
+    ruleResult,
+    sourceCatalog,
+    targetCatalog,
+    targetObject,
+    onUpdateNudo,
+    onApplyActions,
+    onFocusTarget,
+  } = ctx;
   const [aliasFrom, setAliasFrom] = useState('');
   const [aliasTo, setAliasTo] = useState('');
+  const [aliasEditorOpen, setAliasEditorOpen] = useState(false);
+  const datalistUid = useId();
+  const aliasDestListId = `nudo-alias-dest-${datalistUid}`;
+  const propDestListId = `nudo-prop-dest-${datalistUid}`;
 
   if (!nudo) return null;
+
+  const sourceCols = sourceCatalog?.allColumns ?? [];
+  const targetCols = targetCatalog?.allColumns ?? [];
+  const hasCardSource = sourceCatalog ? sourceCatalog.hasCardSource : true;
+  const targetColsLower = new Set(targetCols.map((c) => c.toLowerCase()));
+  const commonMatchCols = sourceCols.filter((c) => targetColsLower.has(c.toLowerCase()));
+  const otherMatchCols = Array.from(
+    new Set([
+      ...sourceCols.filter((c) => !targetColsLower.has(c.toLowerCase())),
+      ...targetCols.filter((c) => !commonMatchCols.some((m) => m.toLowerCase() === c.toLowerCase())),
+    ])
+  );
+  const targetUsage = nudo.mode === 'data' ? summarizeTargetUsage(targetObject) : null;
 
   const switchMode = (nextMode: NudoMode) => {
     if (nextMode === nudo.mode || !classification.allowedModes.includes(nextMode)) return;
@@ -72,17 +183,43 @@ export const NudoConnectorEditor: React.FC<{ ctx: NudoPopoverContext }> = ({ ctx
     <div className="space-y-1.5">
       {list.map((f) => {
         const opMeta = FILTER_OPS.find((o) => o.id === f.op);
+        const isNativeVal =
+          hasCardSource && NATIVE_CARD_FIELDS.some((nf) => nf.value === f.field);
+        const isSourceCol = sourceCols.some(
+          (sc) => sc.toLowerCase() === (f.field ?? '').toLowerCase()
+        );
+        const hasCustomField = Boolean(f.field && !isNativeVal && !isSourceCol);
+
         return (
           <div key={f.id} className="flex items-center gap-1">
-            <input
-              type="text"
+            <select
               value={f.field}
               onChange={(e) =>
                 onChange(list.map((item) => (item.id === f.id ? { ...item, field: e.target.value } : item)))
               }
-              placeholder="Campo / Col."
-              className="w-24 px-1.5 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
-            />
+              className="w-28 px-1.5 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
+            >
+              <option value="">Campo…</option>
+              {hasCardSource && (
+                <optgroup label="Campos de tarjeta">
+                  {NATIVE_CARD_FIELDS.map((nf) => (
+                    <option key={nf.value} value={nf.value}>
+                      {nf.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {sourceCols.length > 0 && (
+                <optgroup label="Columnas origen">
+                  {sourceCols.map((sc) => (
+                    <option key={sc} value={sc}>
+                      {sc}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {hasCustomField && <option value={f.field}>{f.field} (actual)</option>}
+            </select>
             <select
               value={f.op}
               onChange={(e) =>
@@ -127,7 +264,15 @@ export const NudoConnectorEditor: React.FC<{ ctx: NudoPopoverContext }> = ({ ctx
       <button
         type="button"
         onClick={() =>
-          onChange([...list, { id: newId('nf'), field: 'status', op: 'neq', value: 'Done' }])
+          onChange([
+            ...list,
+            {
+              id: newId('nf'),
+              field: hasCardSource ? 'status' : (sourceCols[0] ?? ''),
+              op: hasCardSource ? 'neq' : 'isNotEmpty',
+              ...(hasCardSource ? { value: 'Done' } : {}),
+            },
+          ])
         }
         className="px-2 py-1 rounded-lg border border-dashed border-[#cfae82] text-[10.5px] font-semibold text-[#7a6855] hover:bg-black/5"
       >
@@ -186,6 +331,33 @@ export const NudoConnectorEditor: React.FC<{ ctx: NudoPopoverContext }> = ({ ctx
       {/* Editor modo Datos */}
       {nudo.mode === 'data' && (
         <>
+          {targetUsage && targetObject && (
+            <div className="rounded-xl bg-[#f7ebd4]/70 border border-[#e2cfb0] p-2 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-[#7a6855]">
+                  {tn('nudo.editor.targetUsageTitle')}
+                </span>
+                {onFocusTarget && (
+                  <button
+                    type="button"
+                    onClick={() => onFocusTarget(targetObject.id)}
+                    className="px-2 py-0.5 rounded-md bg-[#2a9d8f]/15 border border-[#2a9d8f]/40 text-[#1d786d] text-[10px] font-bold hover:bg-[#2a9d8f]/25 transition-colors"
+                  >
+                    {tn('nudo.editor.editTargetBtn')}
+                  </button>
+                )}
+              </div>
+              <div className="text-[11px] font-semibold text-[#463f39] truncate">
+                {targetUsage.heading}
+              </div>
+              {targetUsage.details.map((line, i) => (
+                <div key={i} className="text-[10.5px] text-[#7a6855] truncate" title={line}>
+                  {line}
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="space-y-1">
             <div className="text-[10.5px] font-bold uppercase tracking-wide text-[#7a6855]">
               {tn('nudo.editor.filtersTitle')}
@@ -198,6 +370,9 @@ export const NudoConnectorEditor: React.FC<{ ctx: NudoPopoverContext }> = ({ ctx
           <div className="space-y-1">
             <div className="text-[10.5px] font-bold uppercase tracking-wide text-[#7a6855]">
               {tn('nudo.editor.aliasesTitle')}
+            </div>
+            <div className="text-[10px] text-[#8a7768] leading-snug">
+              {tn('nudo.editor.aliasesHint')}
             </div>
             {aliases.map(([fromCol, toCol]) => (
               <div key={fromCol} className="flex items-center justify-between gap-1 text-[11px] bg-white border border-[#e2cfb0] rounded-lg px-2 py-1">
@@ -220,41 +395,72 @@ export const NudoConnectorEditor: React.FC<{ ctx: NudoPopoverContext }> = ({ ctx
                 </button>
               </div>
             ))}
-            <div className="flex items-center gap-1">
-              <input
-                type="text"
-                value={aliasFrom}
-                onChange={(e) => setAliasFrom(e.target.value)}
-                placeholder="Col. origen"
-                className="flex-1 min-w-0 px-1.5 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
-              />
-              <span className="text-[#8a7768]">→</span>
-              <input
-                type="text"
-                value={aliasTo}
-                onChange={(e) => setAliasTo(e.target.value)}
-                placeholder="Col. destino"
-                className="flex-1 min-w-0 px-1.5 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
-              />
+            {aliases.length > 0 || aliasEditorOpen ? (
+              <div className="flex items-center gap-1">
+                {sourceCols.length > 0 ? (
+                  <select
+                    value={aliasFrom}
+                    onChange={(e) => setAliasFrom(e.target.value)}
+                    className="flex-1 min-w-0 px-1.5 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
+                  >
+                    <option value="">Col. origen…</option>
+                    {sourceCols.map((sc) => (
+                      <option key={sc} value={sc}>
+                        {sc}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={aliasFrom}
+                    onChange={(e) => setAliasFrom(e.target.value)}
+                    placeholder="Col. origen"
+                    className="flex-1 min-w-0 px-1.5 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
+                  />
+                )}
+                <span className="text-[#8a7768]">→</span>
+                <input
+                  type="text"
+                  list={aliasDestListId}
+                  value={aliasTo}
+                  onChange={(e) => setAliasTo(e.target.value)}
+                  placeholder="Col. destino"
+                  className="flex-1 min-w-0 px-1.5 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
+                />
+                <datalist id={aliasDestListId}>
+                  {targetCols.map((tc) => (
+                    <option key={tc} value={tc} />
+                  ))}
+                </datalist>
+                <button
+                  type="button"
+                  disabled={!aliasFrom.trim() || !aliasTo.trim()}
+                  onClick={() => {
+                    const f = aliasFrom.trim();
+                    const t = aliasTo.trim();
+                    if (!f || !t || f === t) return;
+                    onUpdateNudo({
+                      ...nudo,
+                      columnAliases: { ...(nudo.columnAliases ?? {}), [f]: t },
+                    });
+                    setAliasFrom('');
+                    setAliasTo('');
+                  }}
+                  className="px-2 py-1 rounded-lg bg-[#2a9d8f] text-white text-[10.5px] font-bold disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
-                disabled={!aliasFrom.trim() || !aliasTo.trim()}
-                onClick={() => {
-                  const f = aliasFrom.trim();
-                  const t = aliasTo.trim();
-                  if (!f || !t || f === t) return;
-                  onUpdateNudo({
-                    ...nudo,
-                    columnAliases: { ...(nudo.columnAliases ?? {}), [f]: t },
-                  });
-                  setAliasFrom('');
-                  setAliasTo('');
-                }}
-                className="px-2 py-1 rounded-lg bg-[#2a9d8f] text-white text-[10.5px] font-bold disabled:opacity-40"
+                onClick={() => setAliasEditorOpen(true)}
+                className="px-2 py-1 rounded-lg border border-dashed border-[#cfae82] text-[10.5px] font-semibold text-[#7a6855] hover:bg-black/5"
               >
-                +
+                {tn('nudo.editor.addAlias')}
               </button>
-            </div>
+            )}
           </div>
         </>
       )}
@@ -262,19 +468,56 @@ export const NudoConnectorEditor: React.FC<{ ctx: NudoPopoverContext }> = ({ ctx
       {/* Editor modo Regla Asistida */}
       {nudo.mode === 'rule' && rule && (
         <div className="space-y-2">
-          {rule.scope === 'match-by-key' && (
-            <label className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-semibold text-[#7a6855]">{tn('nudo.editor.matchKey')}</span>
-              <input
-                type="text"
-                value={rule.matchKey ?? 'Código'}
-                onChange={(e) =>
-                  onUpdateNudo({ ...nudo, rule: { ...rule, matchKey: e.target.value } })
-                }
-                className="w-36 px-2 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
-              />
-            </label>
-          )}
+          {rule.scope === 'match-by-key' && (() => {
+            const currentKey = rule.matchKey ?? 'Código';
+            const allMatchOptions = [...commonMatchCols, ...otherMatchCols];
+            const hasCustomKey = Boolean(
+              currentKey && !allMatchOptions.some((c) => c.toLowerCase() === currentKey.toLowerCase())
+            );
+            return (
+              <label className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[#7a6855]">{tn('nudo.editor.matchKey')}</span>
+                {allMatchOptions.length > 0 ? (
+                  <select
+                    value={currentKey}
+                    onChange={(e) =>
+                      onUpdateNudo({ ...nudo, rule: { ...rule, matchKey: e.target.value } })
+                    }
+                    className="w-40 px-2 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
+                  >
+                    {commonMatchCols.length > 0 && (
+                      <optgroup label="Columnas comunes">
+                        {commonMatchCols.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {otherMatchCols.length > 0 && (
+                      <optgroup label="Otras columnas">
+                        {otherMatchCols.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {hasCustomKey && <option value={currentKey}>{currentKey} (actual)</option>}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={currentKey}
+                    onChange={(e) =>
+                      onUpdateNudo({ ...nudo, rule: { ...rule, matchKey: e.target.value } })
+                    }
+                    className="w-36 px-2 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
+                  />
+                )}
+              </label>
+            );
+          })()}
 
           <div className="space-y-1">
             <div className="text-[10.5px] font-bold uppercase tracking-wide text-[#7a6855]">
@@ -369,6 +612,7 @@ export const NudoConnectorEditor: React.FC<{ ctx: NudoPopoverContext }> = ({ ctx
               <div className="flex items-center gap-1">
                 <input
                   type="text"
+                  list={propDestListId}
                   value={rule.action.propertyName ?? ''}
                   onChange={(e) =>
                     onUpdateNudo({
@@ -379,6 +623,11 @@ export const NudoConnectorEditor: React.FC<{ ctx: NudoPopoverContext }> = ({ ctx
                   placeholder="Propiedad destino"
                   className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-white border border-[#e2cfb0] text-[11px]"
                 />
+                <datalist id={propDestListId}>
+                  {targetCols.map((tc) => (
+                    <option key={tc} value={tc} />
+                  ))}
+                </datalist>
                 <input
                   type="text"
                   value={rule.action.value ?? ''}

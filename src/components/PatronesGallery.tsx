@@ -2,9 +2,10 @@ import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
 import { BUILTIN_PATTERNS, PATTERN_CATEGORY_IDS } from '../data/patterns/catalog';
-import type { WeaveFolder, WeaveSpace } from '../data/store';
+import type { WeaveFolder, WeaveProject, WeaveSpace } from '../data/store';
 import type { TemplatePopulateMode } from '../data/templates/types';
 import { getPatternCategoryLabel, t } from '../i18n/es';
+import { tp } from '../i18n/projectsUiEs';
 import type { EntramadoState } from '../types/lienzo';
 import type {
   BuiltinPatternDefinition,
@@ -13,6 +14,7 @@ import type {
   PatternCategoryId,
 } from '../types/patterns';
 import { downloadTextFile, slugifyFilename } from '../utils/exporters';
+import { newId } from '../utils/ids';
 import {
   buildTramaPatternExportPayload,
   estimatePatternSizeKb,
@@ -20,6 +22,11 @@ import {
   instantiateCustomPattern,
   parseTramaPatternFile,
 } from '../utils/patternOps';
+import {
+  PROJECT_FILTER_ALL,
+  PROJECT_FILTER_UNASSIGNED,
+  type HubProjectFilter,
+} from '../utils/projectScope';
 
 const FOLDER_COLORS = [
   '#ee7c2b',
@@ -41,6 +48,8 @@ type PreviewTarget =
 export interface PatronesGalleryProps {
   activeWeaves: WeaveSpace[];
   folders: WeaveFolder[];
+  projects?: WeaveProject[];
+  activeProjectId?: HubProjectFilter;
   entramado: EntramadoState;
   customPatterns: CustomPatternDefinition[];
   onApplyPattern: (payload: InstantiatedPatternPayload) => void;
@@ -52,6 +61,8 @@ export interface PatronesGalleryProps {
 export function PatronesGallery({
   activeWeaves,
   folders,
+  projects = [],
+  activeProjectId = PROJECT_FILTER_ALL,
   entramado,
   customPatterns,
   onApplyPattern,
@@ -72,6 +83,10 @@ export function PatronesGallery({
   const [folderNameInput, setFolderNameInput] = useState('');
   const [folderColorInput, setFolderColorInput] = useState('#ee7c2b');
   const [populateMode, setPopulateMode] = useState<TemplatePopulateMode>('sample');
+  // Ola 4 (D4.6): Destino en Proyectos al aplicar Patrón
+  const [projectDestMode, setProjectDestMode] = useState<'new' | 'existing' | 'none'>('new');
+  const [newProjectNameInput, setNewProjectNameInput] = useState('');
+  const [targetExistingProjectId, setTargetExistingProjectId] = useState<string>('');
 
   const totalCount = BUILTIN_PATTERNS.length + customPatterns.length;
 
@@ -111,11 +126,23 @@ export function PatronesGallery({
     setFolderNameInput(target.pattern.folderDefaultName || target.pattern.title);
     setFolderColorInput(target.pattern.folderColor || '#ee7c2b');
     setPopulateMode('sample');
+    const activeIsRealProject =
+      activeProjectId !== PROJECT_FILTER_ALL &&
+      activeProjectId !== PROJECT_FILTER_UNASSIGNED &&
+      projects.some((p) => p.id === activeProjectId);
+    setNewProjectNameInput(target.pattern.title);
+    if (activeIsRealProject) {
+      setProjectDestMode('existing');
+      setTargetExistingProjectId(activeProjectId);
+    } else {
+      setProjectDestMode('new');
+      setTargetExistingProjectId(projects[0]?.id ?? '');
+    }
   };
 
   const handleConfirmApply = () => {
     if (!previewTarget) return;
-    const payload =
+    const basePayload =
       previewTarget.kind === 'builtin'
         ? instantiateBuiltinPattern(previewTarget.pattern, populateMode, {
             folderName: folderNameInput.trim() || previewTarget.pattern.folderDefaultName,
@@ -131,6 +158,28 @@ export function PatronesGallery({
             existingFolders: folders,
             entramado,
           });
+    const now = Date.now();
+    const payload: InstantiatedPatternPayload =
+      projectDestMode === 'new'
+        ? {
+            ...basePayload,
+            createProject: {
+              id: newId('prj'),
+              name: newProjectNameInput.trim() || previewTarget.pattern.title,
+              color: folderColorInput,
+              createdAt: now,
+              updatedAt: now,
+            },
+          }
+        : projectDestMode === 'existing' && targetExistingProjectId
+          ? {
+              ...basePayload,
+              targetProjectId: targetExistingProjectId,
+            }
+          : {
+              ...basePayload,
+              targetProjectId: null,
+            };
     setPreviewTarget(null);
     onApplyPattern(payload);
   };
@@ -268,6 +317,84 @@ export function PatronesGallery({
                     ))}
                   </div>
                 </div>
+              </div>
+
+              {/* Ola 4 (D4.6): Destino en Proyectos */}
+              <div className="space-y-2 rounded-xl bg-white/80 border border-[#e2cfb0] p-3">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#7a6855]">
+                  {tp('proj.pattern.destTitle')}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setProjectDestMode('new')}
+                    className={`px-2.5 py-2 rounded-xl border text-[11.5px] font-semibold text-left transition-colors ${
+                      projectDestMode === 'new'
+                        ? 'bg-[#ee7c2b]/12 border-[#ee7c2b] text-[#2f2419]'
+                        : 'bg-white border-[#e2cfb0] text-[#5e4d3c]'
+                    }`}
+                  >
+                    {tp('proj.pattern.modeNew')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={projects.length === 0}
+                    onClick={() => {
+                      setProjectDestMode('existing');
+                      if (!targetExistingProjectId && projects[0]) {
+                        setTargetExistingProjectId(projects[0].id);
+                      }
+                    }}
+                    className={`px-2.5 py-2 rounded-xl border text-[11.5px] font-semibold text-left transition-colors disabled:opacity-45 ${
+                      projectDestMode === 'existing'
+                        ? 'bg-[#ee7c2b]/12 border-[#ee7c2b] text-[#2f2419]'
+                        : 'bg-white border-[#e2cfb0] text-[#5e4d3c]'
+                    }`}
+                  >
+                    {tp('proj.pattern.modeExisting')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setProjectDestMode('none')}
+                    className={`px-2.5 py-2 rounded-xl border text-[11.5px] font-semibold text-left transition-colors ${
+                      projectDestMode === 'none'
+                        ? 'bg-[#ee7c2b]/12 border-[#ee7c2b] text-[#2f2419]'
+                        : 'bg-white border-[#e2cfb0] text-[#5e4d3c]'
+                    }`}
+                  >
+                    {tp('proj.pattern.modeNone')}
+                  </button>
+                </div>
+
+                {projectDestMode === 'new' && (
+                  <input
+                    type="text"
+                    value={newProjectNameInput}
+                    onChange={(e) => setNewProjectNameInput(e.target.value)}
+                    placeholder={tp('proj.pattern.newNamePlaceholder')}
+                    className="w-full h-9 px-3 rounded-xl bg-white border border-[#e2cfb0] text-[12.5px] text-[#2f2419] outline-none focus:border-[#ee7c2b]"
+                  />
+                )}
+
+                {projectDestMode === 'existing' && (
+                  projects.length > 0 ? (
+                    <select
+                      value={targetExistingProjectId}
+                      onChange={(e) => setTargetExistingProjectId(e.target.value)}
+                      className="w-full h-9 px-3 rounded-xl bg-white border border-[#e2cfb0] text-[12.5px] text-[#2f2419] outline-none focus:border-[#ee7c2b]"
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="text-[11px] italic text-[#7a6855]">
+                      {tp('proj.pattern.noProjects')}
+                    </p>
+                  )
+                )}
               </div>
 
               {previewTarget.kind === 'builtin' && (

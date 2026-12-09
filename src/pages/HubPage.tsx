@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
 import { SiteFooter } from '../components/SiteFooter';
 import { useWorkspace } from '../data/WorkspaceContext';
-import { formatRelativeTime, getStorageStats, type WeaveSpace } from '../data/store';
+import { formatRelativeTime, getStorageStats, type WeaveProject, type WeaveSpace } from '../data/store';
 import type { PatternApplyReceipt } from '../types/patterns';
 import { useMediaUrl } from '../hooks/useMediaUrl';
 import {
@@ -18,11 +18,19 @@ import {
 import { newId } from '../utils/ids';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { isPocketCard, isPocketLienzoBlock } from '../utils/pocketOps';
+import {
+  matchesProjectFilter,
+  PROJECT_FILTER_ALL,
+  PROJECT_FILTER_UNASSIGNED,
+  resolveHiloProjectId,
+  type HubProjectFilter,
+} from '../utils/projectScope';
 
 const LazyPlantillasGallery = lazyWithRetry(() => import('../components/PlantillasGallery'));
 const LazyEntramadoView = lazyWithRetry(() => import('../components/entramado/EntramadoView'));
 const LazyBackupImportModal = lazyWithRetry(() => import('../components/BackupImportModal'));
 const LazySavePatternModal = lazyWithRetry(() => import('../components/SavePatternModal'));
+const LazyProjectManageModal = lazyWithRetry(() => import('../components/ProjectManageModal'));
 
 type HubTab = 'dashboard' | 'all' | 'entramado' | 'pocket' | 'plantillas' | 'trash';
 type PocketViewMode = 'folders' | 'grid' | 'list' | 'graph';
@@ -65,6 +73,11 @@ export function HubPage() {
     duplicateWeave,
     trashWeave,
     deleteWeavePermanently,
+    createProject,
+    updateProject,
+    deleteProject,
+    moveFolderToProject,
+    moveHiloToProject,
     createFolder,
     deleteFolder,
     addTask,
@@ -93,6 +106,57 @@ export function HubPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [tab, setTab] = useState<HubTab>(() => parseHubTabParam(searchParams.get('view')));
+  const projects = useMemo(() => state.projects ?? [], [state.projects]);
+  const projectsById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
+  const foldersById = useMemo(() => new Map(state.folders.map((f) => [f.id, f])), [state.folders]);
+
+  const resolveProjectParam = (raw: string | null): HubProjectFilter => {
+    if (!raw || raw === PROJECT_FILTER_ALL) return PROJECT_FILTER_ALL;
+    if (raw === PROJECT_FILTER_UNASSIGNED) return PROJECT_FILTER_UNASSIGNED;
+    return projects.some((p) => p.id === raw) ? raw : PROJECT_FILTER_ALL;
+  };
+
+  const [activeProjectId, setActiveProjectId] = useState<HubProjectFilter>(() =>
+    resolveProjectParam(searchParams.get('project'))
+  );
+  const [projectModalState, setProjectModalState] = useState<{
+    mode: 'create' | 'edit';
+    project?: WeaveProject | null;
+  } | null>(null);
+  const [projectModalRetryNonce, setProjectModalRetryNonce] = useState(0);
+
+  // O4-M1: Helper centralizado que preserva ?project= en todos los cambios de pestaña y degrada IDs huérfanos
+  const updateHubSearchParams = (next: { view?: HubTab; project?: HubProjectFilter }) => {
+    const nextTab = next.view ?? tab;
+    const nextProject = next.project ?? activeProjectId;
+    const params: Record<string, string> = {};
+    if (
+      nextTab === 'pocket' ||
+      nextTab === 'entramado' ||
+      nextTab === 'plantillas' ||
+      nextTab === 'trash'
+    ) {
+      params.view = nextTab;
+    } else if (nextTab === 'all') {
+      params.view = 'hilos';
+    }
+    if (nextProject !== PROJECT_FILTER_ALL) {
+      params.project = nextProject;
+    }
+    setSearchParams(params);
+  };
+
+  const handleSelectProject = (nextProj: HubProjectFilter) => {
+    setActiveProjectId(nextProj);
+    setSelectedFolderId((cur) => {
+      if (cur === 'all') return cur;
+      const fld = foldersById.get(cur);
+      if (!fld || !matchesProjectFilter(fld.projectId ?? null, nextProj)) return 'all';
+      return cur;
+    });
+    updateHubSearchParams({ project: nextProj });
+  };
+
   const [starredOnly, setStarredOnly] = useState(false);
   const [pocketView, setPocketView] = useState<PocketViewMode>('folders');
   const [pocketFilter, setPocketFilter] = useState<PocketTypeFilter>('all');
@@ -105,7 +169,29 @@ export function HubPage() {
     if (viewParam) {
       setTab(parseHubTabParam(viewParam));
     }
-  }, [searchParams]);
+    const projParam = searchParams.get('project');
+    if (projParam !== null) {
+      const resolved = resolveProjectParam(projParam);
+      setActiveProjectId(resolved);
+      if (resolved !== projParam) {
+        updateHubSearchParams({ project: resolved });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, projects]);
+
+  // Degradar a 'all' si el Proyecto activo fue eliminado o desapareció tras restaurar un respaldo
+  useEffect(() => {
+    if (
+      activeProjectId !== PROJECT_FILTER_ALL &&
+      activeProjectId !== PROJECT_FILTER_UNASSIGNED &&
+      !projects.some((p) => p.id === activeProjectId)
+    ) {
+      setActiveProjectId(PROJECT_FILTER_ALL);
+      updateHubSearchParams({ project: PROJECT_FILTER_ALL });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, activeProjectId]);
   const [search, setSearch] = useState('');
   const [selectedFolderId, setSelectedFolderId] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'updated' | 'title' | 'cards'>('updated');
@@ -173,9 +259,45 @@ export function HubPage() {
     [state.weaves]
   );
 
+  const activeRealProject = useMemo(
+    () =>
+      activeProjectId !== PROJECT_FILTER_ALL && activeProjectId !== PROJECT_FILTER_UNASSIGNED
+        ? projectsById.get(activeProjectId) ?? null
+        : null,
+    [activeProjectId, projectsById]
+  );
+
+  const scopedFolders = useMemo(
+    () =>
+      activeProjectId === PROJECT_FILTER_ALL
+        ? state.folders
+        : state.folders.filter((f) => matchesProjectFilter(f.projectId ?? null, activeProjectId)),
+    [state.folders, activeProjectId]
+  );
+
+  const scopedActiveWeaves = useMemo(
+    () =>
+      activeProjectId === PROJECT_FILTER_ALL
+        ? activeWeaves
+        : activeWeaves.filter((w) =>
+            matchesProjectFilter(resolveHiloProjectId(w, foldersById), activeProjectId)
+          ),
+    [activeWeaves, foldersById, activeProjectId]
+  );
+
+  const scopedStats = useMemo(
+    () => ({
+      weaveCount: scopedActiveWeaves.length,
+      folderCount: scopedFolders.length,
+      totalCards: scopedActiveWeaves.reduce((sum, w) => sum + w.nodes.length, 0),
+      totalEdges: scopedActiveWeaves.reduce((sum, w) => sum + w.edges.length, 0),
+    }),
+    [scopedActiveWeaves, scopedFolders]
+  );
+
   const recentWeaves = useMemo(
-    () => [...activeWeaves].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4),
-    [activeWeaves]
+    () => [...scopedActiveWeaves].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 4),
+    [scopedActiveWeaves]
   );
 
   const filteredWeaves = useMemo(() => {
@@ -183,6 +305,12 @@ export function HubPage() {
     let list = state.weaves.filter((w) => {
       if (tab === 'trash') return w.trashed;
       if (w.trashed) return false;
+      if (
+        activeProjectId !== PROJECT_FILTER_ALL &&
+        !matchesProjectFilter(resolveHiloProjectId(w, foldersById), activeProjectId)
+      ) {
+        return false;
+      }
       if (starredOnly && !w.starred) return false;
       if (selectedFolderId !== 'all' && w.folderId !== selectedFolderId) return false;
       if (q) {
@@ -197,11 +325,18 @@ export function HubPage() {
       return b.updatedAt - a.updatedAt;
     });
     return list;
-  }, [state.weaves, tab, starredOnly, selectedFolderId, search, sortBy]);
+  }, [state.weaves, tab, activeProjectId, foldersById, starredOnly, selectedFolderId, search, sortBy]);
 
   const handleCreateWeave = (e: React.FormEvent) => {
     e.preventDefault();
-    const w = createWeave(newWeaveTitle || t('space.untitledHilo'), newWeaveFolder || null);
+    const targetFolder = newWeaveFolder || null;
+    const w = createWeave(
+      newWeaveTitle || t('space.untitledHilo'),
+      targetFolder,
+      undefined,
+      undefined,
+      !targetFolder && activeRealProject ? { projectId: activeRealProject.id } : undefined
+    );
     setNewWeaveTitle('');
     setNewWeaveOpen(false);
     navigate(`/hilo/${w.id}`);
@@ -210,7 +345,11 @@ export function HubPage() {
   const handleCreateFolder = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFolderName.trim()) return;
-    createFolder(newFolderName.trim());
+    createFolder(
+      newFolderName.trim(),
+      activeRealProject?.color ?? '#ee7c2b',
+      activeRealProject?.id ?? null
+    );
     setNewFolderName('');
     setNewFolderOpen(false);
   };
@@ -237,7 +376,17 @@ export function HubPage() {
       tags: ['borrador'],
       kind: 'card' as const,
     }));
-    const created = createWeave(title, state.folders[0]?.id ?? null, nodes);
+    // Preservar contexto del Proyecto activo al convertir borrador (O4-A1 complemento)
+    const targetFolderId = activeRealProject
+      ? scopedFolders[0]?.id ?? null
+      : state.folders[0]?.id ?? null;
+    const created = createWeave(
+      title,
+      targetFolderId,
+      nodes,
+      undefined,
+      !targetFolderId && activeRealProject ? { projectId: activeRealProject.id } : undefined
+    );
     navigate(`/hilo/${created.id}`);
   };
 
@@ -260,7 +409,7 @@ export function HubPage() {
   const selectedDateIso = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(
     selectedCalDay
   ).padStart(2, '0')}`;
-  const dueOnSelectedDay = activeWeaves.flatMap((w) =>
+  const dueOnSelectedDay = scopedActiveWeaves.flatMap((w) =>
     w.nodes
       .filter((n) => n.dueDate === selectedDateIso)
       .map((n) => ({ weaveId: w.id, weaveTitle: w.title, nodeTitle: n.title }))
@@ -269,12 +418,374 @@ export function HubPage() {
   const safePocketIdx = state.pocket.length ? pocketIdx % state.pocket.length : 0;
   const activePocket = state.pocket[safePocketIdx];
 
+  const renderHilosExplorer = (extraClassName = '') => (
+    <section className={`rounded-2xl hub-glass p-4 md:p-5 space-y-4 ${extraClassName}`.trim()}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Icon name="folder_open" className="w-[18px] h-[18px] text-primary" />
+          <h2 className="text-lg font-bold text-foreground">
+            {tab === 'trash'
+              ? 'Papelera'
+              : starredOnly
+                ? 'Hilos destacados'
+                : 'Lista de Hilos'}
+          </h2>
+          <span className="text-[12px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground font-semibold">
+            {filteredWeaves.length}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as 'updated' | 'title' | 'cards')}
+            className="h-8 px-3 rounded-full bg-card border border-border text-[12px] font-medium"
+          >
+            <option value="updated">Orden: Recientes</option>
+            <option value="title">Orden: Título A–Z</option>
+            <option value="cards">Orden: Más tarjetas</option>
+          </select>
+
+          <div className="flex items-center p-0.5 rounded-full bg-muted/80">
+            <button
+              type="button"
+              onClick={() => setListMode('grid')}
+              className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                listMode === 'grid' ? 'bg-card shadow-sm text-primary' : 'text-muted-foreground'
+              }`}
+              aria-label="Vista en cuadrícula"
+            >
+              <Icon name="grid_view" className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setListMode('list')}
+              className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                listMode === 'list' ? 'bg-card shadow-sm text-primary' : 'text-muted-foreground'
+              }`}
+              aria-label="Vista en lista"
+            >
+              <Icon name="view_list" className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Folder Filter Pills */}
+      {tab !== 'trash' && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setStarredOnly((v) => !v)}
+            className={`px-3 py-1 rounded-full text-[12px] font-semibold inline-flex items-center gap-1 transition-colors ${
+              starredOnly
+                ? 'bg-primary text-white'
+                : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <Icon name="star" className="w-3.5 h-3.5" />
+            <span>{t('hub.starredOnly')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedFolderId('all')}
+            className={`px-3 py-1 rounded-full text-[12px] font-semibold transition-colors ${
+              selectedFolderId === 'all'
+                ? 'bg-primary text-white'
+                : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            Todas las carpetas
+          </button>
+          {scopedFolders.map((fld) => (
+            <div key={fld.id} className="inline-flex items-center group">
+              <button
+                type="button"
+                onClick={() => setSelectedFolderId(fld.id)}
+                className={`px-3 py-1 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                  selectedFolderId === fld.id
+                    ? 'bg-primary text-white'
+                    : 'bg-card border border-border text-muted-foreground hover:text-foreground'
+                }`}
+              >
+                <span
+                  className="w-2 h-2 rounded-full"
+                  style={{ backgroundColor: fld.color }}
+                />
+                <span>{fld.name}</span>
+              </button>
+              {activeWeaves.some((w) => w.folderId === fld.id) && (
+                <button
+                  type="button"
+                  onClick={() => setSavePatternFolderId(fld.id)}
+                  title="Guardar carpeta como Patrón propio"
+                  className="ml-0.5 w-5 h-5 rounded-full text-muted-foreground hover:text-[#2a9d8f] opacity-60 hover:opacity-100 flex items-center justify-center"
+                >
+                  <Icon name="account_tree" className="w-3.5 h-3.5" />
+                </button>
+              )}
+              {state.folders.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedFolderId === fld.id) setSelectedFolderId('all');
+                    deleteFolder(fld.id);
+                  }}
+                  title="Eliminar carpeta"
+                  className="ml-0.5 w-5 h-5 rounded-full text-muted-foreground hover:text-red-700 opacity-60 hover:opacity-100 flex items-center justify-center"
+                >
+                  <Icon name="close" className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => setNewFolderOpen(true)}
+            className="px-2.5 py-1 rounded-full text-[12px] font-semibold text-primary hover:bg-primary/10 inline-flex items-center gap-1"
+          >
+            <Icon name="add" className="w-3.5 h-3.5" />
+            <span>Carpeta</span>
+          </button>
+        </div>
+      )}
+
+      {/* Cuadrícula / Lista de Hilos */}
+      {filteredWeaves.length === 0 ? (
+        <div className="rounded-2xl bg-card/70 border border-dashed border-border p-10 text-center space-y-2">
+          <Icon name="inventory_2" className="w-8 h-8 text-muted-foreground" />
+          <p className="text-[14px] font-semibold text-foreground">No hay Hilos para mostrar</p>
+          <p className="text-[12px] text-muted-foreground">
+            Crea un Hilo nuevo o limpia el filtro de búsqueda.
+          </p>
+        </div>
+      ) : (
+        <div
+          className={
+            listMode === 'grid'
+              ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
+              : 'space-y-2.5'
+          }
+        >
+          {filteredWeaves.map((w: WeaveSpace) => {
+            const folder = foldersById.get(w.folderId ?? '');
+            const effProjId = resolveHiloProjectId(w, foldersById);
+            const effProj = effProjId ? projectsById.get(effProjId) : undefined;
+            return (
+              <div
+                key={w.id}
+                className={`relative rounded-2xl bg-card border border-border p-4 shadow-sm hover:shadow-md transition-all ${
+                  listMode === 'list'
+                    ? 'flex flex-col sm:flex-row sm:items-center justify-between gap-3'
+                    : 'flex flex-col justify-between gap-3'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                      {activeProjectId === PROJECT_FILTER_ALL && effProj && (
+                        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-card border border-border text-foreground">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: effProj.color }}
+                          />
+                          <span className="truncate max-w-[110px]">{effProj.name}</span>
+                        </span>
+                      )}
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                        {folder?.name ?? 'Sin carpeta'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {!w.trashed && (
+                        <button
+                          type="button"
+                          onClick={() => updateWeave(w.id, { starred: !w.starred })}
+                          aria-label="Destacar Hilo"
+                          className={`w-7 h-7 rounded-full flex items-center justify-center hover:bg-muted ${
+                            w.starred ? 'text-primary' : 'text-muted-foreground'
+                          }`}
+                        >
+                          <Icon name={w.starred ? 'star' : 'star_outline'} className="w-4 h-4" />
+                        </button>
+                      )}
+                      <div className="relative">
+                        <button
+                          type="button"
+                          aria-label="Opciones del Hilo"
+                          onClick={() => setOpenMenuId((cur) => (cur === w.id ? null : w.id))}
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
+                        >
+                          <Icon name="more_horiz" className="w-[18px] h-[18px]" />
+                        </button>
+                        {openMenuId === w.id && (
+                          <div className="absolute right-0 top-8 z-30 w-48 rounded-xl bg-card border border-border shadow-xl py-1 text-[12px]">
+                            {!w.trashed ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    navigate(`/hilo/${w.id}`);
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
+                                >
+                                  <Icon name="open_in_new" className="w-3.5 h-3.5" />
+                                  <span>Abrir Hilo</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRenamingId(w.id);
+                                    setRenameText(w.title);
+                                    setOpenMenuId(null);
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
+                                >
+                                  <Icon name="edit" className="w-3.5 h-3.5" />
+                                  <span>Renombrar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    duplicateWeave(w.id);
+                                    setOpenMenuId(null);
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
+                                >
+                                  <Icon name="content_copy" className="w-3.5 h-3.5" />
+                                  <span>Duplicar</span>
+                                </button>
+                                {projects.length > 0 && (
+                                  <div className="px-3 py-1.5 border-t border-border/50 space-y-1">
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                      {t('hub.projects.moveToProject')}
+                                    </div>
+                                    <select
+                                      value={effProjId ?? ''}
+                                      onChange={(e) => {
+                                        moveHiloToProject(w.id, e.target.value || null);
+                                        setOpenMenuId(null);
+                                      }}
+                                      className="w-full h-7 px-2 rounded-lg bg-background border border-border text-[11px] outline-none"
+                                    >
+                                      <option value="">{t('hub.projects.unassigned')}</option>
+                                      {projects.map((p) => (
+                                        <option key={p.id} value={p.id}>
+                                          {p.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )}
+                                <div className="my-1 border-t border-border/60" />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    trashWeave(w.id, true);
+                                    setOpenMenuId(null);
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-500/10 flex items-center gap-2"
+                                >
+                                  <Icon name="delete" className="w-3.5 h-3.5" />
+                                  <span>Mover a papelera</span>
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    trashWeave(w.id, false);
+                                    setOpenMenuId(null);
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
+                                >
+                                  <Icon name="restore_from_trash" className="w-3.5 h-3.5" />
+                                  <span>Restaurar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    deleteWeavePermanently(w.id);
+                                    setOpenMenuId(null);
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-500/10 flex items-center gap-2"
+                                >
+                                  <Icon name="delete_forever" className="w-3.5 h-3.5" />
+                                  <span>Eliminar definitivamente</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {renamingId === w.id ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        updateWeave(w.id, { title: renameText.trim() || w.title });
+                        setRenamingId(null);
+                      }}
+                      className="flex gap-1.5 my-1"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        value={renameText}
+                        onChange={(e) => setRenameText(e.target.value)}
+                        className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-background border border-primary text-[13px] font-bold outline-none"
+                      />
+                      <button
+                        type="submit"
+                        className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-semibold"
+                      >
+                        Guardar
+                      </button>
+                    </form>
+                  ) : (
+                    <h3
+                      onClick={() => !w.trashed && navigate(`/hilo/${w.id}`)}
+                      className="font-bold text-[15px] text-foreground truncate cursor-pointer hover:text-primary"
+                    >
+                      {w.title}
+                    </h3>
+                  )}
+                  <p className="text-[12px] text-muted-foreground line-clamp-2 mt-1">
+                    {w.description}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/50 text-[11px] text-muted-foreground shrink-0">
+                  <span>
+                    {w.nodes.length} tarjetas · {formatRelativeTime(w.updatedAt)}
+                  </span>
+                  {!w.trashed && (
+                    <Link
+                      to={`/hilo/${w.id}`}
+                      className="px-3 py-1 rounded-full bg-primary/15 text-primary font-semibold hover:bg-primary/25 transition-colors"
+                    >
+                      Abrir
+                    </Link>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+
   return (
     <div className="min-h-screen w-full canvas-grid-dots flex flex-col">
       {/* Hub Top Bar */}
       <header className="sticky top-0 z-40 px-4 pt-3 pb-2">
         <div className="max-w-7xl mx-auto rounded-[20px] hub-glass px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <Link to="/" className="flex items-center gap-2 font-bold text-foreground">
               <BrandMark className="w-7 h-7" />
               <span className="text-[15px] font-extrabold tracking-wide">{t('brand.name')}</span>
@@ -282,6 +793,55 @@ export function HubPage() {
             <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/15 text-primary">
               {t('brand.hub')}
             </span>
+            {/* Ola 4 (D4.3): Selector persistente de Proyecto activo */}
+            <div className="flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-card/90 border border-border">
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor: activeRealProject
+                    ? activeRealProject.color
+                    : activeProjectId === PROJECT_FILTER_UNASSIGNED
+                      ? '#8f7868'
+                      : '#2a9d8f',
+                }}
+              />
+              <select
+                aria-label={t('hub.projects.selectAria')}
+                value={activeProjectId}
+                onChange={(e) => handleSelectProject(e.target.value as HubProjectFilter)}
+                className="h-6 bg-transparent text-[12px] font-semibold text-foreground outline-none max-w-[165px] truncate cursor-pointer"
+              >
+                <option value={PROJECT_FILTER_ALL}>{t('hub.projects.all')}</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+                <option value={PROJECT_FILTER_UNASSIGNED}>{t('hub.projects.unassigned')}</option>
+              </select>
+              {activeRealProject && (
+                <button
+                  type="button"
+                  title={t('hub.projects.manage')}
+                  aria-label={t('hub.projects.manage')}
+                  onClick={() =>
+                    setProjectModalState({ mode: 'edit', project: activeRealProject })
+                  }
+                  className="w-6 h-6 rounded-full hover:bg-black/5 flex items-center justify-center text-muted-foreground hover:text-foreground"
+                >
+                  <Icon name="edit" className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                title={t('hub.projects.new')}
+                aria-label={t('hub.projects.new')}
+                onClick={() => setProjectModalState({ mode: 'create' })}
+                className="w-6 h-6 rounded-full bg-primary/15 text-primary hover:bg-primary hover:text-white flex items-center justify-center transition-colors"
+              >
+                <Icon name="add" className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           {/* Nav Tabs */}
@@ -301,13 +861,7 @@ export function HubPage() {
                 type="button"
                 onClick={() => {
                   setTab(id);
-                  if (id === 'pocket' || id === 'entramado' || id === 'plantillas' || id === 'trash') {
-                    setSearchParams({ view: id });
-                  } else if (id === 'all') {
-                    setSearchParams({ view: 'hilos' });
-                  } else if (searchParams.has('view')) {
-                    setSearchParams({});
-                  }
+                  updateHubSearchParams({ view: id });
                 }}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold whitespace-nowrap transition-colors ${
                   tab === id
@@ -372,11 +926,20 @@ export function HubPage() {
                   {greetingText}, tu espacio está listo
                 </h1>
                 <p className="text-[13px] text-muted-foreground mt-1">
-                  {stats.weaveCount} Hilos activos · {stats.totalCards} tarjetas ·{' '}
+                  {activeRealProject ? `${activeRealProject.name} · ` : ''}
+                  {scopedStats.weaveCount} Hilos activos · {scopedStats.totalCards} tarjetas ·{' '}
                   {state.tasks.filter((t) => !t.done).length} tareas pendientes
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setProjectModalState({ mode: 'create' })}
+                  className="px-4 py-2 rounded-full bg-card border border-border text-foreground text-[13px] font-semibold inline-flex items-center gap-1.5 hover:bg-muted"
+                >
+                  <Icon name="layers" className="w-[17px] h-[17px] text-[#2a9d8f]" />
+                  <span>{t('hub.projects.new')}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setNewWeaveOpen(true)}
@@ -396,6 +959,102 @@ export function HubPage() {
               </div>
             </div>
 
+            {/* 1b. Resumen de Proyectos (12 cols — D4.3) */}
+            <div className="md:col-span-6 xl:col-span-12 rounded-2xl hub-glass p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                  <Icon name="layers" className="w-4 h-4 text-[#2a9d8f]" />
+                  <span>{t('hub.projects.sectionTitle')}</span>
+                  <span className="px-1.5 py-0.5 rounded-full bg-muted text-foreground text-[10px]">
+                    {projects.length}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setProjectModalState({ mode: 'create' })}
+                  className="text-[12px] font-semibold text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  <Icon name="add" className="w-3.5 h-3.5" />
+                  <span>{t('hub.projects.new')}</span>
+                </button>
+              </div>
+              {projects.length === 0 ? (
+                <p className="text-[12px] text-muted-foreground">{t('hub.projects.empty')}</p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProject(PROJECT_FILTER_ALL)}
+                    className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold border transition-colors ${
+                      activeProjectId === PROJECT_FILTER_ALL
+                        ? 'bg-[#2a9d8f] border-[#2a9d8f] text-white shadow-sm'
+                        : 'bg-card/85 border-border text-foreground hover:border-primary/50'
+                    }`}
+                  >
+                    {t('hub.projects.all')} ({activeWeaves.length})
+                  </button>
+                  {projects.map((proj) => {
+                    const fCount = state.folders.filter((f) => f.projectId === proj.id).length;
+                    const hCount = activeWeaves.filter(
+                      (w) => resolveHiloProjectId(w, foldersById) === proj.id
+                    ).length;
+                    const isActive = activeProjectId === proj.id;
+                    return (
+                      <div key={proj.id} className="inline-flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectProject(proj.id)}
+                          className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold border inline-flex items-center gap-2 transition-colors ${
+                            isActive
+                              ? 'bg-primary border-primary text-white shadow-sm'
+                              : 'bg-card/85 border-border text-foreground hover:border-primary/50'
+                          }`}
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{ backgroundColor: isActive ? '#fff' : proj.color }}
+                          />
+                          <span>{proj.name}</span>
+                          <span
+                            className={`text-[10.5px] font-bold ${
+                              isActive ? 'text-white/90' : 'text-muted-foreground'
+                            }`}
+                          >
+                            {fCount}c · {hCount}h
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          title={t('hub.projects.manage')}
+                          aria-label={`${t('hub.projects.manage')}: ${proj.name}`}
+                          onClick={() => setProjectModalState({ mode: 'edit', project: proj })}
+                          className="w-6 h-6 rounded-full text-muted-foreground hover:text-foreground hover:bg-black/5 flex items-center justify-center"
+                        >
+                          <Icon name="edit" className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectProject(PROJECT_FILTER_UNASSIGNED)}
+                    className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold border transition-colors ${
+                      activeProjectId === PROJECT_FILTER_UNASSIGNED
+                        ? 'bg-[#8f7868] border-[#8f7868] text-white shadow-sm'
+                        : 'bg-card/85 border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {t('hub.projects.unassigned')} (
+                    {activeWeaves.filter((w) => resolveHiloProjectId(w, foldersById) === null).length}
+                    )
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 1c. Lista de Hilos (12 cols — debajo de Proyectos y arriba de Hilos recientes) */}
+            {renderHilosExplorer('md:col-span-6 xl:col-span-12')}
+
             {/* 2. Hilos recientes (8 cols) */}
             <div className="md:col-span-6 xl:col-span-8 rounded-2xl hub-glass p-4 flex flex-col">
               <div className="flex items-center justify-between mb-3">
@@ -405,10 +1064,13 @@ export function HubPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setTab('all')}
+                  onClick={() => {
+                    setTab('all');
+                    updateHubSearchParams({ view: 'all' });
+                  }}
                   className="text-[12px] font-semibold text-primary hover:underline"
                 >
-                  Ver todos ({activeWeaves.length})
+                  Ver todos ({scopedActiveWeaves.length})
                 </button>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
@@ -642,16 +1304,16 @@ export function HubPage() {
                 <div className="space-y-1 text-[12px] text-muted-foreground">
                   <div className="flex justify-between">
                     <span>Hilos</span>
-                    <span className="font-semibold text-foreground">{stats.weaveCount}</span>
+                    <span className="font-semibold text-foreground">{scopedStats.weaveCount}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Carpetas</span>
-                    <span className="font-semibold text-foreground">{stats.folderCount}</span>
+                    <span className="font-semibold text-foreground">{scopedStats.folderCount}</span>
                   </div>
                   <div className="flex justify-between">
                     <span>Tarjetas y enlaces</span>
                     <span className="font-semibold text-foreground">
-                      {stats.totalCards} / {stats.totalEdges}
+                      {scopedStats.totalCards} / {scopedStats.totalEdges}
                     </span>
                   </div>
                 </div>
@@ -1560,12 +2222,15 @@ export function HubPage() {
                   }}
                   onRestoreHilo={(hiloId) => trashWeave(hiloId, false)}
                   onNewHilo={() => setNewWeaveOpen(true)}
+                  projects={projects}
+                  activeProjectId={activeProjectId}
                   focusFolderId={entramadoFocusFolderId}
                   focusNonce={entramadoFocusNonce}
                   onOpenPatternsCatalog={() => {
                     setPlantillasSection('patrones');
                     setPlantillasSectionNonce((n) => n + 1);
                     setTab('plantillas');
+                    updateHubSearchParams({ view: 'plantillas' });
                   }}
                   onSaveFolderAsPattern={(folderId) => setSavePatternFolderId(folderId)}
                 />
@@ -1583,7 +2248,10 @@ export function HubPage() {
               sectionTitle="Catálogo de plantillas"
               resetKeys={[tab]}
               onRetry={() => setPlantillasRetryNonce((n) => n + 1)}
-              onGoHub={() => setTab('dashboard')}
+              onGoHub={() => {
+                setTab('dashboard');
+                updateHubSearchParams({ view: 'dashboard' });
+              }}
             >
               <Suspense
                 fallback={
@@ -1596,6 +2264,8 @@ export function HubPage() {
                   mode="hub"
                   activeWeaves={activeWeaves}
                   folders={state.folders}
+                  projects={projects}
+                  activeProjectId={activeProjectId}
                   existingCardLabels={state.cardLabels}
                   entramado={state.entramado}
                   customPatterns={state.customPatterns ?? []}
@@ -1604,10 +2274,19 @@ export function HubPage() {
                   onCreateBlankHilo={() => setNewWeaveOpen(true)}
                   onApplyPattern={(payload) => {
                     const receipt = applyPattern(payload);
+                    const destProject: HubProjectFilter = receipt.createdProjectId
+                      ? receipt.createdProjectId
+                      : payload.targetProjectId
+                        ? payload.targetProjectId
+                        : payload.targetProjectId === null
+                          ? PROJECT_FILTER_UNASSIGNED
+                          : activeProjectId;
+                    setActiveProjectId(destProject);
                     setEntramadoFocusFolderId(receipt.createdFolderId);
                     setEntramadoFocusNonce((n) => n + 1);
                     setPatternToast(receipt);
                     setTab('entramado');
+                    updateHubSearchParams({ view: 'entramado', project: destProject });
                   }}
                   onSaveCustomPattern={saveCustomPattern}
                   onDeleteCustomPattern={deleteCustomPattern}
@@ -1657,333 +2336,8 @@ export function HubPage() {
           );
         })()}
 
-        {/* 10. Explorador de Hilos y Carpetas */}
-        {(tab === 'dashboard' || tab === 'all' || tab === 'trash') && (
-        <section className="rounded-2xl hub-glass p-4 md:p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Icon name="folder_open" className="w-[18px] h-[18px] text-primary" />
-              <h2 className="text-lg font-bold text-foreground">
-                {tab === 'trash'
-                  ? 'Papelera'
-                  : starredOnly
-                    ? 'Hilos destacados'
-                    : 'Lista de Hilos'}
-              </h2>
-              <span className="text-[12px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground font-semibold">
-                {filteredWeaves.length}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as 'updated' | 'title' | 'cards')}
-                className="h-8 px-3 rounded-full bg-card border border-border text-[12px] font-medium"
-              >
-                <option value="updated">Orden: Recientes</option>
-                <option value="title">Orden: Título A–Z</option>
-                <option value="cards">Orden: Más tarjetas</option>
-              </select>
-
-              <div className="flex items-center p-0.5 rounded-full bg-muted/80">
-                <button
-                  type="button"
-                  onClick={() => setListMode('grid')}
-                  className={`w-7 h-7 rounded-full flex items-center justify-center ${
-                    listMode === 'grid' ? 'bg-card shadow-sm text-primary' : 'text-muted-foreground'
-                  }`}
-                  aria-label="Vista en cuadrícula"
-                >
-                  <Icon name="grid_view" className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setListMode('list')}
-                  className={`w-7 h-7 rounded-full flex items-center justify-center ${
-                    listMode === 'list' ? 'bg-card shadow-sm text-primary' : 'text-muted-foreground'
-                  }`}
-                  aria-label="Vista en lista"
-                >
-                  <Icon name="view_list" className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Folder Filter Pills */}
-          {tab !== 'trash' && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setStarredOnly((v) => !v)}
-                className={`px-3 py-1 rounded-full text-[12px] font-semibold inline-flex items-center gap-1 transition-colors ${
-                  starredOnly
-                    ? 'bg-primary text-white'
-                    : 'bg-card border border-border text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                <Icon name="star" className="w-3.5 h-3.5" />
-                <span>{t('hub.starredOnly')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedFolderId('all')}
-                className={`px-3 py-1 rounded-full text-[12px] font-semibold transition-colors ${
-                  selectedFolderId === 'all'
-                    ? 'bg-primary text-white'
-                    : 'bg-card border border-border text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Todas las carpetas
-              </button>
-              {state.folders.map((fld) => (
-                <div key={fld.id} className="inline-flex items-center group">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFolderId(fld.id)}
-                    className={`px-3 py-1 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                      selectedFolderId === fld.id
-                        ? 'bg-primary text-white'
-                        : 'bg-card border border-border text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: fld.color }}
-                    />
-                    <span>{fld.name}</span>
-                  </button>
-                  {activeWeaves.some((w) => w.folderId === fld.id) && (
-                    <button
-                      type="button"
-                      onClick={() => setSavePatternFolderId(fld.id)}
-                      title="Guardar carpeta como Patrón propio"
-                      className="ml-0.5 w-5 h-5 rounded-full text-muted-foreground hover:text-[#2a9d8f] opacity-60 hover:opacity-100 flex items-center justify-center"
-                    >
-                      <Icon name="account_tree" className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  {state.folders.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (selectedFolderId === fld.id) setSelectedFolderId('all');
-                        deleteFolder(fld.id);
-                      }}
-                      title="Eliminar carpeta"
-                      className="ml-0.5 w-5 h-5 rounded-full text-muted-foreground hover:text-red-700 opacity-60 hover:opacity-100 flex items-center justify-center"
-                    >
-                      <Icon name="close" className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => setNewFolderOpen(true)}
-                className="px-2.5 py-1 rounded-full text-[12px] font-semibold text-primary hover:bg-primary/10 inline-flex items-center gap-1"
-              >
-                <Icon name="add" className="w-3.5 h-3.5" />
-                <span>Carpeta</span>
-              </button>
-            </div>
-          )}
-
-          {/* Cuadrícula / Lista de Hilos */}
-          {filteredWeaves.length === 0 ? (
-            <div className="rounded-2xl bg-card/70 border border-dashed border-border p-10 text-center space-y-2">
-              <Icon name="inventory_2" className="w-8 h-8 text-muted-foreground" />
-              <p className="text-[14px] font-semibold text-foreground">No hay Hilos para mostrar</p>
-              <p className="text-[12px] text-muted-foreground">
-                Crea un Hilo nuevo o limpia el filtro de búsqueda.
-              </p>
-            </div>
-          ) : (
-            <div
-              className={
-                listMode === 'grid'
-                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4'
-                  : 'space-y-2.5'
-              }
-            >
-              {filteredWeaves.map((w: WeaveSpace) => {
-                const folder = state.folders.find((f) => f.id === w.folderId);
-                return (
-                  <div
-                    key={w.id}
-                    className={`relative rounded-2xl bg-card border border-border p-4 shadow-sm hover:shadow-md transition-all ${
-                      listMode === 'list' ? 'flex flex-col sm:flex-row sm:items-center justify-between gap-3' : 'flex flex-col justify-between gap-3'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                          {folder?.name ?? 'Sin carpeta'}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          {!w.trashed && (
-                            <button
-                              type="button"
-                              onClick={() => updateWeave(w.id, { starred: !w.starred })}
-                              aria-label="Destacar Hilo"
-                              className={`w-7 h-7 rounded-full flex items-center justify-center hover:bg-muted ${
-                                w.starred ? 'text-primary' : 'text-muted-foreground'
-                              }`}
-                            >
-                              <Icon name={w.starred ? 'star' : 'star_outline'} className="w-4 h-4" />
-                            </button>
-                          )}
-                          <div className="relative">
-                            <button
-                              type="button"
-                              aria-label="Opciones del Hilo"
-                              onClick={() =>
-                                setOpenMenuId((cur) => (cur === w.id ? null : w.id))
-                              }
-                              className="w-7 h-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
-                            >
-                              <Icon name="more_horiz" className="w-[18px] h-[18px]" />
-                            </button>
-                            {openMenuId === w.id && (
-                              <div className="absolute right-0 top-8 z-30 w-48 rounded-xl bg-card border border-border shadow-xl py-1 text-[12px]">
-                                {!w.trashed ? (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenMenuId(null);
-                                        navigate(`/hilo/${w.id}`);
-                                      }}
-                                      className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
-                                    >
-                                      <Icon name="open_in_new" className="w-3.5 h-3.5" />
-                                      <span>Abrir Hilo</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setRenamingId(w.id);
-                                        setRenameText(w.title);
-                                        setOpenMenuId(null);
-                                      }}
-                                      className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
-                                    >
-                                      <Icon name="edit" className="w-3.5 h-3.5" />
-                                      <span>Renombrar</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        duplicateWeave(w.id);
-                                        setOpenMenuId(null);
-                                      }}
-                                      className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
-                                    >
-                                      <Icon name="content_copy" className="w-3.5 h-3.5" />
-                                      <span>Duplicar</span>
-                                    </button>
-                                    <div className="my-1 border-t border-border/60" />
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        trashWeave(w.id, true);
-                                        setOpenMenuId(null);
-                                      }}
-                                      className="w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-500/10 flex items-center gap-2"
-                                    >
-                                      <Icon name="delete" className="w-3.5 h-3.5" />
-                                      <span>Mover a papelera</span>
-                                    </button>
-                                  </>
-                                ) : (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        trashWeave(w.id, false);
-                                        setOpenMenuId(null);
-                                      }}
-                                      className="w-full px-3 py-1.5 text-left hover:bg-primary/10 flex items-center gap-2"
-                                    >
-                                      <Icon name="restore_from_trash" className="w-3.5 h-3.5" />
-                                      <span>Restaurar</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        deleteWeavePermanently(w.id);
-                                        setOpenMenuId(null);
-                                      }}
-                                      className="w-full px-3 py-1.5 text-left text-red-700 hover:bg-red-500/10 flex items-center gap-2"
-                                    >
-                                      <Icon name="delete_forever" className="w-3.5 h-3.5" />
-                                      <span>Eliminar definitivamente</span>
-                                    </button>
-                                  </>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      {renamingId === w.id ? (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            updateWeave(w.id, { title: renameText.trim() || w.title });
-                            setRenamingId(null);
-                          }}
-                          className="flex gap-1.5 my-1"
-                        >
-                          <input
-                            type="text"
-                            autoFocus
-                            value={renameText}
-                            onChange={(e) => setRenameText(e.target.value)}
-                            className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-background border border-primary text-[13px] font-bold outline-none"
-                          />
-                          <button
-                            type="submit"
-                            className="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-semibold"
-                          >
-                            Guardar
-                          </button>
-                        </form>
-                      ) : (
-                        <h3
-                          onClick={() => !w.trashed && navigate(`/hilo/${w.id}`)}
-                          className="font-bold text-[15px] text-foreground truncate cursor-pointer hover:text-primary"
-                        >
-                          {w.title}
-                        </h3>
-                      )}
-                      <p className="text-[12px] text-muted-foreground line-clamp-2 mt-1">
-                        {w.description}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/50 text-[11px] text-muted-foreground shrink-0">
-                      <span>
-                        {w.nodes.length} tarjetas · {formatRelativeTime(w.updatedAt)}
-                      </span>
-                      {!w.trashed && (
-                        <Link
-                          to={`/hilo/${w.id}`}
-                          className="px-3 py-1 rounded-full bg-primary/15 text-primary font-semibold hover:bg-primary/25 transition-colors"
-                        >
-                          Abrir
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-        )}
+        {/* 10. Explorador de Hilos y Carpetas (en pestañas Hilos y Papelera; en Panel vive debajo de Proyectos) */}
+        {(tab === 'all' || tab === 'trash') && renderHilosExplorer()}
       </main>
 
       <SiteFooter />
@@ -2024,7 +2378,7 @@ export function HubPage() {
                 className="w-full h-10 px-3 rounded-xl bg-background border border-border text-[14px] outline-none focus:border-primary"
               >
                 <option value="">Sin carpeta</option>
-                {state.folders.map((f) => (
+                {scopedFolders.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
                   </option>
@@ -2107,7 +2461,11 @@ export function HubPage() {
             <Suspense fallback={null}>
               <BackupImportModalComp
                 state={state}
-                onReplaceWorkspace={(next) => replaceWorkspaceState(next)}
+                onReplaceWorkspace={(next) => {
+                  replaceWorkspaceState(next);
+                  setActiveProjectId(PROJECT_FILTER_ALL);
+                  updateHubSearchParams({ project: PROJECT_FILTER_ALL });
+                }}
                 onImportBoardOsHilo={(title, lienzo) => {
                   const created = createWeave(title, state.folders[0]?.id ?? null, [], lienzo, {
                     description: 'Tablero importado desde otra app (.json)',
@@ -2166,6 +2524,56 @@ export function HubPage() {
         );
       })()}
 
+      {/* Modal Gestión de Proyectos (lazy — Ola 4 O4-M3) */}
+      {projectModalState && (() => {
+        const ProjectManageModalComp = LazyProjectManageModal.getComponent(projectModalRetryNonce);
+        return (
+          <ErrorBoundary
+            scope="section"
+            sectionTitle="Gestión de proyectos"
+            onRetry={() => setProjectModalRetryNonce((n) => n + 1)}
+            onGoHub={() => setProjectModalState(null)}
+          >
+            <Suspense fallback={null}>
+              <ProjectManageModalComp
+                mode={projectModalState.mode}
+                project={projectModalState.project}
+                projects={projects}
+                folders={state.folders}
+                activeWeaves={activeWeaves}
+                onCreateProject={(name, options, folderIds) => {
+                  const created = createProject(name, options);
+                  for (const fid of folderIds) {
+                    moveFolderToProject(fid, created.id);
+                  }
+                  handleSelectProject(created.id);
+                }}
+                onUpdateProject={(projectId, patch, assignedFolderIds) => {
+                  updateProject(projectId, patch);
+                  const assignedSet = new Set(assignedFolderIds);
+                  for (const fld of state.folders) {
+                    const wasIn = fld.projectId === projectId;
+                    const nowIn = assignedSet.has(fld.id);
+                    if (nowIn && !wasIn) {
+                      moveFolderToProject(fld.id, projectId);
+                    } else if (!nowIn && wasIn) {
+                      moveFolderToProject(fld.id, null);
+                    }
+                  }
+                }}
+                onDeleteProject={(projectId, mode) => {
+                  deleteProject(projectId, mode);
+                  if (activeProjectId === projectId) {
+                    handleSelectProject(PROJECT_FILTER_ALL);
+                  }
+                }}
+                onClose={() => setProjectModalState(null)}
+              />
+            </Suspense>
+          </ErrorBoundary>
+        );
+      })()}
+
       {/* Toast post-aplicación de Patrón con Abrir Panel Ejecutivo y Revertir atómico (12s — M2) */}
       {patternToast && (
         <div
@@ -2210,8 +2618,12 @@ export function HubPage() {
             <button
               type="button"
               onClick={() => {
+                const createdProjId = patternToast.createdProjectId;
                 revertPatternApply(patternToast);
                 setPatternToast(null);
+                if (createdProjId && activeProjectId === createdProjId) {
+                  handleSelectProject(PROJECT_FILTER_ALL);
+                }
               }}
               className="px-3 py-1.5 rounded-full bg-[#fffaf2]/15 border border-[#fffaf2]/30 text-[#fffaf2] text-[11.5px] font-semibold hover:bg-[#fffaf2]/25"
             >

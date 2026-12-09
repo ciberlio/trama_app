@@ -116,4 +116,45 @@ describe('backupContractV1 — Fixture congelado v1.0.0 (M4 / M13)', () => {
     expect(anchoredObjComment).toBeDefined();
     expect(objIds.has(anchoredObjComment!.anchor!.targetId)).toBe(true);
   });
+
+  it('O4: round-trip de respaldo .json con Proyectos, projectId y projectViewports mantiene schemaVersion = 1', async () => {
+    const parsed: unknown = JSON.parse(JSON.stringify(backupFixture));
+    const base = await rehydrateTramaBackup(parsed);
+    const withProjects: WorkspaceState = {
+      ...base,
+      projects: [
+        {
+          id: 'prj-demo',
+          name: 'Obra Demo',
+          color: '#ee7c2b',
+          createdAt: 1000,
+          updatedAt: 2000,
+        },
+      ],
+      folders: base.folders.map((f, idx) => (idx === 0 ? { ...f, projectId: 'prj-demo' } : f)),
+      entramado: {
+        ...base.entramado,
+        projectViewports: {
+          'prj-demo': { x: 140, y: 60, zoom: 0.85 },
+        },
+      },
+    };
+    const backup = {
+      format: 'trama-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      includesMedia: false,
+      workspace: withProjects,
+    };
+    const rehydrated = await rehydrateTramaBackup(backup);
+    expect(rehydrated.schemaVersion).toBe(1);
+    expect(rehydrated.projects).toHaveLength(1);
+    expect(rehydrated.projects?.[0]?.name).toBe('Obra Demo');
+    expect(rehydrated.folders[0]?.projectId).toBe('prj-demo');
+    expect(rehydrated.entramado.projectViewports?.['prj-demo']).toEqual({
+      x: 140,
+      y: 60,
+      zoom: 0.85,
+    });
+  });
 });

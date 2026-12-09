@@ -549,4 +549,56 @@ describe('Catálogo Modular Plantillas v2 (completo B0–B3)', () => {
       }
     }
   });
+
+  it('O1 (O-B1 / O-B2): #5, #2, #14 y #20 conectan tarjetas en Mapa con edges válidos y 0 siglas P&L en las 54 plantillas', () => {
+    const sequencedIds = [
+      'ops-construction-budget',
+      'pm-general-agile',
+      'site-qaqc-punchlist',
+      'legal-permits-municipal',
+    ] as const;
+
+    for (const id of sequencedIds) {
+      const tpl = PRINCIPAL_TEMPLATES.find((t) => t.id === id)!;
+      for (const mode of ['sample', 'skeleton'] as const) {
+        const inst = instantiatePrincipalTemplate(tpl, mode, { scope: 'new-hilo' });
+        const nodeIdSet = new Set(inst.nodes.map((n) => n.id));
+        expect(inst.edges.length, `${id} (${mode}) debe tener conexiones en Mapa`).toBeGreaterThan(0);
+        for (const edge of inst.edges) {
+          expect(edge.kind ?? 'arrow').toBe('arrow');
+          expect(nodeIdSet.has(edge.source)).toBe(true);
+          expect(nodeIdSet.has(edge.target)).toBe(true);
+          expect(edge.source).not.toBe(edge.target);
+        }
+
+        if (id === 'ops-construction-budget' && mode === 'sample') {
+          expect(inst.edges.filter((e) => e.strokeStyle === 'dashed')).toHaveLength(2);
+        }
+        if (id === 'legal-permits-municipal' && mode === 'sample') {
+          const p10 = inst.nodes.find((n) => n.title.includes('Permiso de Obra Definitivo (P10)'))!;
+          const incomingToP10 = inst.edges.filter((e) => e.target === p10.id);
+          expect(incomingToP10.length).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+
+    const forbiddenPnl = /(?:^|[^A-Za-z0-9])P&L(?=$|[^A-Za-z0-9])/i;
+    for (const tpl of TEMPLATES_V2) {
+      const texts = [
+        tpl.title,
+        tpl.description,
+        ...(tpl.preview.lienzoHighlights ?? []),
+      ];
+      if (tpl.buildHilo) {
+        const built = tpl.buildHilo('sample');
+        for (const o of built.lienzo.objects) {
+          if (o.title) texts.push(o.title);
+          if (o.text) texts.push(o.text);
+        }
+      }
+      for (const txt of texts) {
+        expect(forbiddenPnl.test(txt), `Sigla P&L encontrada en ${tpl.id}: «${txt}»`).toBe(false);
+      }
+    }
+  });
 });

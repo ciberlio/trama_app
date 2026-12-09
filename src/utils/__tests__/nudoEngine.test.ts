@@ -626,4 +626,120 @@ describe('Clonado profundo (A5) y degradación defensiva B4 en ids.ts y store.ts
     expect(migrated.weaves[0].lienzo?.connectors[0].kind).toBe('arrow');
     expect(migrated.weaves[0].lienzo?.objects[0].nudoTableConfig).toBeUndefined();
   });
+
+  it('O2 (O-A2 / R2-O2): preserva tipos tras columnAliases, descubre columnas con 0 filas y detecta tablas libres', () => {
+    const emptyHiloWithSchema = makeTestHilo({
+      id: 'h-empty-schema',
+      title: 'Estructura vacía',
+      nodes: [],
+      cardLabels: [
+        {
+          id: 'lbl-a',
+          name: 'Partida',
+          color: '#2a9d8f',
+          defaultProperties: [
+            { name: 'Importe', type: 'number' },
+            { name: 'Verificado', type: 'checkbox' },
+            { name: 'Etapa', type: 'select', options: ['E1', 'E2'] },
+          ],
+        },
+        {
+          id: 'lbl-b',
+          name: 'Excluida',
+          color: '#ee7c2b',
+          defaultProperties: [{ name: 'SoloExcluida', type: 'number' }],
+        },
+      ],
+    });
+
+    const lienzo = createEmptyLienzoState();
+    lienzo.objects = [
+      {
+        id: 'src-empty',
+        type: 'hilo-view',
+        viewKind: 'table',
+        sourceHiloId: 'h-empty-schema',
+        filterLabels: ['Partida'],
+        x: 0,
+        y: 0,
+        width: 300,
+        height: 200,
+      },
+      {
+        id: 'src-table',
+        type: 'table',
+        title: 'Anexo Libre',
+        rows: [
+          ['Espacio', 'm² Objetivo', 'm² Proyectado'],
+          ['Galería', '18', '20,5'],
+        ],
+        x: 0,
+        y: 250,
+        width: 300,
+        height: 150,
+      },
+      {
+        id: 'chart-aliased',
+        type: 'chart',
+        chartKind: 'bar',
+        chartNudoConfig: { groupBy: 'Etapa', valueOp: 'sum', valueColumn: 'Monto' },
+        x: 400,
+        y: 0,
+        width: 320,
+        height: 220,
+      },
+      {
+        id: 'rollup-free',
+        type: 'nudo-rollup',
+        nudoRollupConfig: {
+          autoGroupCurrency: false,
+          groupByColumn: '',
+          metrics: [
+            { id: 'rm1', key: 'obj', label: 'Objetivo', kind: 'aggregate', op: 'sum', column: 'm² Objetivo' },
+          ],
+        },
+        x: 400,
+        y: 250,
+        width: 320,
+        height: 200,
+      },
+    ];
+    lienzo.connectors = [
+      {
+        id: 'c-alias',
+        fromId: 'src-empty',
+        toId: 'chart-aliased',
+        kind: 'nudo',
+        nudo: { mode: 'data', columnAliases: { importe: 'Monto' } }, // case-insensitive R2-O2
+      },
+      {
+        id: 'c-free',
+        fromId: 'src-table',
+        toId: 'rollup-free',
+        kind: 'nudo',
+        nudo: { mode: 'data' },
+      },
+    ];
+
+    const res = evaluateLienzoNudos(lienzo, emptyHiloWithSchema, [emptyHiloWithSchema], [], FIXED_NOW);
+
+    // Fuente con 0 filas respeta filterLabels y expone columnas tipadas desde cardLabels
+    const emptyCat = res.sourceColumnsByObjectId['src-empty'];
+    expect(emptyCat.hasCardSource).toBe(true);
+    expect(emptyCat.numericColumns).toContain('Importe');
+    expect(emptyCat.numericColumns).not.toContain('SoloExcluida');
+    expect(emptyCat.checkboxColumns).toContain('Verificado');
+
+    // Receptor recibe alias proyectado case-insensitive ('importe' -> 'Monto') aun con 0 filas
+    const chartRes = res.chartResults['chart-aliased'];
+    expect(chartRes.numericColumns).toContain('Monto');
+    expect(chartRes.numericColumns).not.toContain('Importe');
+    expect(res.sourceColumnsByObjectId['chart-aliased'].allColumns).toContain('Monto');
+
+    // Tabla libre: hasCardSource === false y detecta columnas numéricas
+    const tableCat = res.sourceColumnsByObjectId['src-table'];
+    expect(tableCat.hasCardSource).toBe(false);
+    expect(tableCat.numericColumns).toEqual(['m² Objetivo', 'm² Proyectado']);
+    expect(res.rollupResults['rollup-free'].numericColumns).toEqual(['m² Objetivo', 'm² Proyectado']);
+  });
 });

@@ -406,7 +406,7 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
   });
 
   it('Nomenclatura en español llano: NUDOS_ES y los 6 Patrones no exponen siglas técnicas prohibidas en UI', () => {
-    const forbidden = /\b(DAG|QA\/QC|QA-QC|Sprints?|ODC|CLM|OC|RAID)\b/i;
+    const forbidden = /\b(DAG|QA\/QC|QA-QC|Sprints?|ODC|CLM|OC|RAID)\b|(?:^|[^A-Za-z0-9])P&L(?=$|[^A-Za-z0-9])/i;
 
     for (const [key, val] of Object.entries(NUDOS_ES)) {
       expect(forbidden.test(val), `Sigla prohibida en NUDOS_ES[${key}]: ${val}`).toBe(false);

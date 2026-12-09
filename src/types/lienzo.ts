@@ -127,6 +127,8 @@ export interface WorkspaceComment {
   resolved?: boolean;
   replies?: CommentReply[];
   anchor?: CommentAnchorTarget;
+  /** Opcional (Ola 4): ámbito de Proyecto para pines libres en el Entramado. */
+  projectId?: string | null;
 }
 
 export type LienzoComment = WorkspaceComment;
@@ -319,7 +321,7 @@ export type LienzoCommand =
   | { type: 'removeSpace'; space: FocusSpace }
   | { type: 'patchSpace'; id: string; before: Partial<FocusSpace>; after: Partial<FocusSpace> }
   | { type: 'setSpaceMode'; before: FocusSpaceMode; after: FocusSpaceMode }
-  | { type: 'batch'; commands: LienzoCommand[] };
+  | { type: 'batch'; commands: LienzoCommand[]; label?: string };
 
 export interface EntramadoPosition {
   x: number;
@@ -367,6 +369,8 @@ export interface EntramadoState {
   folderFrames?: Record<string, EntramadoFolderRect>;
   comments?: WorkspaceComment[];
   viewport: LienzoViewport;
+  /** Viewports guardados por Proyecto (clave = projectId o '__unassigned__'). */
+  projectViewports?: Record<string, LienzoViewport>;
 }
 
 export function createEmptyEntramadoState(): EntramadoState {
