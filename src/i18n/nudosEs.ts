@@ -141,6 +141,18 @@ export const NUDOS_ES = {
   'nudo.props.alertKind.blockedOwner': 'En poder de (pendientes)',
   'nudo.props.alertKind.gatePending': 'Compuerta pendiente (checkbox)',
   'nudo.props.alertKind.threshold': 'Umbral numérico (colA ≤ colB)',
+  'nudo.props.presetPlaceholder': 'Elegir preset rápido…',
+  'nudo.props.rollupConfigTitle': 'Métricas del Cuadro Resumen',
+  'nudo.ui.cardHiloOrigin': 'Hilo de la tarjeta',
+  'nudo.ui.cardTarget': 'Tarjeta específica',
+  'nudo.ui.cardHint': 'Edita 1 tarjeta operativa en vivo y admite reglas 1-a-1.',
+  'nudo.ui.refHiloTarget': 'Hilo enlazado',
+  'nudo.ui.refHint': 'Portal compacto al Hilo completo y fuente de datos para Nudos.',
+  'nudo.ui.reset': 'Restablecer',
+  'nudo.ui.labelPos': 'Posición etiqueta',
+  'nudo.ui.labelPosCenter': 'Centrar',
+  'nudo.ui.labelPosHint': 'Agrega una etiqueta para moverla',
+  'nudo.ui.labelDragHint': 'Arrastra para mover sobre el cable · Clic para editar',
 } as const;
 
 export type NudoTranslationKey = keyof typeof NUDOS_ES;

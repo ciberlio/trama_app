@@ -21,6 +21,12 @@ import {
   type TablePropertyColDef,
 } from '../../utils/cardProperties';
 import { DECK_LIVE_PANEL_OPTIONS, resolveDeckSubViews } from '../../utils/liveMiniViews';
+import { formatEsArNumber } from '../../utils/numberFormat';
+import {
+  computeTableColumnLayout,
+  type TableColumnKind,
+  type TableColumnSizeSpec,
+} from '../../utils/tableColumnSizing';
 import { toSafeExternalHref } from '../../utils/urlSafety';
 import { FormattedNumberInput } from './FormattedNumberInput';
 import {
@@ -731,30 +737,84 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
       );
       const showTrailingStatus = requestedCols.length <= 4 && !hasExplicitStatusCol;
 
-      const getColMinWidth = (colName: string): number => {
+      const resolveCustomColKind = (colName: string): TableColumnKind => {
         const lower = colName.toLowerCase();
-        if (lower === 'vencimiento' || lower === 'due') return 112;
-        if (lower === 'estado' || lower === 'status' || lower === 'prioridad' || lower === 'priority') {
-          return 104;
-        }
+        if (lower === 'vencimiento' || lower === 'due') return 'due';
+        if (lower === 'estado' || lower === 'status') return 'status';
+        if (lower === 'prioridad' || lower === 'priority') return 'priority';
         const def = colDefByKey.get(lower);
         switch (def?.type) {
           case 'checkbox':
-            return 64;
+            return 'checkbox';
           case 'number':
-            return 88;
+            return 'number';
           case 'date':
-            return 112;
+            return 'date';
           case 'select':
-            return 118;
+            return 'select';
           case 'url':
-            return 140;
+            return 'url';
           case 'multiselect':
-            return 128;
+            return 'multiselect';
           default:
-            return 112;
+            return 'text';
         }
       };
+
+      const sampleCellTextForWidth = (
+        card: WeaveCardNode,
+        colName: string,
+        kind: TableColumnKind
+      ): string => {
+        const lower = colName.toLowerCase();
+        if (lower === 'vencimiento' || lower === 'due') return card.dueDate || '';
+        if (lower === 'estado' || lower === 'status') return getStatusLabel(card.status);
+        if (lower === 'prioridad' || lower === 'priority') return getPriorityLabel(card.priority);
+        const existingProp = findCardProperty(card, colName);
+        if (!existingProp || existingProp.value === undefined || existingProp.value === null) {
+          return '';
+        }
+        if (kind === 'number') {
+          if (typeof existingProp.value === 'number' && Number.isFinite(existingProp.value)) {
+            return formatEsArNumber(existingProp.value);
+          }
+          const rawStr = String(existingProp.value).trim();
+          const asNum = Number(rawStr);
+          return rawStr !== '' && Number.isFinite(asNum) ? formatEsArNumber(asNum) : rawStr;
+        }
+        if (Array.isArray(existingProp.value)) return existingProp.value.join(' ');
+        return String(existingProp.value);
+      };
+
+      const customTableSpecs: TableColumnSizeSpec[] = [
+        {
+          key: '__title__',
+          header: t('lienzo.live.colTitle'),
+          kind: 'title',
+          sampleValues: filteredCards.map((c) => c.title),
+          isTitle: true,
+        },
+        ...requestedCols.map((colName) => {
+          const kind = resolveCustomColKind(colName);
+          return {
+            key: `col:${colName}`,
+            header: colName,
+            kind,
+            sampleValues: filteredCards.map((c) => sampleCellTextForWidth(c, colName, kind)),
+          };
+        }),
+        ...(showTrailingStatus
+          ? [
+              {
+                key: '__status__',
+                header: t('lienzo.live.colStatus'),
+                kind: 'status' as const,
+                sampleValues: filteredCards.map((c) => getStatusLabel(c.status)),
+              },
+            ]
+          : []),
+      ];
+      const customTableLayout = computeTableColumnLayout(customTableSpecs);
 
       const renderCustomCell = (card: WeaveCardNode, colName: string) => {
         const lower = colName.toLowerCase();
@@ -776,7 +836,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
           return (
             <select
               className="dash-select"
-              style={{ padding: '1px 4px', fontSize: 10.5 }}
+              style={{ padding: '1px 4px', fontSize: 10.5, width: '100%', minWidth: 0 }}
               value={card.status}
               disabled={readOnly}
               onChange={(e) =>
@@ -798,7 +858,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
           return (
             <select
               className="dash-select"
-              style={{ padding: '1px 4px', fontSize: 10.5 }}
+              style={{ padding: '1px 4px', fontSize: 10.5, width: '100%', minWidth: 0 }}
               value={card.priority}
               disabled={readOnly}
               onChange={(e) =>
@@ -911,10 +971,10 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
             ])
           );
           return (
-            <select
-              className="dash-select"
-              style={{ padding: '1px 4px', fontSize: 10.5, width: '100%' }}
-              value={selVal}
+              <select
+                className="dash-select"
+                style={{ padding: '1px 4px', fontSize: 10.5, width: '100%', minWidth: 0 }}
+                value={selVal}
               disabled={readOnly}
               onChange={(e) => commitProp(e.target.value, options)}
             >
@@ -935,8 +995,9 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
               <input
                 type="url"
+                size={1}
                 className="table-cell-input"
-                style={{ fontSize: 10.5, flex: 1, minWidth: 80 }}
+                style={{ fontSize: 10.5, flex: 1, minWidth: 0 }}
                 value={urlVal}
                 readOnly={readOnly}
                 placeholder="https://..."
@@ -1000,8 +1061,9 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
         return (
           <input
             type="text"
+            size={1}
             className="table-cell-input"
-            style={{ fontSize: 10.5 }}
+            style={{ fontSize: 10.5, minWidth: 0 }}
             value={textVal}
             readOnly={readOnly}
             onChange={(e) => commitProp(e.target.value)}
@@ -1021,26 +1083,47 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
             </div>
           ) : (
             <div style={{ flex: 1, overflow: 'auto' }}>
-              <table className="mini-table" style={{ width: 'max-content', minWidth: '100%' }}>
+              <table
+                className="mini-table is-auto-sized"
+                style={{
+                  tableLayout: 'fixed',
+                  width: customTableLayout.totalWidthPx,
+                  minWidth: '100%',
+                }}
+              >
+                <colgroup>
+                  {/* O5b-A2: único <col /> elástico en Tarjeta; el resto queda clavado al ancho calculado */}
+                  <col />
+                  {requestedCols.map((colName) => (
+                    <col
+                      key={colName}
+                      style={{ width: `${customTableLayout.widthsByKey[`col:${colName}`]}px` }}
+                    />
+                  ))}
+                  {showTrailingStatus && (
+                    <col style={{ width: `${customTableLayout.widthsByKey.__status__}px` }} />
+                  )}
+                </colgroup>
                 <thead>
                   <tr>
-                    <th style={{ minWidth: 148 }}>{t('lienzo.live.colTitle')}</th>
+                    <th title={t('lienzo.live.colTitle')}>{t('lienzo.live.colTitle')}</th>
                     {requestedCols.map((colName) => (
-                      <th key={colName} style={{ minWidth: getColMinWidth(colName) }}>
+                      <th key={colName} title={colName}>
                         {colName}
                       </th>
                     ))}
                     {showTrailingStatus && (
-                      <th style={{ minWidth: 104 }}>{t('lienzo.live.colStatus')}</th>
+                      <th title={t('lienzo.live.colStatus')}>{t('lienzo.live.colStatus')}</th>
                     )}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredCards.map((card) => (
                     <tr key={card.id}>
-                      <td style={{ minWidth: 148 }}>
+                      <td>
                         <input
                           type="text"
+                          size={1}
                           className="table-cell-input"
                           value={card.title}
                           readOnly={readOnly}
@@ -1050,15 +1133,13 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
                         />
                       </td>
                       {requestedCols.map((colName) => (
-                        <td key={colName} style={{ minWidth: getColMinWidth(colName) }}>
-                          {renderCustomCell(card, colName)}
-                        </td>
+                        <td key={colName}>{renderCustomCell(card, colName)}</td>
                       ))}
                       {showTrailingStatus && (
-                        <td style={{ minWidth: 104 }}>
+                        <td>
                           <select
                             className="dash-select"
-                            style={{ padding: '1px 4px', fontSize: 10.5 }}
+                            style={{ padding: '1px 4px', fontSize: 10.5, width: '100%', minWidth: 0 }}
                             value={card.status}
                             disabled={readOnly}
                             onChange={(e) =>
@@ -1085,6 +1166,34 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
       );
     }
 
+    const defaultTableLayout = computeTableColumnLayout([
+      {
+        key: '__title__',
+        header: t('lienzo.live.colTitle'),
+        kind: 'title',
+        sampleValues: filteredCards.map((c) => c.title),
+        isTitle: true,
+      },
+      {
+        key: '__status__',
+        header: t('lienzo.live.colStatus'),
+        kind: 'status',
+        sampleValues: filteredCards.map((c) => getStatusLabel(c.status)),
+      },
+      {
+        key: '__priority__',
+        header: t('lienzo.live.colPriority'),
+        kind: 'priority',
+        sampleValues: filteredCards.map((c) => getPriorityLabel(c.priority)),
+      },
+      {
+        key: '__due__',
+        header: t('lienzo.live.colDue'),
+        kind: 'due',
+        sampleValues: filteredCards.map((c) => c.dueDate || ''),
+      },
+    ]);
+
     return (
       <div
         style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
@@ -1097,13 +1206,26 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
           </div>
         ) : (
           <div style={{ flex: 1, overflow: 'auto' }}>
-            <table className="mini-table">
+            <table
+              className="mini-table is-auto-sized"
+              style={{
+                tableLayout: 'fixed',
+                width: defaultTableLayout.totalWidthPx,
+                minWidth: '100%',
+              }}
+            >
+              <colgroup>
+                <col />
+                <col style={{ width: `${defaultTableLayout.widthsByKey.__status__}px` }} />
+                <col style={{ width: `${defaultTableLayout.widthsByKey.__priority__}px` }} />
+                <col style={{ width: `${defaultTableLayout.widthsByKey.__due__}px` }} />
+              </colgroup>
               <thead>
                 <tr>
-                  <th>{t('lienzo.live.colTitle')}</th>
-                  <th>{t('lienzo.live.colStatus')}</th>
-                  <th>{t('lienzo.live.colPriority')}</th>
-                  <th>{t('lienzo.live.colDue')}</th>
+                  <th title={t('lienzo.live.colTitle')}>{t('lienzo.live.colTitle')}</th>
+                  <th title={t('lienzo.live.colStatus')}>{t('lienzo.live.colStatus')}</th>
+                  <th title={t('lienzo.live.colPriority')}>{t('lienzo.live.colPriority')}</th>
+                  <th title={t('lienzo.live.colDue')}>{t('lienzo.live.colDue')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1112,6 +1234,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
                     <td>
                       <input
                         type="text"
+                        size={1}
                         className="table-cell-input"
                         value={card.title}
                         readOnly={readOnly}
@@ -1123,7 +1246,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
                     <td>
                       <select
                         className="dash-select"
-                        style={{ padding: '1px 4px', fontSize: 10.5 }}
+                        style={{ padding: '1px 4px', fontSize: 10.5, width: '100%', minWidth: 0 }}
                         value={card.status}
                         disabled={readOnly}
                         onChange={(e) =>
@@ -1142,7 +1265,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
                     <td>
                       <select
                         className="dash-select"
-                        style={{ padding: '1px 4px', fontSize: 10.5 }}
+                        style={{ padding: '1px 4px', fontSize: 10.5, width: '100%', minWidth: 0 }}
                         value={card.priority}
                         disabled={readOnly}
                         onChange={(e) =>

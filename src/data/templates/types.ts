@@ -1,5 +1,5 @@
 import type { CardLabelDef, HiloViewMode, ViewLens, WeaveCardNode, WeaveEdge } from '../store';
-import type { LienzoConnector, LienzoObject } from '../../types/lienzo';
+import type { FocusSpace, LienzoConnector, LienzoObject } from '../../types/lienzo';
 
 export type TemplateTier = 'principal' | 'secundaria';
 export type TemplateProfile = 'hybrid' | 'canvas';
@@ -54,6 +54,7 @@ export const SECONDARY_CATEGORY_IDS: readonly SecondaryCategoryId[] = [
 export interface TemplateBuildResult {
   objects: LienzoObject[];
   connectors: LienzoConnector[];
+  spaces?: FocusSpace[];
 }
 
 export interface TemplatePreviewMeta {

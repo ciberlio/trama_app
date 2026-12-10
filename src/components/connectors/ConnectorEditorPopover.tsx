@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Icon } from '../Icon';
 import type {
   AnyConnectorStyle,
@@ -10,7 +10,7 @@ import type {
 } from '../../types/lienzo';
 import { tn } from '../../i18n/nudosEs';
 import { NudoConnectorEditor, type NudoPopoverContext } from '../lienzo/nudos/NudoConnectorEditor';
-import { resolveConnectorStyle } from './connectorGeometry';
+import { clampLabelT, resolveConnectorStyle } from './connectorGeometry';
 
 interface ConnectorEditorPopoverProps {
   connector: AnyConnectorStyle;
@@ -21,6 +21,8 @@ interface ConnectorEditorPopoverProps {
   /** Solo inyectado desde LienzoWorkspace (C2: undefined en EntramadoView). */
   nudoContext?: NudoPopoverContext;
   onActivateNudo?: () => void;
+  /** Indica si la pastilla de etiqueta está visible en el lienzo/entramado (O5-A1). */
+  hasVisibleLabelPill?: boolean;
 }
 
 const COLOR_SWATCHES = ['#8b5cf6', '#ec4899', '#ee7c2b', '#eab308', '#2a9d8f', '#3b7a9e'];
@@ -33,17 +35,39 @@ export const ConnectorEditorPopover: React.FC<ConnectorEditorPopoverProps> = ({
   onDelete,
   nudoContext,
   onActivateNudo,
+  hasVisibleLabelPill,
 }) => {
   const [colorOpen, setColorOpen] = useState(false);
+  const [draftPct, setDraftPct] = useState<number | null>(null);
   const resolved = resolveConnectorStyle(connector, defaultStyle);
   const isNudo = Boolean(nudoContext && resolved.kind === 'nudo');
   const canActivateNudo = Boolean(
     nudoContext && nudoContext.classification.allowedModes.length > 0
   );
+  const labelPillVisible =
+    hasVisibleLabelPill !== undefined
+      ? hasVisibleLabelPill
+      : isNudo || Boolean((connector.label ?? '').trim());
+  const persistedPct = Math.round(clampLabelT(connector.labelT ?? resolved.labelT) * 100);
+  const displayPct = draftPct ?? persistedPct;
 
-  // M3: dimensionamiento dinámico cuando `kind === 'nudo'`
+  // R2-O5-2: resetear borrador al cambiar el conector seleccionado o su labelT
+  useEffect(() => {
+    setDraftPct(null);
+  }, [connector]);
+
+  const commitDraftLabelT = () => {
+    if (draftPct === null) return;
+    const nextT = Math.round(draftPct) / 100;
+    setDraftPct(null);
+    if (Math.abs(nextT - clampLabelT(connector.labelT)) >= 0.005) {
+      onPatch({ labelT: nextT });
+    }
+  };
+
+  // M3 + R2-O5-1: dimensionamiento dinámico contemplando la fila de Posición etiqueta
   const popW = isNudo ? 368 : 276;
-  const popH = isNudo ? 460 : 280;
+  const popH = isNudo ? 460 : 320;
 
   const clampedX =
     typeof window !== 'undefined'
@@ -135,6 +159,45 @@ export const ConnectorEditorPopover: React.FC<ConnectorEditorPopoverProps> = ({
           placeholder="Agregar etiqueta..."
           className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-[#e2cfb0] text-[12px] text-[#463f39] placeholder:text-[#8a7768] focus:outline-none focus:border-[#ee7c2b]"
         />
+      </div>
+
+      {/* Posición de la pastilla sobre el cable (O5-C / O5-A1 / R2-O5-2) */}
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="text-[#7a6855] font-medium">
+            {tn('nudo.ui.labelPos')}{' '}
+            <span className="font-mono font-semibold text-[#463f39]">{displayPct}%</span>
+          </span>
+          <button
+            type="button"
+            disabled={!labelPillVisible || (draftPct === null && persistedPct === 50 && connector.labelT === undefined)}
+            onClick={() => {
+              setDraftPct(null);
+              onPatch({ labelT: undefined });
+            }}
+            className="px-2 py-0.5 rounded-lg border border-[#e2cfb0] text-[10.5px] font-semibold text-[#7a6855] hover:bg-black/5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            {tn('nudo.ui.labelPosCenter')}
+          </button>
+        </div>
+        <input
+          type="range"
+          min={15}
+          max={85}
+          step={1}
+          disabled={!labelPillVisible}
+          value={displayPct}
+          aria-label={tn('nudo.ui.labelPos')}
+          onChange={(e) => setDraftPct(Number(e.target.value))}
+          onPointerUp={commitDraftLabelT}
+          onTouchEnd={commitDraftLabelT}
+          onKeyUp={commitDraftLabelT}
+          onBlur={commitDraftLabelT}
+          className="w-full h-1.5 accent-[#ee7c2b] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+        />
+        {!labelPillVisible && (
+          <div className="text-[10px] text-[#8a7768]">{tn('nudo.ui.labelPosHint')}</div>
+        )}
       </div>
 
       {/* Fila 2: Anclaje (Centro | Borde) + Curva (Recta | Curva | Ortogonal) */}

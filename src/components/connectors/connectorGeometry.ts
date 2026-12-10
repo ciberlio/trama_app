@@ -7,6 +7,15 @@ import type {
   LienzoConnectorKind,
 } from '../../types/lienzo';
 
+export const LABEL_T_MIN = 0.15;
+export const LABEL_T_MAX = 0.85;
+export const LABEL_T_DEFAULT = 0.5;
+
+export function clampLabelT(t?: number): number {
+  if (typeof t !== 'number' || !Number.isFinite(t)) return LABEL_T_DEFAULT;
+  return Math.max(LABEL_T_MIN, Math.min(LABEL_T_MAX, t));
+}
+
 export interface Rect2D {
   x: number;
   y: number;
@@ -23,6 +32,7 @@ export interface ResolvedConnectorStyle {
   endCap: ConnectorEndCap;
   color: string;
   label?: string;
+  labelT: number;
 }
 
 export interface ComputedConnectorPath {
@@ -31,6 +41,8 @@ export interface ComputedConnectorPath {
   y1: number;
   x2: number;
   y2: number;
+  mx: number;
+  cy: number;
   labelX: number;
   labelY: number;
   dashArray?: string;
@@ -51,6 +63,7 @@ export function resolveConnectorStyle(
     style.endCap ??
     (kind === 'branch' ? 'none' : defaults?.endCap ?? 'arrow');
   const color = style.color || defaults?.color || '#756357';
+  const labelT = clampLabelT(style.labelT ?? defaults?.labelT);
   return {
     kind,
     anchor,
@@ -60,6 +73,7 @@ export function resolveConnectorStyle(
     endCap,
     color,
     label: style.label,
+    labelT,
   };
 }
 
@@ -88,6 +102,160 @@ function intersectRectBorder(
     x: centerX + dx * t,
     y: centerY + dy * t,
   };
+}
+
+function getElbowSegments(geom: Pick<ComputedConnectorPath, 'x1' | 'y1' | 'x2' | 'y2' | 'mx'>) {
+  const segs = [
+    { ax: geom.x1, ay: geom.y1, bx: geom.mx, by: geom.y1 },
+    { ax: geom.mx, ay: geom.y1, bx: geom.mx, by: geom.y2 },
+    { ax: geom.mx, ay: geom.y2, bx: geom.x2, by: geom.y2 },
+  ];
+  const lengths = segs.map((s) => Math.hypot(s.bx - s.ax, s.by - s.ay));
+  const totalLen = lengths[0] + lengths[1] + lengths[2];
+  return { segs, lengths, totalLen };
+}
+
+/**
+ * Evalúa las coordenadas `(x, y)` exactas sobre la trayectoria del conector para `t` en `[0.15, 0.85]`.
+ */
+export function evaluateConnectorPointAtT(
+  geom: Pick<ComputedConnectorPath, 'x1' | 'y1' | 'x2' | 'y2' | 'mx' | 'cy' | 'resolved'>,
+  rawT: number
+): { x: number; y: number } {
+  const t = clampLabelT(rawT);
+  const { x1, y1, x2, y2, mx, cy } = geom;
+  const curve = geom.resolved.curve;
+
+  if (curve === 'straight') {
+    return {
+      x: x1 + (x2 - x1) * t,
+      y: y1 + (y2 - y1) * t,
+    };
+  }
+
+  if (curve === 'elbow') {
+    const { segs, lengths, totalLen } = getElbowSegments(geom);
+    if (totalLen < 1e-3) {
+      return { x: mx, y: (y1 + y2) / 2 };
+    }
+    let targetDist = t * totalLen;
+    for (let i = 0; i < segs.length; i += 1) {
+      const len = lengths[i];
+      if (targetDist <= len || i === segs.length - 1) {
+        const localT = len > 1e-6 ? Math.max(0, Math.min(1, targetDist / len)) : 0;
+        const s = segs[i];
+        return {
+          x: s.ax + (s.bx - s.ax) * localT,
+          y: s.ay + (s.by - s.ay) * localT,
+        };
+      }
+      targetDist -= len;
+    }
+    return { x: mx, y: (y1 + y2) / 2 };
+  }
+
+  // Bezier cuadrática: B(t) = (1-t)^2 P0 + 2(1-t)t C + t^2 P1
+  const inv = 1 - t;
+  return {
+    x: inv * inv * x1 + 2 * inv * t * mx + t * t * x2,
+    y: inv * inv * y1 + 2 * inv * t * cy + t * t * y2,
+  };
+}
+
+/**
+ * Proyecta un punto de mundo `(wx, wy)` sobre la trayectoria del conector devolviendo
+ * el parámetro `t` más cercano acotado en `[0.15, 0.85]` (O5-A3.3: guarda contra longitud degenerada).
+ */
+export function projectPointOntoConnectorT(
+  geom: Pick<ComputedConnectorPath, 'x1' | 'y1' | 'x2' | 'y2' | 'mx' | 'cy' | 'resolved'>,
+  wx: number,
+  wy: number
+): number {
+  const { x1, y1, x2, y2, mx, cy } = geom;
+  const curve = geom.resolved.curve;
+
+  if (curve === 'straight') {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq < 1e-6) return LABEL_T_DEFAULT;
+    const t = ((wx - x1) * dx + (wy - y1) * dy) / lenSq;
+    return clampLabelT(t);
+  }
+
+  if (curve === 'elbow') {
+    const { segs, lengths, totalLen } = getElbowSegments(geom);
+    if (totalLen < 1e-3) return LABEL_T_DEFAULT;
+
+    let bestDistSq = Infinity;
+    let bestArc = totalLen * LABEL_T_DEFAULT;
+    let accLen = 0;
+
+    for (let i = 0; i < segs.length; i += 1) {
+      const s = segs[i];
+      const len = lengths[i];
+      const dx = s.bx - s.ax;
+      const dy = s.by - s.ay;
+      const lenSq = dx * dx + dy * dy;
+      const localT =
+        lenSq > 1e-6
+          ? Math.max(0, Math.min(1, ((wx - s.ax) * dx + (wy - s.ay) * dy) / lenSq))
+          : 0;
+      const px = s.ax + dx * localT;
+      const py = s.ay + dy * localT;
+      const dSq = (wx - px) * (wx - px) + (wy - py) * (wy - py);
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestArc = accLen + len * localT;
+      }
+      accLen += len;
+    }
+
+    return clampLabelT(bestArc / totalLen);
+  }
+
+  // Bezier cuadrática: guarda degenerada (extremos coincidentes) + 40 muestras + refinamiento local
+  if (Math.hypot(x2 - x1, y2 - y1) < 1e-3) return LABEL_T_DEFAULT;
+
+  const evalDistSq = (t: number) => {
+    const inv = 1 - t;
+    const px = inv * inv * x1 + 2 * inv * t * mx + t * t * x2;
+    const py = inv * inv * y1 + 2 * inv * t * cy + t * t * y2;
+    return (wx - px) * (wx - px) + (wy - py) * (wy - py);
+  };
+
+  const STEPS = 40;
+  let bestT = LABEL_T_DEFAULT;
+  let bestD = Infinity;
+  const span = LABEL_T_MAX - LABEL_T_MIN;
+
+  for (let i = 0; i <= STEPS; i += 1) {
+    const t = LABEL_T_MIN + (span * i) / STEPS;
+    const d = evalDistSq(t);
+    if (d < bestD) {
+      bestD = d;
+      bestT = t;
+    }
+  }
+
+  let step = span / STEPS;
+  for (let iter = 0; iter < 8; iter += 1) {
+    step *= 0.5;
+    const left = Math.max(LABEL_T_MIN, bestT - step);
+    const right = Math.min(LABEL_T_MAX, bestT + step);
+    const dLeft = evalDistSq(left);
+    const dRight = evalDistSq(right);
+    if (dLeft < bestD) {
+      bestD = dLeft;
+      bestT = left;
+    }
+    if (dRight < bestD) {
+      bestD = dRight;
+      bestT = right;
+    }
+  }
+
+  return clampLabelT(bestT);
 }
 
 /**
@@ -129,25 +297,21 @@ export function computeConnectorPath(
   }
 
   const mx = (x1 + x2) / 2;
+  const cy = Math.min(y1, y2) - 28;
   let d: string;
-  let labelX: number;
-  let labelY: number;
 
   if (resolved.curve === 'straight') {
     d = `M ${x1} ${y1} L ${x2} ${y2}`;
-    labelX = mx;
-    labelY = (y1 + y2) / 2;
   } else if (resolved.curve === 'elbow') {
     d = `M ${x1} ${y1} L ${mx} ${y1} L ${mx} ${y2} L ${x2} ${y2}`;
-    labelX = mx;
-    labelY = (y1 + y2) / 2;
   } else {
-    const cy = Math.min(y1, y2) - 28;
     d = `M ${x1} ${y1} Q ${mx} ${cy} ${x2} ${y2}`;
-    // Punto medio exacto en t=0.5 de Bezier cuadrática
-    labelX = (x1 + 2 * mx + x2) / 4;
-    labelY = (y1 + 2 * cy + y2) / 4;
   }
+
+  const labelPt = evaluateConnectorPointAtT(
+    { x1, y1, x2, y2, mx, cy, resolved },
+    resolved.labelT
+  );
 
   return {
     d,
@@ -155,8 +319,10 @@ export function computeConnectorPath(
     y1,
     x2,
     y2,
-    labelX,
-    labelY,
+    mx,
+    cy,
+    labelX: labelPt.x,
+    labelY: labelPt.y,
     dashArray: getStrokeDashArray(resolved.strokeStyle),
     resolved,
   };

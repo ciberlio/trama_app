@@ -567,7 +567,7 @@
 
     & .canvas-obj.selected {
       outline: 2px solid var(--action-primary-bg);
-      outline-offset: 2px;
+      outline-offset: 3px;
     }
 
     & .obj-sticky {
@@ -685,6 +685,23 @@
     & .mini-table th {
       background: var(--bg-surface-2);
       font-weight: 600;
+    }
+
+    /* O5b-A1 + O5b-M2: reglas acotadas exclusivamente a tablas auto-dimensionadas con <colgroup> */
+    & .mini-table.is-auto-sized th {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    & .mini-table.is-auto-sized td {
+      overflow: hidden;
+    }
+
+    & .mini-table.is-auto-sized .table-cell-input {
+      min-inline-size: 0;
+      min-width: 0;
+      width: 100%;
     }
 
     & .mini-kanban {
@@ -1251,12 +1268,42 @@
       flex: 1;
     }
 
-    & .prop-section {
+    & .prop-section,
+    & .prop-group {
       border-top: 1px solid var(--border-subtle);
       padding-top: 8px;
       display: flex;
       flex-direction: column;
       gap: 6px;
+    }
+
+    & .prop-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    & .prop-sublabel {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    & .prop-input {
+      width: 100%;
+      padding: 4px 7px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      font-size: 11.5px;
+      color: var(--text-primary);
+    }
+
+    & .prop-input:focus {
+      outline: 1px solid var(--action-primary-bg);
+      border-color: var(--action-primary-bg);
     }
 
     & .prop-layer-row {
@@ -1446,12 +1493,15 @@
       font-weight: 700;
       font-size: 10px;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     & .nudo-table td {
       padding: 3px 5px;
       border-bottom: 1px solid #eedec2;
       vertical-align: middle;
+      overflow: hidden;
     }
 
     & .nudo-table tr:hover td {
@@ -1459,14 +1509,13 @@
     }
 
     & .nudo-col-title {
-      min-width: 130px;
       font-weight: 600;
     }
 
     & .nudo-cell-input,
     & .nudo-cell-select {
       width: 100%;
-      min-width: 64px;
+      min-width: 0;
       border: 1px solid transparent;
       border-radius: 4px;
       background: transparent;
@@ -1523,6 +1572,10 @@
       overflow: hidden;
       text-overflow: ellipsis;
       cursor: pointer;
+    }
+
+    & .nudo-table .nudo-origin-pill {
+      max-width: 100%;
     }
 
     & .nudo-origin-pill:hover:not(:disabled) {

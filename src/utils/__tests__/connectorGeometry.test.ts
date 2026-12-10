@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clampLabelT,
   computeConnectorPath,
+  evaluateConnectorPointAtT,
   getStrokeDashArray,
+  LABEL_T_DEFAULT,
+  LABEL_T_MAX,
+  LABEL_T_MIN,
+  projectPointOntoConnectorT,
   resolveConnectorStyle,
 } from '../../components/connectors/connectorGeometry';
 import { applyLienzoCommand, invertLienzoCommand } from '../../data/workspaceOps';
@@ -85,5 +91,40 @@ describe('connectorGeometry & patchConnector (Etapa 5d)', () => {
     expect(undone.connectors[0].curve).toBe('curved');
     expect(undone.connectors[0].strokeWidth).toBe(2);
     expect(undone.connectors[0].endCap).toBeUndefined();
+  });
+
+  it('O5-C: acota labelT, evalúa y proyecta puntos sobre straight, curved y elbow (con guarda degenerada)', () => {
+    expect(clampLabelT(undefined)).toBe(LABEL_T_DEFAULT);
+    expect(clampLabelT(Number.NaN)).toBe(LABEL_T_DEFAULT);
+    expect(clampLabelT(0.02)).toBe(LABEL_T_MIN);
+    expect(clampLabelT(0.99)).toBe(LABEL_T_MAX);
+    expect(clampLabelT(0.32)).toBe(0.32);
+
+    for (const curve of ['straight', 'curved', 'elbow'] as const) {
+      const geom = computeConnectorPath(fromRect, toRect, {
+        anchor: 'edge',
+        curve,
+        labelT: 0.28,
+      });
+      const pt = evaluateConnectorPointAtT(geom, 0.28);
+      expect(geom.labelX).toBeCloseTo(pt.x, 4);
+      expect(geom.labelY).toBeCloseTo(pt.y, 4);
+
+      const projected = projectPointOntoConnectorT(geom, pt.x, pt.y);
+      expect(Math.abs(projected - 0.28)).toBeLessThan(0.02);
+
+      const ptHigh = evaluateConnectorPointAtT(geom, 0.78);
+      const projectedHigh = projectPointOntoConnectorT(geom, ptHigh.x, ptHigh.y);
+      expect(Math.abs(projectedHigh - 0.78)).toBeLessThan(0.02);
+    }
+
+    // O5-A3.3: bloques superpuestos (longitud degenerada) no producen NaN
+    const sameRect = { x: 100, y: 100, width: 100, height: 60 };
+    for (const curve of ['straight', 'curved', 'elbow'] as const) {
+      const deg = computeConnectorPath(sameRect, sameRect, { anchor: 'center', curve });
+      const tProj = projectPointOntoConnectorT(deg, 150, 130);
+      expect(Number.isFinite(tProj)).toBe(true);
+      expect(tProj).toBe(LABEL_T_DEFAULT);
+    }
   });
 });

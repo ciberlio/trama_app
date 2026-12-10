@@ -4,6 +4,7 @@ import type {
   ChartBindingMode,
   ChartKind,
   ConnectorCurve,
+  FocusSpace,
   HiloKanbanGroupBy,
   HiloViewKind,
   LienzoConnector,
@@ -137,6 +138,7 @@ export interface ExecutiveRefSpec {
 export interface ExecutiveNudoCableSpec {
   fromObjectId: string;
   label?: string;
+  labelT?: number;
   curve?: ConnectorCurve;
   filters?: NudoFilterRule[];
   columnAliases?: Record<string, string>;
@@ -147,6 +149,7 @@ export interface ExecutiveNudoRuleCableSpec {
   fromObjectId: string;
   toObjectId: string;
   label?: string;
+  labelT?: number;
   curve?: ConnectorCurve;
   rule: NudoRuleConfig;
 }
@@ -187,6 +190,7 @@ export type ExecutiveBottomStripSpec =
       dataCables: Array<{
         toObjectId: string;
         label?: string;
+        labelT?: number;
         curve?: ConnectorCurve;
         filters?: NudoFilterRule[];
         columnAliases?: Record<string, string>;
@@ -230,12 +234,14 @@ export interface ExecutiveNudoColumnSpec {
 }
 
 /**
- * Construye el Lienzo ejecutivo de 3 filas sin solapamientos:
- * - Sin 3.ª columna: 1152×766 px
- * - Con 3.ª columna de Síntesis Nudos (`col3`, A1): 1596×766 px (`x = 1176, width = 420`)
- *   - Fila 1 (y = 0, h = 108): N tarjetas `hilo-ref` distribuidas en todo el ancho
- *   - Fila 2 (y = 132, h = 340): Col 1 (564) + Col 2 (564) + Col 3 Superior (420)
- *   - Fila 3 (y = 496, h = 270): Col 1 (564) + Col 2 (564) + Col 3 Inferior (420)
+ * Construye el Lienzo ejecutivo de 3 filas con contenedores claros y sin solapamientos (D3 / O5-M4):
+ * - Contenedor superior (`exec-frame-refs`, `Marco`): `x = 0, y = 0, width = TOTAL_W + 48, height = 172`
+ *   - Fila 1 (`y = 44, h = 108`): N tarjetas `hilo-ref` con margen `24 px`
+ * - Separación vertical `48 px` (`y = 172..220`) para `.canvas-space-badge`
+ * - Contenedor inferior (`exec-space-work`, `Espacio` de enfoque): `x = 0, y = 220, width = TOTAL_W + 48`
+ *   - Fila 2 (`y = 244, h = 340`): Col 1 (564) + Col 2 (564) + Col 3 Superior (420)
+ *   - Fila 3 (`y = 608, h = 270`): Col 1 (564) + Col 2 (564) + Col 3 Inferior (420)
+ *   - Franja inferior opcional (`y = 902`): desplazada `+24 px` en X con simetría exacta
  */
 export function buildExecutivePanelPayload(
   refs: ExecutiveRefSpec[],
@@ -246,10 +252,17 @@ export function buildExecutivePanelPayload(
   col3?: ExecutiveNudoColumnSpec,
   extras?: ExecutivePanelExtras
 ): HybridTemplatePayload {
+  const PAD = 24;
   const GAP = 24;
   const BASE_W = 1152;
   const COL3_W = 420;
   const TOTAL_W = col3 ? BASE_W + GAP + COL3_W : BASE_W; // 1596 con col3
+  const CONTAINER_W = TOTAL_W + PAD * 2; // 1644 con col3
+  const FRAME_REFS_H = 172;
+  const WORK_SPACE_Y = 220;
+  const ROW2_Y = 244;
+  const ROW3_Y = 608;
+  const STRIP_Y = 902;
   const refCount = Math.max(1, refs.length);
   const refW = Math.floor((TOTAL_W - GAP * (refCount - 1)) / refCount);
 
@@ -257,20 +270,31 @@ export function buildExecutivePanelPayload(
   const connectors: LienzoConnector[] = [];
   const deferredChartCables: Array<{ toId: string; cables: ExecutiveNudoCableSpec[] }> = [];
 
+  // Contenedor superior arrastrable: Marco «Hilos de referencia» (D3)
+  objects.push({
+    id: 'exec-frame-refs',
+    type: 'frame',
+    x: 0,
+    y: 0,
+    width: CONTAINER_W,
+    height: FRAME_REFS_H,
+    title: 'Hilos de referencia',
+    borderColor: '#ee7c2b',
+    borderWidth: 2,
+    borderStyle: 'solid',
+  });
+
   refs.forEach((ref, idx) => {
     const targetHiloId = slotIdMap[ref.slotKey];
     objects.push({
       id: `exec-ref-${ref.slotKey}`,
       type: 'hilo-ref',
-      x: idx * (refW + GAP),
-      y: 0,
+      x: PAD + idx * (refW + GAP),
+      y: 44,
       width: refW,
       height: 108,
       title: ref.title,
       targetHiloId,
-      color: '#fffaf2',
-      borderColor: '#cfae82',
-      borderWidth: 1.5,
     });
   });
 
@@ -306,9 +330,6 @@ export function buildExecutivePanelPayload(
         ...(columnOrder ? { columnOrder } : {}),
         ...(spec.visibleColumns ? { visibleColumns: [...spec.visibleColumns] } : {}),
         ...(spec.filterLabels ? { filterLabels: [...spec.filterLabels] } : {}),
-        color: '#fffaf2',
-        borderColor: '#d9c2a0',
-        borderWidth: 1.5,
       };
     }
 
@@ -324,9 +345,6 @@ export function buildExecutivePanelPayload(
         height,
         title: spec.title,
         chartNudoConfig: spec.nudoChart.config,
-        color: '#fffaf2',
-        borderColor: '#2a9d8f',
-        borderWidth: 1.5,
       };
     }
 
@@ -345,20 +363,17 @@ export function buildExecutivePanelPayload(
         sourceHiloId,
         ...(spec.filterLabels ? { filterLabels: [...spec.filterLabels] } : {}),
       },
-      color: '#fffaf2',
-      borderColor: '#d9c2a0',
-      borderWidth: 1.5,
     };
   };
 
   const colW = (BASE_W - GAP) / 2; // 564
-  objects.push(materializeWidget(row2Widgets[0], 0, 132, colW, 340));
-  objects.push(materializeWidget(row2Widgets[1], colW + GAP, 132, colW, 340));
-  objects.push(materializeWidget(row3Widgets[0], 0, 496, colW, 270));
-  objects.push(materializeWidget(row3Widgets[1], colW + GAP, 496, colW, 270));
+  objects.push(materializeWidget(row2Widgets[0], PAD, ROW2_Y, colW, 340));
+  objects.push(materializeWidget(row2Widgets[1], PAD + colW + GAP, ROW2_Y, colW, 340));
+  objects.push(materializeWidget(row3Widgets[0], PAD, ROW3_Y, colW, 270));
+  objects.push(materializeWidget(row3Widgets[1], PAD + colW + GAP, ROW3_Y, colW, 270));
 
   if (col3) {
-    const col3X = BASE_W + GAP; // 1176
+    const col3X = PAD + BASE_W + GAP; // 1200
     const materializeNudo = (
       spec: ExecutiveNudoWidgetSpec,
       y: number,
@@ -372,9 +387,6 @@ export function buildExecutivePanelPayload(
         width: COL3_W,
         height,
         title: spec.title,
-        color: '#fffaf2',
-        borderColor: '#2a9d8f',
-        borderWidth: 1.5,
       };
       if (spec.kind === 'nudo-rollup') {
         base.nudoRollupConfig = spec.config;
@@ -393,6 +405,7 @@ export function buildExecutivePanelPayload(
           kind: 'nudo',
           curve: cable.curve ?? 'curved',
           ...(cable.label ? { label: cable.label } : {}),
+          ...(typeof cable.labelT === 'number' ? { labelT: cable.labelT } : {}),
           nudo: {
             mode: 'data',
             ...(cable.filters ? { filters: cable.filters } : {}),
@@ -402,8 +415,8 @@ export function buildExecutivePanelPayload(
       });
     };
 
-    materializeNudo(col3.top, 132, 340);
-    materializeNudo(col3.bottom, 496, 270);
+    materializeNudo(col3.top, ROW2_Y, 340);
+    materializeNudo(col3.bottom, ROW3_Y, 270);
   }
 
   for (const entry of deferredChartCables) {
@@ -415,6 +428,7 @@ export function buildExecutivePanelPayload(
         kind: 'nudo',
         curve: cable.curve ?? 'curved',
         ...(cable.label ? { label: cable.label } : {}),
+        ...(typeof cable.labelT === 'number' ? { labelT: cable.labelT } : {}),
         nudo: {
           mode: 'data',
           ...(cable.filters ? { filters: cable.filters } : {}),
@@ -433,6 +447,7 @@ export function buildExecutivePanelPayload(
         kind: 'nudo',
         curve: rc.curve ?? 'curved',
         ...(rc.label ? { label: rc.label } : {}),
+        ...(typeof rc.labelT === 'number' ? { labelT: rc.labelT } : {}),
         nudo: {
           mode: 'rule',
           rule: rc.rule,
@@ -441,17 +456,19 @@ export function buildExecutivePanelPayload(
     });
   }
 
+  let workBottomY = ROW3_Y + 270;
   const strip = extras?.bottomStrip;
   if (strip) {
-    const stripY = 790;
     if (strip.kind === 'guide') {
+      const h = strip.height ?? 108;
+      workBottomY = STRIP_Y + h;
       objects.push({
         id: strip.id,
         type: 'sticky',
-        x: 0,
-        y: stripY,
+        x: PAD,
+        y: STRIP_Y,
         width: TOTAL_W,
-        height: strip.height ?? 108,
+        height: h,
         text: strip.text,
         color: '#fff5dc',
         borderColor: '#d9b574',
@@ -459,33 +476,28 @@ export function buildExecutivePanelPayload(
       });
     } else if (strip.kind === 'card-cascade') {
       const h = strip.height ?? 148;
+      workBottomY = STRIP_Y + h;
       objects.push({
         id: strip.fromCard.id,
         type: 'hilo-card',
-        x: 0,
-        y: stripY,
+        x: PAD,
+        y: STRIP_Y,
         width: 470,
         height: h,
         title: strip.fromCard.title,
         sourceHiloId: slotIdMap[strip.fromCard.sourceSlotKey],
         ...(strip.fromCard.targetCardId ? { targetCardId: strip.fromCard.targetCardId } : {}),
-        color: '#fffaf2',
-        borderColor: '#c98b32',
-        borderWidth: 1.5,
       });
       objects.push({
         id: strip.toCard.id,
         type: 'hilo-card',
-        x: 550,
-        y: stripY,
+        x: PAD + 550,
+        y: STRIP_Y,
         width: 470,
         height: h,
         title: strip.toCard.title,
         sourceHiloId: slotIdMap[strip.toCard.sourceSlotKey],
         ...(strip.toCard.targetCardId ? { targetCardId: strip.toCard.targetCardId } : {}),
-        color: '#fffaf2',
-        borderColor: '#c98b32',
-        borderWidth: 1.5,
       });
       connectors.push({
         id: strip.ruleCable.id ?? `${strip.fromCard.id}-to-${strip.toCard.id}`,
@@ -494,6 +506,7 @@ export function buildExecutivePanelPayload(
         kind: 'nudo',
         curve: strip.ruleCable.curve ?? 'straight',
         ...(strip.ruleCable.label ? { label: strip.ruleCable.label } : {}),
+        ...(typeof strip.ruleCable.labelT === 'number' ? { labelT: strip.ruleCable.labelT } : {}),
         nudo: {
           mode: 'rule',
           rule: strip.ruleCable.rule,
@@ -502,8 +515,8 @@ export function buildExecutivePanelPayload(
       objects.push({
         id: strip.guideId,
         type: 'sticky',
-        x: 1044,
-        y: stripY,
+        x: PAD + 1044,
+        y: STRIP_Y,
         width: TOTAL_W - 1044,
         height: h,
         text: strip.guideText,
@@ -513,17 +526,17 @@ export function buildExecutivePanelPayload(
       });
     } else if (strip.kind === 'free-table') {
       const h = strip.height ?? 148;
+      workBottomY = STRIP_Y + h;
       objects.push({
         id: strip.table.id,
         type: 'table',
-        x: 0,
-        y: stripY,
+        x: PAD,
+        y: STRIP_Y,
         width: 1020,
         height: h,
         title: strip.table.title,
         rows: strip.table.rows.map((r) => [...r]),
-        color: '#fffaf2',
-        borderColor: '#2a9d8f',
+        borderColor: '#cfae82',
         borderWidth: 1.5,
       });
       strip.dataCables.forEach((cable, idx) => {
@@ -534,6 +547,7 @@ export function buildExecutivePanelPayload(
           kind: 'nudo',
           curve: cable.curve ?? 'elbow',
           ...(cable.label ? { label: cable.label } : {}),
+          ...(typeof cable.labelT === 'number' ? { labelT: cable.labelT } : {}),
           nudo: {
             mode: 'data',
             ...(cable.filters ? { filters: cable.filters } : {}),
@@ -544,8 +558,8 @@ export function buildExecutivePanelPayload(
       objects.push({
         id: strip.guideId,
         type: 'sticky',
-        x: 1044,
-        y: stripY,
+        x: PAD + 1044,
+        y: STRIP_Y,
         width: TOTAL_W - 1044,
         height: h,
         text: strip.guideText,
@@ -556,6 +570,19 @@ export function buildExecutivePanelPayload(
     }
   }
 
+  // Contenedor inferior de enfoque: Espacio punteado «Panel de trabajo» (D3)
+  const spaces: FocusSpace[] = [
+    {
+      id: 'exec-space-work',
+      name: 'Panel de trabajo',
+      x: 0,
+      y: WORK_SPACE_Y,
+      width: CONTAINER_W,
+      height: workBottomY - WORK_SPACE_Y + PAD,
+      color: '#2a9d8f',
+    },
+  ];
+
   return {
     nodes: [],
     edges: [],
@@ -563,6 +590,7 @@ export function buildExecutivePanelPayload(
     lienzo: {
       objects,
       connectors,
+      spaces,
     },
     defaultView: 'mindmap',
     defaultMode: 'lienzo',

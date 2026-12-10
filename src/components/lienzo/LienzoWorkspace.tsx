@@ -2518,6 +2518,21 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                   endCap: 'arrow',
                   color: '#756357',
                 }}
+                clientToWorld={(clientX, clientY) => {
+                  const rect = canvasRef.current?.getBoundingClientRect();
+                  const vp = viewportRef.current;
+                  if (!rect) return { x: clientX, y: clientY };
+                  return {
+                    x: (clientX - rect.left - vp.x) / vp.zoom,
+                    y: (clientY - rect.top - vp.y) / vp.zoom,
+                  };
+                }}
+                onDragLabelStart={() => {
+                  setConnectorPopupPos(null);
+                }}
+                onCommitLabelT={(connId, labelT) => {
+                  handlePatchConnector(connId, { labelT });
+                }}
                 onSelect={(connId, clientPos) => {
                   if (tool === 'comment') return;
                   if (tool === 'erase') {
@@ -3718,6 +3733,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     color: '#756357',
                   }}
                   position={connectorPopupPos}
+                  hasVisibleLabelPill={
+                    selectedConnector.kind === 'nudo' ||
+                    Boolean((selectedConnector.label ?? '').trim())
+                  }
                   onPatch={(patch) => handlePatchConnector(selectedConnector.id, patch)}
                   onDelete={() => handleDeleteConnector(selectedConnector.id)}
                   nudoContext={{
@@ -3898,6 +3917,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                               ...built.connectors.map((connector) => ({
                                 type: 'addConnector' as const,
                                 connector,
+                              })),
+                              ...(built.spaces ?? []).map((space) => ({
+                                type: 'addSpace' as const,
+                                space,
                               })),
                             ],
                           });

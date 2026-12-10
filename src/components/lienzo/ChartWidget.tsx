@@ -6,6 +6,7 @@ import type { ChartBindingMode, LienzoObject } from '../../types/lienzo';
 import { computeBoundChartData, resolveChartBindingSource } from '../../utils/chartBinding';
 import type { NudoChartEvalResult } from '../../utils/nudoEngine';
 import { formatEsArNumber } from '../../utils/numberFormat';
+import { computeWidgetTintColors } from '../../utils/lienzoStyleDefaults';
 import { DESERT_DUNE_CHART_COLORS } from '../../utils/paletteRemap';
 
 function formatAxisLabel(raw: string, maxChars: number = 14): string {
@@ -61,21 +62,27 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
   const isLiveBound = isNudoDriven || (bindingMode !== 'manual' && bindingSource !== null);
   const externalUnavailableStatus =
     !isNudoDriven && bindingSource && bindingSource.status !== 'ok' ? bindingSource.status : null;
-  const effectiveSeriesLabels =
-    isNudoDriven && nudoChartEval?.seriesLabels ? nudoChartEval.seriesLabels : obj.chartSeriesLabels;
+  // O5c-A3: aislar etiquetas de 2.ª serie según fuente activa (evita heredar obj.chartSeriesLabels en 1 serie)
+  const effectiveSeriesLabels = isNudoDriven
+    ? nudoChartEval?.seriesLabels
+    : bindingMode !== 'manual' && bindingSource !== null
+      ? undefined
+      : obj.chartSeriesLabels;
   const data = boundData ?? (obj.chartData && obj.chartData.length > 0 ? obj.chartData : DEFAULT_DATA);
-  const isLineOrArea = kind === 'line' || kind === 'area';
-  const hasSecondSeries = isLineOrArea && Boolean(effectiveSeriesLabels);
+  const supportsDualSeries = kind === 'bar' || kind === 'line' || kind === 'area';
+  const hasSecondSeries = supportsDualSeries && Boolean(effectiveSeriesLabels);
   const showSeries2Column = kind === 'stacked' || hasSecondSeries;
   const maxVal = Math.max(
     1,
-    ...data.map((d) =>
-      kind === 'stacked'
-        ? d.value + (d.value2 || 0)
+    ...data.map((d) => {
+      const v1 = Math.max(0, d.value);
+      const v2 = Math.max(0, d.value2 ?? 0);
+      return kind === 'stacked'
+        ? v1 + v2
         : hasSecondSeries
-          ? Math.max(d.value, d.value2 || 0)
-          : d.value
-    )
+          ? Math.max(v1, v2)
+          : v1;
+    })
   );
 
   const updatePoint = (
@@ -110,14 +117,72 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
       const plotLeft = shouldRotateAxis ? 38 : 0;
       const plotW = shouldRotateAxis ? 290 : w;
       const slot = plotW / Math.max(1, data.length);
+      const isGroupedDualBar = kind === 'bar' && hasSecondSeries && Boolean(effectiveSeriesLabels);
       const barW = Math.min(shouldRotateAxis ? 40 : 42, slot * 0.56);
+      const groupW = Math.min(44, slot * 0.72);
+      const pairGap = Math.min(3, slot * 0.12);
+      const pairBarW = Math.max(2, (groupW - pairGap) / 2);
       return (
         <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: '100%', display: 'block' }}>
+          <line
+            x1={plotLeft}
+            y1="132"
+            x2={plotLeft + plotW}
+            y2="132"
+            stroke="#e2cfb0"
+            strokeWidth="1.2"
+          />
           {data.map((d, i) => {
-            const x = plotLeft + i * slot + (slot - barW) / 2;
-            const h1 = (d.value / maxVal) * 116;
-            const h2 = kind === 'stacked' ? ((d.value2 || 0) / maxVal) * 116 : 0;
+            const v1 = Math.max(0, d.value);
+            const v2 = Math.max(0, d.value2 ?? 0);
+            const h1 = (v1 / maxVal) * 116;
             const y1 = 132 - h1;
+
+            if (isGroupedDualBar && effectiveSeriesLabels) {
+              const groupX = plotLeft + i * slot + (slot - groupW) / 2;
+              const h2 = (v2 / maxVal) * 116;
+              const y2 = 132 - h2;
+              const centerX = groupX + groupW / 2;
+              const rotX = centerX + 4;
+              return (
+                <g key={i}>
+                  <rect x={groupX} y={y1} width={pairBarW} height={h1} rx={3} fill="#ee7c2b">
+                    <title>{`${d.label} · ${effectiveSeriesLabels[0]}: ${formatEsArNumber(d.value)}`}</title>
+                  </rect>
+                  <rect
+                    x={groupX + pairBarW + pairGap}
+                    y={y2}
+                    width={pairBarW}
+                    height={h2}
+                    rx={3}
+                    fill="#2a9d8f"
+                  >
+                    <title>{`${d.label} · ${effectiveSeriesLabels[1]}: ${formatEsArNumber(d.value2 ?? 0)}`}</title>
+                  </rect>
+                  {shouldRotateAxis ? (
+                    <text
+                      x={rotX}
+                      y={142}
+                      textAnchor="end"
+                      transform={`rotate(-25, ${rotX}, 142)`}
+                      fill="#756357"
+                      fontSize="9.2"
+                    >
+                      {formatAxisLabel(d.label, 14)}
+                      <title>{d.label}</title>
+                    </text>
+                  ) : (
+                    <text x={centerX} y={148} textAnchor="middle" fill="#756357" fontSize="10">
+                      {formatAxisLabel(d.label, 14)}
+                      <title>{d.label}</title>
+                    </text>
+                  )}
+                </g>
+              );
+            }
+
+            const x = plotLeft + i * slot + (slot - barW) / 2;
+            const h2 = kind === 'stacked' ? (v2 / maxVal) * 116 : 0;
             const y2 = y1 - h2;
             const centerX = x + barW / 2;
             const rotX = centerX + 4;
@@ -171,7 +236,7 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
       const step = data.length > 1 ? (plotRight - plotLeft) / (data.length - 1) : 0;
       const pts = data.map((d, i) => ({
         x: plotLeft + i * step,
-        y: 130 - (d.value / maxVal) * 105,
+        y: 130 - (Math.max(0, d.value) / maxVal) * 105,
         label: d.label,
         value: d.value,
       }));
@@ -180,7 +245,7 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
       const pts2 = hasSecondSeries
         ? data.map((d, i) => ({
             x: plotLeft + i * step,
-            y: 130 - ((d.value2 ?? 0) / maxVal) * 105,
+            y: 130 - (Math.max(0, d.value2 ?? 0) / maxVal) * 105,
             label: d.label,
             value: d.value2 ?? 0,
           }))
@@ -260,55 +325,152 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
     }
 
     if (kind === 'pie' || kind === 'donut') {
-      const total = data.reduce((s, d) => s + Math.max(0, d.value), 0) || 1;
+      const rawTotal = data.reduce((s, d) => s + Math.max(0, d.value), 0);
+      const donutCenterFill = computeWidgetTintColors(obj.color).surfaceBg ?? '#fffaf2';
       let acc = 0;
-      const cx = 86;
-      const cy = 80;
-      const r = 62;
+      const cx = 74;
+      const cy = 74;
+      const r = 64;
       return (
-        <svg viewBox="0 0 320 160" style={{ width: '100%', height: '100%', display: 'block' }}>
-          {data.map((d, i) => {
-            const startAngle = (acc / total) * Math.PI * 2 - Math.PI / 2;
-            acc += Math.max(0, d.value);
-            const endAngle = (acc / total) * Math.PI * 2 - Math.PI / 2;
-            const x1 = cx + r * Math.cos(startAngle);
-            const y1 = cy + r * Math.sin(startAngle);
-            const x2 = cx + r * Math.cos(endAngle);
-            const y2 = cy + r * Math.sin(endAngle);
-            const large = endAngle - startAngle > Math.PI ? 1 : 0;
-            const path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
-            return (
-              <path
-                key={i}
-                d={path}
-                fill={DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length]}
-              />
-            );
-          })}
-          {kind === 'donut' && (
-            <>
-              <circle cx={cx} cy={cy} r={34} fill="#fffaf2" />
-              <text x={cx} y={cy + 4} textAnchor="middle" fill="#463f39" fontSize="11.5" fontWeight="700">
-                {formatEsArNumber(total)}
-                <title>{formatEsArNumber(total)}</title>
-              </text>
-            </>
-          )}
-          {data.slice(0, 6).map((d, i) => (
-            <g key={i} transform={`translate(174, ${26 + i * 20})`}>
-              <rect
-                width="10"
-                height="10"
-                rx="2"
-                fill={DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length]}
-              />
-              <text x="16" y="9" fill="#463f39" fontSize="10">
-                {formatAxisLabel(d.label, 16)}: {formatEsArNumber(d.value)}
-                <title>{`${d.label}: ${formatEsArNumber(d.value)}`}</title>
-              </text>
-            </g>
-          ))}
-        </svg>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            width: '100%',
+            height: '100%',
+            minHeight: 0,
+            padding: '2px 4px',
+          }}
+        >
+          <svg
+            viewBox="0 0 148 148"
+            style={{
+              width: 'min(44%, 148px)',
+              maxHeight: '100%',
+              aspectRatio: '1 / 1',
+              flex: '0 0 auto',
+              display: 'block',
+            }}
+          >
+            {rawTotal <= 0 ? (
+              <circle cx={cx} cy={cy} r={r} fill="#eedec2">
+                <title>0</title>
+              </circle>
+            ) : (
+              data.map((d, i) => {
+                const val = Math.max(0, d.value);
+                if (val <= 0) return null;
+                const fill = DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length];
+                const sliceTitle = `${d.label}: ${formatEsArNumber(val)}`;
+                // O5b-A3: una porción al 100 % se dibuja con <circle> (evita arco SVG degenerado invisible)
+                if (val >= rawTotal - 1e-9) {
+                  return (
+                    <circle key={i} cx={cx} cy={cy} r={r} fill={fill}>
+                      <title>{sliceTitle}</title>
+                    </circle>
+                  );
+                }
+                const startAngle = (acc / rawTotal) * Math.PI * 2 - Math.PI / 2;
+                acc += val;
+                const endAngle = (acc / rawTotal) * Math.PI * 2 - Math.PI / 2;
+                const x1 = cx + r * Math.cos(startAngle);
+                const y1 = cy + r * Math.sin(startAngle);
+                const x2 = cx + r * Math.cos(endAngle);
+                const y2 = cy + r * Math.sin(endAngle);
+                const large = endAngle - startAngle > Math.PI ? 1 : 0;
+                const path = `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`;
+                return (
+                  <path key={i} d={path} fill={fill}>
+                    <title>{sliceTitle}</title>
+                  </path>
+                );
+              })
+            )}
+            {kind === 'donut' && (
+              <>
+                <circle cx={cx} cy={cy} r={35} fill={donutCenterFill} />
+                <text
+                  x={cx}
+                  y={cy + 4}
+                  textAnchor="middle"
+                  fill="#463f39"
+                  fontSize="12"
+                  fontWeight="700"
+                >
+                  {formatEsArNumber(rawTotal)}
+                  <title>{formatEsArNumber(rawTotal)}</title>
+                </text>
+              </>
+            )}
+          </svg>
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              maxHeight: '100%',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 5,
+              paddingRight: 2,
+            }}
+          >
+            {data.map((d, i) => {
+              const formattedVal = formatEsArNumber(d.value);
+              const fullTitle = `${d.label}: ${formattedVal}`;
+              return (
+                <div
+                  key={i}
+                  title={fullTitle}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 6,
+                    fontSize: 11,
+                    lineHeight: 1.25,
+                    color: '#463f39',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: 2,
+                      backgroundColor: DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length],
+                      marginTop: 2,
+                      flexShrink: 0,
+                    }}
+                  />
+                  <span
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {d.label}
+                  </span>
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      fontVariantNumeric: 'tabular-nums',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
+                      color: '#2f2419',
+                    }}
+                  >
+                    {formattedVal}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       );
     }
 
@@ -665,7 +827,7 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
             <button type="button" className="icon-btn-sm" onClick={removePoint} disabled={data.length <= 1}>
               {t('lienzo.chart.removeRow')}
             </button>
-            {isLineOrArea && (
+            {supportsDualSeries && (
               <label
                 style={{
                   display: 'inline-flex',

@@ -582,22 +582,103 @@ describe('Catálogo Modular Plantillas v2 (completo B0–B3)', () => {
       }
     }
 
-    const forbiddenPnl = /(?:^|[^A-Za-z0-9])P&L(?=$|[^A-Za-z0-9])/i;
+    const forbiddenPlainEs =
+      /(?:^|[^A-Za-z0-9])P&L(?=$|[^A-Za-z0-9])|\bRFIs?\b|Punch\s*List|Look-?Ahead|Submittals?|\bSUBM-/i;
     for (const tpl of TEMPLATES_V2) {
-      const texts = [
+      const texts: string[] = [
         tpl.title,
         tpl.description,
+        ...(tpl.preview.keyProperties ?? []),
         ...(tpl.preview.lienzoHighlights ?? []),
       ];
+
+      // O5b-B2: barrer también buildObjects() (incl. kanbanCols estáticos como s16-fb-kanban)
+      const standalone = tpl.buildObjects();
+      for (const o of standalone.objects) {
+        if (o.title) texts.push(o.title);
+        if (o.text) texts.push(o.text);
+        if (o.kanbanColumns) {
+          for (const col of o.kanbanColumns) {
+            texts.push(col.title);
+            for (const card of col.cards) {
+              texts.push(card.text);
+              if (card.tag) texts.push(card.tag);
+            }
+          }
+        }
+      }
+      for (const c of standalone.connectors) {
+        if (c.label) texts.push(c.label);
+      }
+
       if (tpl.buildHilo) {
-        const built = tpl.buildHilo('sample');
-        for (const o of built.lienzo.objects) {
-          if (o.title) texts.push(o.title);
-          if (o.text) texts.push(o.text);
+        for (const mode of ['sample', 'skeleton'] as const) {
+          const built = tpl.buildHilo(mode);
+          for (const lbl of built.cardLabels) {
+            texts.push(lbl.name);
+            for (const dp of lbl.defaultProperties ?? []) {
+              texts.push(dp.name, ...(dp.options ?? []));
+            }
+          }
+          for (const n of built.nodes) {
+            texts.push(n.title);
+            if (n.notes) texts.push(n.notes);
+            for (const p of n.properties ?? []) {
+              texts.push(p.name, ...(p.options ?? []));
+              if (typeof p.value === 'string') texts.push(p.value);
+              else if (Array.isArray(p.value)) texts.push(...p.value);
+            }
+          }
+          for (const o of built.lienzo.objects) {
+            if (o.title) texts.push(o.title);
+            if (o.text) texts.push(o.text);
+          }
+          for (const sp of built.lienzo.spaces ?? []) {
+            texts.push(sp.name);
+          }
+          for (const c of built.lienzo.connectors) {
+            if (c.label) texts.push(c.label);
+          }
+          for (const e of built.edges) {
+            if (e.label) texts.push(e.label);
+          }
         }
       }
       for (const txt of texts) {
-        expect(forbiddenPnl.test(txt), `Sigla P&L encontrada en ${tpl.id}: «${txt}»`).toBe(false);
+        expect(
+          forbiddenPlainEs.test(txt),
+          `Término/sigla prohibida encontrada en ${tpl.id}: «${txt}»`
+        ).toBe(false);
+      }
+    }
+  });
+
+  it('O5c Bloque B (O5c-M2): las 21 Plantillas Principales conectan tarjetas en vista Mapa sin huérfanos ni auto-bucles', () => {
+    const fixedNow = 1_760_000_000_000;
+    for (const tpl of PRINCIPAL_TEMPLATES) {
+      for (const mode of ['sample', 'skeleton'] as const) {
+        const inst = instantiatePrincipalTemplate(tpl, mode, {
+          scope: 'new-hilo',
+          now: fixedNow,
+        });
+        const nodeIdSet = new Set(inst.nodes.map((n) => n.id));
+        if (mode === 'sample' || inst.nodes.length >= 2) {
+          expect(
+            inst.edges.length,
+            `${tpl.id} (${mode}) debe conectar sus tarjetas en vista Mapa`
+          ).toBeGreaterThan(0);
+        }
+        for (const edge of inst.edges) {
+          expect(
+            nodeIdSet.has(edge.source),
+            `${tpl.id} (${mode}) edge.source huérfano: ${edge.source}`
+          ).toBe(true);
+          expect(
+            nodeIdSet.has(edge.target),
+            `${tpl.id} (${mode}) edge.target huérfano: ${edge.target}`
+          ).toBe(true);
+          expect(edge.source).not.toBe(edge.target);
+        }
       }
     }
   });

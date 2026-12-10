@@ -157,4 +157,42 @@ describe('backupContractV1 — Fixture congelado v1.0.0 (M4 / M13)', () => {
       zoom: 0.85,
     });
   });
+
+  it('O5-C: round-trip de labelT en conectores de Lienzo y Entramado mantiene schemaVersion = 1', async () => {
+    const parsed: unknown = JSON.parse(JSON.stringify(backupFixture));
+    const base = await rehydrateTramaBackup(parsed);
+    const withLabelT: WorkspaceState = {
+      ...base,
+      weaves: base.weaves.map((w, idx) =>
+        idx === 0 && w.lienzo
+          ? {
+              ...w,
+              lienzo: {
+                ...w.lienzo,
+                connectors: w.lienzo.connectors.map((c, ci) =>
+                  ci === 0 ? { ...c, labelT: 0.27 } : c
+                ),
+              },
+            }
+          : w
+      ),
+      entramado: {
+        ...base.entramado,
+        connections: base.entramado.connections.map((c, ci) =>
+          ci === 0 ? { ...c, labelT: 0.74 } : c
+        ),
+      },
+    };
+    const backup = {
+      format: 'trama-backup',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      includesMedia: false,
+      workspace: withLabelT,
+    };
+    const rehydrated = await rehydrateTramaBackup(backup);
+    expect(rehydrated.schemaVersion).toBe(1);
+    expect(rehydrated.weaves[0].lienzo?.connectors[0]?.labelT).toBeCloseTo(0.27, 4);
+    expect(rehydrated.entramado.connections[0]?.labelT).toBeCloseTo(0.74, 4);
+  });
 });

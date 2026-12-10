@@ -1891,6 +1891,13 @@ export function EntramadoView({
                 endCap: 'arrow',
                 color: '#2a9d8f',
               }}
+              clientToWorld={clientToWorld}
+              onDragLabelStart={() => {
+                setConnectionPopupPos(null);
+              }}
+              onCommitLabelT={(connId, labelT) => {
+                handlePatchConnection(connId, { labelT });
+              }}
               onSelect={(connId, clientPos) => {
                 setSelectedPortalId(null);
                 setSelectedConnectionId(connId);
@@ -2098,6 +2105,7 @@ export function EntramadoView({
             color: '#2a9d8f',
           }}
           position={connectionPopupPos}
+          hasVisibleLabelPill={Boolean((selectedConnection.label ?? '').trim())}
           onPatch={(patch) => handlePatchConnection(selectedConnection.id, patch)}
           onDelete={() => handleDeleteConnection(selectedConnection.id)}
         />

@@ -47,7 +47,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
       {
         slotKey: 's4',
         title: 'Plan de Obra y Compuertas (E1–E8)',
-        description: 'Cronograma maestro por etapas, sub-fases críticas y look-ahead.',
+        description: 'Cronograma maestro por etapas, sub-fases críticas y planificación anticipada.',
         templateId: 'site-master-schedule',
       },
       {
@@ -276,7 +276,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                 kind: 'chart',
                 id: 'p2-exec-chart-pnl',
                 title: 'Presupuesto vs. Real por Categoría (Nudo)',
-                chartKind: 'line',
+                chartKind: 'bar',
                 nudoChart: {
                   config: {
                     groupBy: 'Categoría',
@@ -292,7 +292,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                 kind: 'chart',
                 id: 'p2-exec-chart-cap',
                 title: 'Horas Asignadas vs. Capacidad por Rol (Nudo)',
-                chartKind: 'line',
+                chartKind: 'bar',
                 nudoChart: {
                   config: {
                     groupBy: 'Rol / Especialidad',
@@ -300,7 +300,9 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     valueColumn: 'Horas Asignadas',
                     value2Column: 'Capacidad Máx. (hs)',
                   },
-                  cables: [{ fromObjectId: 'exec-ref-s3', label: 'Capacidad', curve: 'elbow' }],
+                  cables: [
+                    { fromObjectId: 'exec-ref-s3', label: 'Capacidad', labelT: 0.84, curve: 'elbow' },
+                  ],
                 },
               },
             ],
@@ -345,7 +347,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     },
                   ],
                 },
-                cables: [{ fromObjectId: 'p2-exec-pnl', label: 'Flujo de Caja' }],
+                cables: [{ fromObjectId: 'p2-exec-pnl', label: 'Flujo de Caja', labelT: 0.22 }],
               },
               bottom: {
                 kind: 'nudo-alerts',
@@ -375,7 +377,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                 },
                 cables: [
                   { fromObjectId: 'p2-exec-invoices', label: 'Cobranzas' },
-                  { fromObjectId: 'exec-ref-s3', label: 'Equipo' },
+                  { fromObjectId: 'exec-ref-s3', label: 'Equipo', labelT: 0.33 },
                 ],
               },
             },
@@ -410,18 +412,18 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
     highlights: [
       '4 Hilos de obra en campo + Tablero de Dirección con Nudos',
       'Regla asistida por Etapa (Control de Calidad → Plan de Obra)',
-      'Flujo encadenado: Calidad + RFI → Tabla Maestra → Gráfico y Alertas',
+      'Flujo encadenado: Calidad + Consultas Técnicas → Tabla Maestra → Gráfico y Alertas',
     ],
     hilos: [
       {
         slotKey: 's1',
-        title: 'Plan de Obra y Look-Ahead (E1–E8)',
+        title: 'Plan de Obra y Plan Anticipado (E1–E8)',
         description: 'Secuencia de ejecución, restricciones y compuertas de liberación.',
         templateId: 'site-master-schedule',
       },
       {
         slotKey: 's2',
-        title: 'Control de Calidad de Campo y Punch List',
+        title: 'Control de Calidad de Campo y Lista de Repasos',
         description: 'Inspecciones por etapa, observaciones de obra y cierre de no conformidades.',
         templateId: 'site-qaqc-punchlist',
       },
@@ -433,7 +435,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
       },
       {
         slotKey: 's4',
-        title: 'Registro de RFI y Aprobación de Muestras',
+        title: 'Registro de Consultas Técnicas y Muestras',
         description: 'Consultas técnicas de obra, muestras de materiales y respuestas formales.',
         templateId: 'site-rfi-submittals',
       },
@@ -441,7 +443,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
         slotKey: 'exec',
         title: 'Tablero de Dirección de Obra',
         description:
-          'Consola de control de calidad en campo, bitácora diaria, consultas RFI, tabla maestra encadenada y regla de bloqueo sobre el Plan.',
+          'Consola de control de calidad en campo, bitácora diaria, consultas técnicas, tabla maestra encadenada y regla de bloqueo sobre el Plan.',
         isExecutivePanel: true,
         defaultMode: 'lienzo',
         defaultView: 'mindmap',
@@ -451,13 +453,13 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
               { slotKey: 's1', title: 'Plan E1–E8' },
               { slotKey: 's2', title: 'Control de Calidad' },
               { slotKey: 's3', title: 'Diario de Obra' },
-              { slotKey: 's4', title: 'RFI y Muestras' },
+              { slotKey: 's4', title: 'Consultas y Muestras' },
             ],
             [
               {
                 kind: 'hilo-view',
                 id: 'p3-exec-qaqc',
-                title: 'Control de Calidad y Punch List (Vivo)',
+                title: 'Control de Calidad y Lista de Repasos (Vivo)',
                 sourceSlotKey: 's2',
                 viewKind: 'kanban',
                 groupBy: 'label',
@@ -494,6 +496,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     {
                       fromObjectId: 'p3-exec-nudo-table',
                       label: 'Desde Tabla Maestra',
+                      labelT: 0.72,
                       curve: 'curved',
                     },
                   ],
@@ -506,20 +509,24 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
               top: {
                 kind: 'nudo-table',
                 id: 'p3-exec-nudo-table',
-                title: 'Bandeja Consolidada: Calidad + RFI',
+                title: 'Bandeja Consolidada: Calidad + Consultas',
                 config: {
                   showSourceColumn: true,
                   visibleColumns: ['Código', 'Etapa', 'En poder de'],
                 },
                 cables: [
-                  { fromObjectId: 'p3-exec-qaqc', label: 'Control de Calidad' },
-                  { fromObjectId: 'exec-ref-s4', label: 'RFI' },
+                  { fromObjectId: 'p3-exec-qaqc', label: 'Control de Calidad', labelT: 0.22 },
+                  {
+                    fromObjectId: 'exec-ref-s4',
+                    label: 'Consultas',
+                    columnAliases: { 'N° Ref': 'Código', 'Etapa / Rubro': 'Etapa' },
+                  },
                 ],
               },
               bottom: {
                 kind: 'nudo-alerts',
                 id: 'p3-exec-nudo-alerts',
-                title: 'Compuertas de Calidad y RFI Vencidos',
+                title: 'Compuertas de Calidad y Consultas Vencidas',
                 config: {
                   rules: [
                     { id: 'p3a1', label: 'Vencidos en campo', kind: 'overdue', severity: 'critical' },
@@ -561,7 +568,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
               bottomStrip: {
                 kind: 'guide',
                 id: 'p3-exec-guide',
-                text: 'Guía de Nudos en este Panel: • Cable ámbar «Cruce por Etapa» (Regla asistida): cruza observaciones de Control de Calidad con el Plan E1–E8 por Etapa y propone marcar la restricción en 1 clic (con «Revertir»). • Flujo encadenado en 2 niveles: Control de Calidad + RFI alimentan la Tabla Maestra, y esa tabla alimenta al Gráfico por Hilo y a las Alertas; editá una fila en la Tabla y mirá cómo se recalcula todo en vivo.',
+                text: 'Guía de Nudos en este Panel: • Cable ámbar «Cruce por Etapa» (Regla asistida): cruza observaciones de Control de Calidad con el Plan E1–E8 por Etapa y propone marcar la restricción en 1 clic (con «Revertir»). • Flujo encadenado en 2 niveles: Control de Calidad + Consultas Técnicas alimentan la Tabla Maestra, y esa tabla alimenta al Gráfico por Hilo y a las Alertas; editá una fila en la Tabla y mirá cómo se recalcula todo en vivo.',
               },
             }
           ),
@@ -571,7 +578,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
       { slotKey: 's1', label: 'Compuertas' },
       { slotKey: 's2', label: 'Control de Calidad' },
       { slotKey: 's3', label: 'Parte diario' },
-      { slotKey: 's4', label: 'RFI y muestras' },
+      { slotKey: 's4', label: 'Consultas y muestras' },
     ]),
   },
 
@@ -639,7 +646,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                 title: 'Cuadro Comparativo de Ofertas (Vivo)',
                 sourceSlotKey: 's1',
                 viewKind: 'table',
-                visibleColumns: ['Gremio / Proveedor', 'Oferta', 'Moneda', 'Plazo (días)'],
+                visibleColumns: ['Gremio / Proveedor', 'Oferta', 'Moneda', 'Plazo (días)', 'Adjudicado'],
               },
               {
                 kind: 'hilo-view',
@@ -668,6 +675,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     {
                       fromObjectId: 'exec-ref-s2',
                       label: 'Monto > 0',
+                      labelT: 0.85,
                       curve: 'elbow',
                       filters: [{ id: 'p4chf1', field: 'Monto', op: 'gt', value: '0' }],
                     },
@@ -748,7 +756,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                   ],
                 },
                 cables: [
-                  { fromObjectId: 'p4-exec-bidding', label: 'Compulsa' },
+                  { fromObjectId: 'p4-exec-bidding', label: 'Compulsa', labelT: 0.22 },
                   { fromObjectId: 'p4-exec-inv', label: 'Inventario' },
                 ],
               },
@@ -784,6 +792,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                   {
                     fromObjectId: 'exec-ref-s3',
                     label: 'Cuadrillas ART',
+                    labelT: 0.33,
                     filters: [
                       {
                         id: 'p4cf1',
@@ -800,7 +809,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
               bottomStrip: {
                 kind: 'guide',
                 id: 'p4-exec-guide',
-                text: 'Guía de Nudos en este Panel: • El Cuadro Resumen combina Licitaciones + Inventario por Moneda usando suma condicional, producto sumado (Stock × Costo unitario y Pedidos × Costo unitario) y fórmula de Exposición Total. • El Gráfico de Contratos filtra en el cable solo documentos con Monto > 0 y permite alternar USD / $ARS. • En Alertas, el cable de Cuadrillas filtra solo registros de Cuadrilla y ofrece ⚡ Aplicar para iniciar reposición o alta ART.',
+                text: 'Guía de Nudos en este Panel: • Tildá o destildá «Adjudicado» en el Cuadro Comparativo de Ofertas para ver recalcular en vivo el Monto Adjudicado y la Exposición Total por Moneda. • El Cuadro Resumen combina Licitaciones + Inventario usando suma condicional, producto sumado (Stock × Costo unitario y Pedidos × Costo unitario) y Exposición Total. • El Gráfico de Contratos filtra solo documentos con Monto > 0 y permite alternar USD / $ARS. • En Alertas, usá ⚡ Aplicar para iniciar reposición o alta ART.',
               },
             }
           ),
@@ -905,6 +914,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     {
                       fromObjectId: 'p5-exec-nudo-table',
                       label: 'Desde Tabla Maestra',
+                      labelT: 0.72,
                       curve: 'curved',
                     },
                   ],
@@ -926,9 +936,10 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                   {
                     fromObjectId: 'p5-exec-kanban',
                     label: 'Ciclos',
+                    labelT: 0.2,
                     columnAliases: { Responsable: 'En poder de' },
                   },
-                  { fromObjectId: 'exec-ref-s2', label: 'Órdenes de Cambio' },
+                  { fromObjectId: 'exec-ref-s2', label: 'Órdenes de Cambio', labelT: 0.6 },
                   { fromObjectId: 'p5-exec-raid', label: 'Riesgos' },
                 ],
               },
@@ -1043,7 +1054,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                 kind: 'chart',
                 id: 'p6-exec-chart-program',
                 title: 'm² Objetivo vs. Proyectado por Zona (Nudo)',
-                chartKind: 'line',
+                chartKind: 'bar',
                 nudoChart: {
                   config: {
                     groupBy: 'Zona',
@@ -1051,7 +1062,9 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     valueColumn: 'm² Objetivo',
                     value2Column: 'm² Proyectado',
                   },
-                  cables: [{ fromObjectId: 'exec-ref-s1', label: 'Superficies', curve: 'elbow' }],
+                  cables: [
+                    { fromObjectId: 'exec-ref-s1', label: 'Superficies', labelT: 0.33, curve: 'curved' },
+                  ],
                 },
               },
               {
@@ -1079,7 +1092,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     { id: 'p6m4', key: 'desvio_m2', label: 'Desvío %', kind: 'formula', formula: '(proyectado - objetivo) / objetivo * 100', format: 'percent' },
                   ],
                 },
-                cables: [{ fromObjectId: 'exec-ref-s1', label: 'Programa m²' }],
+                cables: [{ fromObjectId: 'exec-ref-s1', label: 'Programa m²', labelT: 0.52 }],
               },
               bottom: {
                 kind: 'nudo-alerts',
@@ -1125,6 +1138,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                   {
                     toObjectId: 'p6-exec-nudo-rollup',
                     label: 'Anexo m²',
+                    labelT: 0.18,
                     curve: 'elbow',
                   },
                 ],

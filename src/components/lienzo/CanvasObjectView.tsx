@@ -6,6 +6,10 @@ import { getLienzoTypeLabel, t } from '../../i18n/es';
 import type { LienzoObject } from '../../types/lienzo';
 import type { ResolvedNudoAction } from '../../types/nudos';
 import type { LienzoNudosEvaluation } from '../../utils/nudoEngine';
+import {
+  computeWidgetTintColors,
+  resolveDefaultObjectBorder,
+} from '../../utils/lienzoStyleDefaults';
 import { remapDarkColor, remapDarkColorOr } from '../../utils/paletteRemap';
 import {
   buildMatrixResizePatch,
@@ -905,6 +909,20 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
   const isContainer = obj.type === 'frame' || obj.type === 'swimlanes' || obj.type === 'matrix';
   const effectiveReadOnly = readOnly || Boolean(obj.locked);
   const typeLabel = getLienzoTypeLabel(obj.type);
+  const hasIncomingNudoData = Boolean(
+    nudoEval?.incomingByTargetId[obj.id]?.some(
+      (c) => c.kind === 'nudo' && c.nudo?.mode === 'data'
+    )
+  );
+  const defaultBorder = resolveDefaultObjectBorder(obj, hasIncomingNudoData);
+  const effectiveBorderColor = remapDarkColor(obj.borderColor) ?? defaultBorder.color;
+  const effectiveBorderWidth =
+    obj.borderWidth !== undefined ? obj.borderWidth : defaultBorder.width;
+  const effectiveBorderStyle =
+    obj.borderStyle ||
+    ((effectiveBorderWidth !== undefined && effectiveBorderWidth > 0) || effectiveBorderColor
+      ? 'solid'
+      : undefined);
 
   const baseStyle: React.CSSProperties = {
     left: obj.x,
@@ -913,9 +931,9 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
     height: obj.height,
     opacity: obj.opacity !== undefined ? obj.opacity / 100 : 1,
     transform: obj.rotation ? `rotate(${obj.rotation}deg)` : undefined,
-    borderColor: remapDarkColor(obj.borderColor) || undefined,
-    borderWidth: obj.borderWidth !== undefined ? obj.borderWidth : undefined,
-    borderStyle: obj.borderStyle || undefined,
+    borderColor: effectiveBorderColor || undefined,
+    borderWidth: effectiveBorderWidth !== undefined ? effectiveBorderWidth : undefined,
+    borderStyle: effectiveBorderStyle,
   };
   const textStyle: React.CSSProperties = {
     color: remapDarkColor(obj.textColor) || undefined,
@@ -1007,13 +1025,27 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
   }
 
   if (obj.type === 'frame') {
+    const frameBorderColor =
+      remapDarkColor(obj.borderColor) ?? remapDarkColor(obj.color) ?? defaultBorder.color ?? '#2a9d8f';
+    const frameTint = computeWidgetTintColors(obj.color);
     return (
       <div
         className={`canvas-obj is-container obj-frame-card ${selected ? 'selected' : ''}`}
-        style={{ ...baseStyle, borderColor: remapDarkColorOr(obj.color, '#2a9d8f') }}
+        style={{
+          ...baseStyle,
+          borderColor: frameBorderColor,
+          borderStyle: obj.borderStyle || 'solid',
+        }}
         onPointerDown={(e) => onPointerDown(e, obj.id)}
       >
-        <div className="obj-widget-head">
+        <div
+          className="obj-widget-head"
+          style={
+            frameTint.headBg
+              ? { backgroundColor: frameTint.headBg, borderBottomColor: frameTint.headBorder }
+              : undefined
+          }
+        >
           <input
             type="text"
             className="container-title-input"
@@ -1064,14 +1096,25 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
 
   const isLiveBlock =
     obj.type === 'hilo-view' || obj.type === 'hilo-card' || obj.type === 'hilo-ref';
+  const widgetTint = computeWidgetTintColors(obj.color);
 
   return (
     <div
       className={`canvas-obj ${isContainer ? 'is-container obj-frame-card' : 'obj-widget'} ${selected ? 'selected' : ''}`}
-      style={baseStyle}
+      style={{
+        ...baseStyle,
+        ...(!isContainer && widgetTint.surfaceBg ? { backgroundColor: widgetTint.surfaceBg } : {}),
+      }}
       onPointerDown={(e) => onPointerDown(e, obj.id)}
     >
-      <div className="obj-widget-head">
+      <div
+        className="obj-widget-head"
+        style={
+          widgetTint.headBg
+            ? { backgroundColor: widgetTint.headBg, borderBottomColor: widgetTint.headBorder }
+            : undefined
+        }
+      >
         {isContainer ? (
           <input
             type="text"

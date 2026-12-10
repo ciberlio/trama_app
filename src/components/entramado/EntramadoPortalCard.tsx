@@ -14,10 +14,12 @@ import {
   createEmptyLienzoState,
   type EntramadoPortal,
   type EntramadoPortalMode,
+  type FocusSpace,
   type LienzoObject,
   type LienzoObjectType,
 } from '../../types/lienzo';
 import { evaluateLienzoNudos } from '../../utils/nudoEngine';
+import { remapDarkColorOr } from '../../utils/paletteRemap';
 
 export const PORTAL_MODE_OPTIONS: { id: EntramadoPortalMode; label: string }[] = [
   { id: 'lienzo', label: getViewLabel('lienzo') },
@@ -60,8 +62,8 @@ function isContainerType(type: LienzoObjectType): boolean {
   return type === 'frame' || type === 'swimlanes' || type === 'matrix';
 }
 
-function getLienzoBounds(objects: LienzoObject[]) {
-  if (objects.length === 0) {
+function getLienzoBounds(objects: LienzoObject[], spaces: FocusSpace[] = []) {
+  if (objects.length === 0 && spaces.length === 0) {
     return { minX: 0, minY: 0, width: 640, height: 360 };
   }
   let minX = Infinity;
@@ -83,6 +85,14 @@ function getLienzoBounds(objects: LienzoObject[]) {
       if (o.x + o.width > maxX) maxX = o.x + o.width;
       if (o.y + o.height > maxY) maxY = o.y + o.height;
     }
+  }
+
+  for (const sp of spaces) {
+    if (sp.x < minX) minX = sp.x;
+    // O5-A2.1: contemplar 26 px sobre sp.y para `.canvas-space-badge`
+    if (sp.y - 26 < minY) minY = sp.y - 26;
+    if (sp.x + sp.width > maxX) maxX = sp.x + sp.width;
+    if (sp.y + sp.height > maxY) maxY = sp.y + sp.height;
   }
 
   const pad = 32;
@@ -123,8 +133,8 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
   const bodyH = Math.max(150, portal.height - 54);
 
   const lienzoBounds = useMemo(
-    () => getLienzoBounds(lienzo.objects),
-    [lienzo.objects]
+    () => getLienzoBounds(lienzo.objects, lienzo.spaces),
+    [lienzo.objects, lienzo.spaces]
   );
 
   const fitScale = Math.min(bodyW / lienzoBounds.width, bodyH / lienzoBounds.height, 1);
@@ -353,6 +363,35 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
                       color: '#756357',
                     }}
                   />
+                  {/* O5-A2.1: Espacios de enfoque en modo estrictamente estático (sin interacción interna) */}
+                  {(lienzo.spaces ?? []).map((sp) => {
+                    const spaceColor = remapDarkColorOr(sp.color, '#2a9d8f');
+                    return (
+                      <div
+                        key={sp.id}
+                        className="canvas-space"
+                        style={{
+                          left: sp.x,
+                          top: sp.y,
+                          width: sp.width,
+                          height: sp.height,
+                          borderColor: spaceColor,
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        <div
+                          className="canvas-space-badge"
+                          style={{
+                            backgroundColor: spaceColor,
+                            pointerEvents: 'none',
+                            cursor: 'default',
+                          }}
+                        >
+                          <span>{sp.name}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
                   {sortedObjects.map((obj) => (
                     <CanvasObjectView
                       key={obj.id}

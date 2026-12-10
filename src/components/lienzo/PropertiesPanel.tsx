@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -26,6 +26,7 @@ import {
 import { isMediaUri } from '../../data/mediaStore';
 import type { WeaveCardNode, WeaveFolder, WeaveProject, WeaveSpace } from '../../data/store';
 import { getLienzoTypeLabel, getViewLabel, t } from '../../i18n/es';
+import { tn } from '../../i18n/nudosEs';
 import { tp } from '../../i18n/projectsUiEs';
 import type {
   ChartBindingMode,
@@ -37,6 +38,11 @@ import type {
 } from '../../types/lienzo';
 import { partitionWeavesByScope } from '../../utils/projectScope';
 import { DECK_LIVE_PANEL_OPTIONS, resolveDeckSubViews } from '../../utils/liveMiniViews';
+import {
+  DESERT_DUNE_BORDER_SWATCHES,
+  resolveDefaultObjectBorder,
+  resolveDefaultObjectFillColor,
+} from '../../utils/lienzoStyleDefaults';
 import { DESERT_DUNE_SWATCHES, remapDarkColorOr } from '../../utils/paletteRemap';
 import {
   buildMatrixResizePatch,
@@ -128,14 +134,58 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   const [borderOpen, setBorderOpen] = useState(false);
   const [detailTab, setDetailTab] = useState<'simple' | 'advanced'>('advanced');
   const [showOtherProjects, setShowOtherProjects] = useState(false);
+  const [draftBorderColor, setDraftBorderColor] = useState<string | null>(null);
+  const [draftFillColor, setDraftFillColor] = useState<string | null>(null);
+  const borderColorInputRef = useRef<HTMLInputElement>(null);
+  const fillColorInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setDraftBorderColor(null);
+    setDraftFillColor(null);
+  }, [obj.id]);
+
+  useEffect(() => {
+    const el = borderColorInputRef.current;
+    if (!el) return;
+    const handleNativeChange = () => {
+      onUpdate(obj.id, { borderColor: el.value });
+      setDraftBorderColor(null);
+    };
+    el.addEventListener('change', handleNativeChange);
+    return () => el.removeEventListener('change', handleNativeChange);
+  }, [obj.id, onUpdate, borderOpen]);
+
+  useEffect(() => {
+    const el = fillColorInputRef.current;
+    if (!el) return;
+    const handleNativeChange = () => {
+      onUpdate(obj.id, { color: el.value });
+      setDraftFillColor(null);
+    };
+    el.addEventListener('change', handleNativeChange);
+    return () => el.removeEventListener('change', handleNativeChange);
+  }, [obj.id, onUpdate, colorsOpen]);
+
+  const hasIncomingNudoData = Boolean(
+    nudoEval?.incomingByTargetId[obj.id]?.some(
+      (c) => c.kind === 'nudo' && c.nudo?.mode === 'data'
+    )
+  );
+  const defaultBorder = resolveDefaultObjectBorder(obj, hasIncomingNudoData);
+  const effectiveBorderColor = remapDarkColorOr(
+    obj.borderColor,
+    defaultBorder.color ?? '#cfae82'
+  );
+  const effectiveBorderWidth = obj.borderWidth ?? defaultBorder.width ?? 1;
+  const effectiveFillColor = remapDarkColorOr(
+    obj.color,
+    resolveDefaultObjectFillColor(obj)
+  );
 
   const isContainer = obj.type === 'frame' || obj.type === 'swimlanes' || obj.type === 'matrix';
   const hasTypography = obj.type === 'sticky' || obj.type === 'text' || obj.type === 'shape';
   const isLocked = Boolean(obj.locked);
   const disabled = readOnly || isLocked;
-  const hasIncomingNudoData = Boolean(
-    nudoEval?.incomingByTargetId[obj.id]?.some((c) => c.kind === 'nudo' && c.nudo?.mode === 'data')
-  );
   // C4: bloquear promoción accidental de receptores Nudo y de gráficos alimentados por Nudos
   const canPromote =
     !disabled &&
@@ -325,10 +375,10 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   };
 
   const exportObjectSvg = () => {
-    const fill = remapDarkColorOr(obj.color, '#fffaf2');
-    const stroke = remapDarkColorOr(obj.borderColor, '#cfae82');
+    const fill = effectiveFillColor;
+    const stroke = effectiveBorderColor;
     const ink = remapDarkColorOr(obj.textColor, '#463f39');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${obj.width}" height="${obj.height}" viewBox="0 0 ${obj.width} ${obj.height}"><rect width="100%" height="100%" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${obj.borderWidth ?? 2}"/><text x="16" y="28" fill="${ink}" font-family="Lexend,sans-serif" font-size="${obj.fontSize || 14}" font-weight="600">${(obj.title || obj.text || typeLabel).replace(/[<>&]/g, '')}</text></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${obj.width}" height="${obj.height}" viewBox="0 0 ${obj.width} ${obj.height}"><rect width="100%" height="100%" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${effectiveBorderWidth}"/><text x="16" y="28" fill="${ink}" font-family="Lexend,sans-serif" font-size="${obj.fontSize || 14}" font-weight="600">${(obj.title || obj.text || typeLabel).replace(/[<>&]/g, '')}</text></svg>`;
     downloadFile(`${baseName}.svg`, svg, 'image/svg+xml');
   };
 
@@ -338,10 +388,10 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
     canvas.height = Math.max(80, obj.height);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.fillStyle = remapDarkColorOr(obj.color, '#fffaf2');
+    ctx.fillStyle = effectiveFillColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.strokeStyle = remapDarkColorOr(obj.borderColor, '#cfae82');
-    ctx.lineWidth = obj.borderWidth ?? 2;
+    ctx.strokeStyle = effectiveBorderColor;
+    ctx.lineWidth = effectiveBorderWidth;
     ctx.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
     ctx.fillStyle = remapDarkColorOr(obj.textColor, '#463f39');
     ctx.font = `600 ${obj.fontSize || 14}px Lexend, sans-serif`;
@@ -579,7 +629,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           <div className="prop-section">
             {allWeaves && (
               <>
-                <div className="sub-label">Hilo origen</div>
+                <div className="sub-label">{tn('nudo.ui.cardHiloOrigin')}</div>
                 {renderScopedHiloSelect({
                   value: isExt ? obj.sourceHiloId ?? '' : '',
                   emptyOptionLabel: tp('proj.scope.thisHilo'),
@@ -602,7 +652,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 })}
               </>
             )}
-            <div className="sub-label">{t('lienzo.props.liveTargetCard')}</div>
+            <div className="sub-label">{tn('nudo.ui.cardTarget')}</div>
             <select
               className="dash-select"
               style={{ width: '100%' }}
@@ -622,13 +672,16 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                 </option>
               ))}
             </select>
+            <span style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.35 }}>
+              {tn('nudo.ui.cardHint')}
+            </span>
           </div>
         );
       })()}
 
       {obj.type === 'hilo-ref' && !disabled && allWeaves && (
         <div className="prop-section">
-          <div className="sub-label">{t('lienzo.props.liveTargetHilo')}</div>
+          <div className="sub-label">{tn('nudo.ui.refHiloTarget')}</div>
           {renderScopedHiloSelect({
             value: obj.targetHiloId || '',
             emptyOptionLabel: t('lienzo.props.selectHilo'),
@@ -641,48 +694,20 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
               });
             },
           })}
+          <span style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.35 }}>
+            {tn('nudo.ui.refHint')}
+          </span>
         </div>
       )}
 
-      {/* Layer order */}
-      {!disabled && (
-        <div className="prop-section">
-          <div className="sub-label">{t('lienzo.props.layer')}</div>
-          <div className="prop-layer-row">
-            <button type="button" className="icon-square-btn" title={t('lienzo.props.bringFront')} onClick={() => onLayer(obj.id, 'front')}>
-              <ArrowUpToLine size={13} />
-            </button>
-            <button type="button" className="icon-square-btn" title={t('lienzo.props.bringForward')} onClick={() => onLayer(obj.id, 'forward')}>
-              <ArrowUp size={13} />
-            </button>
-            <button type="button" className="icon-square-btn" title={t('lienzo.props.sendBackward')} onClick={() => onLayer(obj.id, 'backward')}>
-              <ArrowDown size={13} />
-            </button>
-            <button type="button" className="icon-square-btn" title={t('lienzo.props.sendBack')} onClick={() => onLayer(obj.id, 'back')}>
-              <ArrowDownToLine size={13} />
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Export this object */}
-      <div className="prop-section">
-        <div className="sub-label">{t('lienzo.props.exportObject')}</div>
-        <div className="prop-layer-row">
-          <button type="button" className="tool-btn" style={{ fontSize: 10.5, padding: '5px 2px' }} onClick={exportObjectPng}>
-            PNG
-          </button>
-          <button type="button" className="tool-btn" style={{ fontSize: 10.5, padding: '5px 2px' }} onClick={exportObjectSvg}>
-            SVG
-          </button>
-          <button type="button" className="tool-btn" style={{ fontSize: 10.5, padding: '5px 2px' }} onClick={exportObjectCsv}>
-            CSV
-          </button>
-          <button type="button" className="tool-btn" style={{ fontSize: 10.5, padding: '5px 2px' }} onClick={exportObjectJson}>
-            JSON
-          </button>
-        </div>
-      </div>
+      {/* Nudos reactivos: creación en 1 paso y configuración de receptores */}
+      <NudoPropertiesSection
+        obj={obj}
+        disabled={disabled}
+        nudoEval={nudoEval}
+        onUpdate={onUpdate}
+        onQuickConnectNudo={onQuickConnectNudo}
+      />
 
       {/* Simple / Advanced toggle + Title */}
       <div className="prop-section">
@@ -1276,6 +1301,27 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         </div>
       )}
 
+      {/* Diseño visual agrupado: Capa → Borde → Colores (D7 / O5-M2) */}
+      {!disabled && (
+        <div className="prop-section">
+          <div className="sub-label">{t('lienzo.props.layer')}</div>
+          <div className="prop-layer-row">
+            <button type="button" className="icon-square-btn" title={t('lienzo.props.bringFront')} onClick={() => onLayer(obj.id, 'front')}>
+              <ArrowUpToLine size={13} />
+            </button>
+            <button type="button" className="icon-square-btn" title={t('lienzo.props.bringForward')} onClick={() => onLayer(obj.id, 'forward')}>
+              <ArrowUp size={13} />
+            </button>
+            <button type="button" className="icon-square-btn" title={t('lienzo.props.sendBackward')} onClick={() => onLayer(obj.id, 'backward')}>
+              <ArrowDown size={13} />
+            </button>
+            <button type="button" className="icon-square-btn" title={t('lienzo.props.sendBack')} onClick={() => onLayer(obj.id, 'back')}>
+              <ArrowDownToLine size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Border accordion */}
       {!disabled && (
         <div className="prop-section">
@@ -1285,14 +1331,33 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           </button>
           {borderOpen && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div className="prop-swatches">
+                {DESERT_DUNE_BORDER_SWATCHES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`prop-swatch ${effectiveBorderColor.toLowerCase() === c.toLowerCase() ? 'active' : ''}`}
+                    style={{ backgroundColor: c }}
+                    aria-label={`Color de borde ${c}`}
+                    onClick={() => onUpdate(obj.id, { borderColor: c })}
+                  />
+                ))}
                 <input
+                  ref={borderColorInputRef}
                   type="color"
                   className="rt-color"
                   title={t('lienzo.props.borderColor')}
-                  value={remapDarkColorOr(obj.borderColor, '#cfae82')}
-                  onChange={(e) => onUpdate(obj.id, { borderColor: e.target.value })}
+                  value={draftBorderColor ?? effectiveBorderColor}
+                  onChange={(e) => setDraftBorderColor(e.target.value)}
+                  onBlur={() => {
+                    if (draftBorderColor) {
+                      onUpdate(obj.id, { borderColor: draftBorderColor });
+                      setDraftBorderColor(null);
+                    }
+                  }}
                 />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <select
                   className="dash-select"
                   style={{ flex: 1, fontSize: 11, padding: '3px 6px' }}
@@ -1309,26 +1374,35 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
                   max={6}
                   className="board-title-input"
                   style={{ width: 44, padding: '3px 5px', fontSize: 11 }}
-                  value={obj.borderWidth ?? 1}
+                  value={effectiveBorderWidth}
                   aria-label={t('lienzo.props.borderWidth')}
                   onChange={(e) =>
                     onUpdate(obj.id, { borderWidth: Math.max(0, Math.min(6, Number(e.target.value) || 0)) })
                   }
                 />
+                {(obj.borderColor !== undefined ||
+                  obj.borderWidth !== undefined ||
+                  obj.borderStyle !== undefined) && (
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    title={tn('nudo.ui.reset')}
+                    onClick={() =>
+                      onUpdate(obj.id, {
+                        borderColor: undefined,
+                        borderWidth: undefined,
+                        borderStyle: undefined,
+                      })
+                    }
+                  >
+                    <RotateCcw size={11} />
+                  </button>
+                )}
               </div>
             </div>
           )}
         </div>
       )}
-
-      {/* Nudos reactivos: creación en 1 paso y configuración de receptores */}
-      <NudoPropertiesSection
-        obj={obj}
-        disabled={disabled}
-        nudoEval={nudoEval}
-        onUpdate={onUpdate}
-        onQuickConnectNudo={onQuickConnectNudo}
-      />
 
       {/* Colors accordion */}
       {!disabled && (
@@ -1338,28 +1412,66 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
             {colorsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </button>
           {colorsOpen && (
-            <div className="prop-swatches">
-              {DESERT_DUNE_SWATCHES.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={`prop-swatch ${obj.color === c ? 'active' : ''}`}
-                  style={{ backgroundColor: c }}
-                  aria-label={`Color ${c}`}
-                  onClick={() => onUpdate(obj.id, { color: c })}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div className="prop-swatches">
+                {DESERT_DUNE_SWATCHES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className={`prop-swatch ${obj.color?.toLowerCase() === c.toLowerCase() ? 'active' : ''}`}
+                    style={{ backgroundColor: c }}
+                    aria-label={`Color ${c}`}
+                    onClick={() => onUpdate(obj.id, { color: c })}
+                  />
+                ))}
+                <input
+                  ref={fillColorInputRef}
+                  type="color"
+                  className="rt-color"
+                  title={t('lienzo.props.customColor')}
+                  value={draftFillColor ?? effectiveFillColor}
+                  onChange={(e) => setDraftFillColor(e.target.value)}
+                  onBlur={() => {
+                    if (draftFillColor) {
+                      onUpdate(obj.id, { color: draftFillColor });
+                      setDraftFillColor(null);
+                    }
+                  }}
                 />
-              ))}
-              <input
-                type="color"
-                className="rt-color"
-                title={t('lienzo.props.customColor')}
-                value={remapDarkColorOr(obj.color, '#ee7c2b')}
-                onChange={(e) => onUpdate(obj.id, { color: e.target.value })}
-              />
+                {obj.color !== undefined && (
+                  <button
+                    type="button"
+                    className="icon-btn-sm"
+                    title={tn('nudo.ui.reset')}
+                    onClick={() => onUpdate(obj.id, { color: undefined })}
+                  >
+                    <RotateCcw size={11} />
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
       )}
+
+      {/* Export this object (pie absoluto, D7) */}
+      <div className="prop-section">
+        <div className="sub-label">{t('lienzo.props.exportObject')}</div>
+        <div className="prop-layer-row">
+          <button type="button" className="tool-btn" style={{ fontSize: 10.5, padding: '5px 2px' }} onClick={exportObjectPng}>
+            PNG
+          </button>
+          <button type="button" className="tool-btn" style={{ fontSize: 10.5, padding: '5px 2px' }} onClick={exportObjectSvg}>
+            SVG
+          </button>
+          <button type="button" className="tool-btn" style={{ fontSize: 10.5, padding: '5px 2px' }} onClick={exportObjectCsv}>
+            CSV
+          </button>
+          <button type="button" className="tool-btn" style={{ fontSize: 10.5, padding: '5px 2px' }} onClick={exportObjectJson}>
+            JSON
+          </button>
+        </div>
+      </div>
     </aside>
   );
 };

@@ -51,6 +51,9 @@ export function withDunePalette(result: TemplateBuildResult): TemplateBuildResul
   return {
     objects: result.objects.map((o) => remapLienzoObjectColors(o)),
     connectors: result.connectors.map((c) => ({ ...c })),
+    ...(result.spaces && result.spaces.length > 0
+      ? { spaces: result.spaces.map((s) => ({ ...s })) }
+      : {}),
   };
 }
 

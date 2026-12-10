@@ -16,6 +16,12 @@ import {
   type NudoRow,
   type NudoTableEvalResult,
 } from '../../../utils/nudoEngine';
+import { formatEsArNumber } from '../../../utils/numberFormat';
+import {
+  computeTableColumnLayout,
+  type TableColumnKind,
+  type TableColumnSizeSpec,
+} from '../../../utils/tableColumnSizing';
 import { toSafeExternalHref } from '../../../utils/urlSafety';
 import { FormattedNumberInput } from '../FormattedNumberInput';
 import { useRegisterFlush } from '../flushRegistry';
@@ -63,6 +69,7 @@ const DraftCellInput: React.FC<{
   return (
     <input
       type={type}
+      size={type === 'text' ? 1 : undefined}
       className="nudo-cell-input"
       value={draft}
       readOnly={readOnly}
@@ -112,6 +119,108 @@ export const NudoTableWidget: React.FC<NudoTableWidgetProps> = ({
       return false;
     });
   }, [evalResult?.rows, search]);
+
+  // O5b-A2 + O5b-M2.2 + O5b-B3: calcular anchos sobre evalResult.rows sin filtrar por search
+  const nudoTableLayout = useMemo(() => {
+    const allRows = evalResult?.rows ?? [];
+    const cols = evalResult?.columns ?? [];
+    const sampleRows = allRows.slice(0, 60);
+
+    const inferColKind = (colName: string): TableColumnKind => {
+      let detected: TableColumnKind | null = null;
+      for (const row of sampleRows) {
+        if (!row.card) continue;
+        const realName = row.originRef.fieldOriginMap[colName.toLowerCase()] ?? colName;
+        const schema = resolveCardPropertySchema(row.card, realName, row.sourceCardLabels);
+        let mapped: TableColumnKind = 'text';
+        if (
+          schema.type === 'checkbox' ||
+          schema.type === 'number' ||
+          schema.type === 'date' ||
+          schema.type === 'select' ||
+          schema.type === 'multiselect' ||
+          schema.type === 'url'
+        ) {
+          mapped = schema.type;
+        }
+        if (detected === null) {
+          detected = mapped;
+        } else if (detected !== mapped) {
+          return 'text';
+        }
+      }
+      return detected ?? 'text';
+    };
+
+    const specs: TableColumnSizeSpec[] = [
+      ...(showSource
+        ? [
+            {
+              key: '__source__',
+              header: tn('nudo.table.sourceCol'),
+              kind: 'source' as const,
+              sampleValues: sampleRows.map((r) => r.sourceLabel),
+            },
+          ]
+        : []),
+      {
+        key: '__title__',
+        header: tn('nudo.table.titleCol'),
+        kind: 'title',
+        sampleValues: sampleRows.map((r) => r.title),
+        isTitle: true,
+      },
+      {
+        key: '__status__',
+        header: tn('nudo.table.statusCol'),
+        kind: 'status',
+        sampleValues: sampleRows.map((r) => (r.status ? getStatusLabel(r.status) : '')),
+      },
+      {
+        key: '__priority__',
+        header: tn('nudo.table.priorityCol'),
+        kind: 'priority',
+        sampleValues: sampleRows.map((r) => (r.priority ? getPriorityLabel(r.priority) : '')),
+      },
+      {
+        key: '__due__',
+        header: tn('nudo.table.dueCol'),
+        kind: 'due',
+        sampleValues: sampleRows.map((r) => r.dueDate ?? ''),
+      },
+      {
+        key: '__label__',
+        header: tn('nudo.table.labelCol'),
+        kind: 'label',
+        sampleValues: sampleRows.map((r) => r.label ?? ''),
+      },
+      ...cols.map((col) => {
+        const kind = inferColKind(col);
+        const sampleValues = sampleRows.map((r) => {
+          const val = getNudoRowFieldValue(r, col);
+          if (val === undefined || val === null) return '';
+          if (kind === 'number') {
+            if (typeof val === 'number' && Number.isFinite(val)) {
+              return formatEsArNumber(val);
+            }
+            const rawStr = String(val).trim();
+            const asNum = Number(rawStr);
+            return rawStr !== '' && Number.isFinite(asNum) ? formatEsArNumber(asNum) : rawStr;
+          }
+          if (Array.isArray(val)) return val.join(' ');
+          return String(val);
+        });
+        return {
+          key: `col:${col}`,
+          header: col,
+          kind,
+          sampleValues,
+        };
+      }),
+    ];
+
+    return computeTableColumnLayout(specs);
+  }, [evalResult?.rows, evalResult?.columns, showSource]);
 
   if (!evalResult || evalResult.status === 'empty') {
     return (
@@ -361,17 +470,43 @@ export const NudoTableWidget: React.FC<NudoTableWidgetProps> = ({
       </div>
 
       <div className="nudo-scroll-body">
-        <table className="nudo-table">
+        <table
+          className="nudo-table"
+          style={{
+            tableLayout: 'fixed',
+            width: nudoTableLayout.totalWidthPx,
+            minWidth: '100%',
+          }}
+        >
+          <colgroup>
+            {showSource && (
+              <col style={{ width: `${nudoTableLayout.widthsByKey.__source__}px` }} />
+            )}
+            {/* O5b-A2: único <col /> elástico en Título */}
+            <col />
+            <col style={{ width: `${nudoTableLayout.widthsByKey.__status__}px` }} />
+            <col style={{ width: `${nudoTableLayout.widthsByKey.__priority__}px` }} />
+            <col style={{ width: `${nudoTableLayout.widthsByKey.__due__}px` }} />
+            <col style={{ width: `${nudoTableLayout.widthsByKey.__label__}px` }} />
+            {columns.map((col) => (
+              <col
+                key={col}
+                style={{ width: `${nudoTableLayout.widthsByKey[`col:${col}`]}px` }}
+              />
+            ))}
+          </colgroup>
           <thead>
             <tr>
-              {showSource && <th>{tn('nudo.table.sourceCol')}</th>}
-              <th>{tn('nudo.table.titleCol')}</th>
-              <th>{tn('nudo.table.statusCol')}</th>
-              <th>{tn('nudo.table.priorityCol')}</th>
-              <th>{tn('nudo.table.dueCol')}</th>
-              <th>{tn('nudo.table.labelCol')}</th>
+              {showSource && <th title={tn('nudo.table.sourceCol')}>{tn('nudo.table.sourceCol')}</th>}
+              <th title={tn('nudo.table.titleCol')}>{tn('nudo.table.titleCol')}</th>
+              <th title={tn('nudo.table.statusCol')}>{tn('nudo.table.statusCol')}</th>
+              <th title={tn('nudo.table.priorityCol')}>{tn('nudo.table.priorityCol')}</th>
+              <th title={tn('nudo.table.dueCol')}>{tn('nudo.table.dueCol')}</th>
+              <th title={tn('nudo.table.labelCol')}>{tn('nudo.table.labelCol')}</th>
               {columns.map((col) => (
-                <th key={col}>{col}</th>
+                <th key={col} title={col}>
+                  {col}
+                </th>
               ))}
             </tr>
           </thead>

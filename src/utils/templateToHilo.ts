@@ -555,9 +555,14 @@ export function buildStandaloneTemplateInsert(
   const built = template.buildObjects();
   const paletteObjects = built.objects.map((o) => remapLienzoObjectColors(o));
   const { objects, connectors } = remapIds(paletteObjects, built.connectors);
+  const remappedSpaces = (built.spaces ?? []).map((sp) => ({ ...sp, id: newId('spc') }));
 
   if (!anchorCenter || objects.length === 0) {
-    return { objects, connectors };
+    return {
+      objects,
+      connectors,
+      ...(remappedSpaces.length > 0 ? { spaces: remappedSpaces } : {}),
+    };
   }
 
   let minX = Infinity;
@@ -584,6 +589,15 @@ export function buildStandaloneTemplateInsert(
       y: o.y + dy,
     })),
     connectors,
+    ...(remappedSpaces.length > 0
+      ? {
+          spaces: remappedSpaces.map((sp) => ({
+            ...sp,
+            x: sp.x + dx,
+            y: sp.y + dy,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -785,6 +799,7 @@ export function instantiatePrincipalTemplate(
       ...createEmptyLienzoState(),
       objects: finalObjects,
       connectors: remapped.connectors,
+      spaces: (raw.lienzo.spaces ?? []).map((sp) => ({ ...sp, id: newId('spc') })),
     },
     cardLabels,
     defaultView: raw.defaultView,

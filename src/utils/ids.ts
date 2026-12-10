@@ -77,6 +77,13 @@ export function cloneNudoConfig(nudo?: NudoConfig): NudoConfig | undefined {
  */
 export function cloneNudoConnectorFields<T extends Partial<LienzoConnector>>(conn: T): T {
   const cloned: T = { ...conn };
+  if ('labelT' in cloned) {
+    if (typeof cloned.labelT === 'number' && Number.isFinite(cloned.labelT)) {
+      cloned.labelT = Math.max(0.15, Math.min(0.85, cloned.labelT));
+    } else {
+      delete cloned.labelT;
+    }
+  }
   if (cloned.kind === 'nudo') {
     const validNudo = cloneNudoConfig(cloned.nudo);
     if (validNudo) {

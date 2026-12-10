@@ -1005,8 +1005,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Aprobada',
                 status: 'Done',
                 priority: 'High',
-                x: 100,
-                y: 120,
+                x: 420,
+                y: 235,
                 startDelta: -12,
                 dueDelta: -4,
                 now,
@@ -1037,8 +1037,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Aprobada',
                 status: 'Done',
                 priority: 'High',
-                x: 380,
-                y: 120,
+                x: 80,
+                y: 235,
                 startDelta: -8,
                 dueDelta: -2,
                 now,
@@ -1063,8 +1063,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Pendiente Firma',
                 status: 'In Progress',
                 priority: 'High',
-                x: 660,
-                y: 120,
+                x: 760,
+                y: 80,
                 startDelta: -2,
                 dueDelta: 5,
                 now,
@@ -1089,8 +1089,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'En Evaluación',
                 status: 'In Progress',
                 priority: 'Medium',
-                x: 240,
-                y: 310,
+                x: 1100,
+                y: 80,
                 startDelta: 0,
                 dueDelta: 6,
                 now,
@@ -1115,8 +1115,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Rechazada',
                 status: 'Done',
                 priority: 'Low',
-                x: 520,
-                y: 310,
+                x: 760,
+                y: 390,
                 startDelta: -15,
                 dueDelta: -13,
                 now,
@@ -1147,9 +1147,19 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         { x: 60, y: 420, width: 740, height: 100 }
       );
 
+      const edges =
+        mode === 'skeleton'
+          ? []
+          : [
+              makeEdge('pm3-e1', 'pm3-2', 'pm3-1', { label: 'E5', strokeStyle: 'solid' }),
+              makeEdge('pm3-e2', 'pm3-1', 'pm3-3', { label: 'Pend. Firma', strokeStyle: 'solid' }),
+              makeEdge('pm3-e3', 'pm3-3', 'pm3-4', { label: 'E6 · Evaluación', strokeStyle: 'solid' }),
+              makeEdge('pm3-e4', 'pm3-1', 'pm3-5', { label: 'Rechazada', strokeStyle: 'dashed' }),
+            ];
+
       return {
         nodes,
-        edges: [],
+        edges,
         cardLabels,
         defaultView: 'table',
         defaultMode: 'vistas',
@@ -1361,8 +1371,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Riesgo',
                 status: 'In Progress',
                 priority: 'High',
-                x: 100,
-                y: 120,
+                x: 420,
+                y: 80,
                 startDelta: 0,
                 dueDelta: 15,
                 now,
@@ -1382,8 +1392,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Riesgo',
                 status: 'In Progress',
                 priority: 'High',
-                x: 380,
-                y: 120,
+                x: 420,
+                y: 390,
                 startDelta: 0,
                 dueDelta: 10,
                 now,
@@ -1403,8 +1413,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Supuesto',
                 status: 'Backlog',
                 priority: 'Medium',
-                x: 660,
-                y: 120,
+                x: 80,
+                y: 390,
                 startDelta: 0,
                 dueDelta: 12,
                 now,
@@ -1424,8 +1434,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Incidencia',
                 status: 'In Progress',
                 priority: 'High',
-                x: 100,
-                y: 310,
+                x: 760,
+                y: 390,
                 startDelta: -1,
                 dueDelta: 4,
                 now,
@@ -1445,8 +1455,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Decisión',
                 status: 'Done',
                 priority: 'High',
-                x: 380,
-                y: 310,
+                x: 760,
+                y: 80,
                 startDelta: -10,
                 dueDelta: -10,
                 now,
@@ -1466,8 +1476,8 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Decisión',
                 status: 'Done',
                 priority: 'Medium',
-                x: 660,
-                y: 310,
+                x: 80,
+                y: 80,
                 startDelta: -14,
                 dueDelta: -14,
                 now,
@@ -1482,9 +1492,19 @@ export const PM_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
             ];
 
+      const edges =
+        mode === 'skeleton'
+          ? [makeEdge('pm4-se1', 'pm4-s1', 'pm4-s2', { label: 'Decisión', strokeStyle: 'solid' })]
+          : [
+              makeEdge('pm4-e1', 'pm4-6', 'pm4-1', { label: 'Compras', strokeStyle: 'solid' }),
+              makeEdge('pm4-e2', 'pm4-1', 'pm4-5', { label: 'Envolvente', strokeStyle: 'dashed' }),
+              makeEdge('pm4-e3', 'pm4-3', 'pm4-2', { label: 'Inicio obra', strokeStyle: 'solid' }),
+              makeEdge('pm4-e4', 'pm4-2', 'pm4-4', { label: 'Ejecución', strokeStyle: 'solid' }),
+            ];
+
       return {
         nodes,
-        edges: [],
+        edges,
         cardLabels,
         defaultView: 'table',
         defaultMode: 'vistas',

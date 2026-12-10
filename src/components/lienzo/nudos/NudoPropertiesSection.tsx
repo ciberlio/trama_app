@@ -260,226 +260,234 @@ export const NudoPropertiesSection: React.FC<NudoPropertiesSectionProps> = ({
           !rollupAllCols.some((c) => c.toLowerCase() === groupSelectValue.toLowerCase());
 
         return (
-          <div className="prop-group">
-            <div className="prop-label">{tn('nudo.props.presetsTitle')}</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }}>
-              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.budget())}>
-                {tn('nudo.props.presetBudget')}
-              </button>
-              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.pnl())}>
-                {tn('nudo.props.presetPnl')}
-              </button>
-              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.m2())}>
-                {tn('nudo.props.presetM2')}
-              </button>
-              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.stock())}>
-                {tn('nudo.props.presetStock')}
-              </button>
-              <button type="button" className="icon-btn-sm" disabled={disabled} onClick={() => patchRollup(ROLLUP_PRESETS.capacity())}>
-                {tn('nudo.props.presetCapacity')}
-              </button>
-            </div>
-
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, marginBottom: 6 }}>
-              <span>{tn('nudo.props.groupBy')}</span>
+          <>
+            <div className="prop-group">
+              <div className="prop-label">{tn('nudo.props.presetsTitle')}</div>
               <select
                 className="prop-input"
-                value={groupSelectValue}
+                value=""
                 disabled={disabled}
+                aria-label={tn('nudo.props.presetsTitle')}
                 onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === '__auto_currency__') {
-                    patchRollup({ ...cfg, autoGroupCurrency: true, groupByColumn: undefined });
-                  } else if (val === '__none__') {
-                    patchRollup({ ...cfg, autoGroupCurrency: false, groupByColumn: '' });
-                  } else {
-                    patchRollup({ ...cfg, autoGroupCurrency: false, groupByColumn: val });
+                  const key = e.target.value;
+                  const factory = key ? ROLLUP_PRESETS[key] : undefined;
+                  if (factory) {
+                    patchRollup(factory());
                   }
                 }}
               >
-                <option value="__auto_currency__">{tn('nudo.props.groupAutoCurrency')}</option>
-                <option value="__none__">{tn('nudo.props.groupNone')}</option>
-                {rollupAllCols.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-                {hasCustomGroupCol && (
-                  <option value={groupSelectValue}>{groupSelectValue} (actual)</option>
-                )}
+                <option value="">{tn('nudo.props.presetPlaceholder')}</option>
+                <option value="budget">{tn('nudo.props.presetBudget')}</option>
+                <option value="pnl">{tn('nudo.props.presetPnl')}</option>
+                <option value="m2">{tn('nudo.props.presetM2')}</option>
+                <option value="stock">{tn('nudo.props.presetStock')}</option>
+                <option value="capacity">{tn('nudo.props.presetCapacity')}</option>
               </select>
-            </label>
+            </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 6 }}>
-              {cfg.metrics.map((m, idx) => (
-                <div
-                  key={m.id}
-                  style={{
-                    padding: 6,
-                    borderRadius: 8,
-                    border: '1px solid var(--border-subtle)',
-                    background: 'var(--bg-input)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 4,
+            <div className="prop-group">
+              <div className="prop-label">{tn('nudo.props.rollupConfigTitle')}</div>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, marginBottom: 4 }}>
+                <span className="prop-sublabel">{tn('nudo.props.groupBy')}</span>
+                <select
+                  className="prop-input"
+                  value={groupSelectValue}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '__auto_currency__') {
+                      patchRollup({ ...cfg, autoGroupCurrency: true, groupByColumn: undefined });
+                    } else if (val === '__none__') {
+                      patchRollup({ ...cfg, autoGroupCurrency: false, groupByColumn: '' });
+                    } else {
+                      patchRollup({ ...cfg, autoGroupCurrency: false, groupByColumn: val });
+                    }
                   }}
                 >
-                  <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                    <input
-                      type="text"
-                      className="prop-input"
-                      style={{ flex: 1 }}
-                      value={m.label}
-                      disabled={disabled}
-                      placeholder="Nombre KPI"
-                      onChange={(e) =>
-                        updateMetric(m.id, {
-                          label: e.target.value,
-                          key: sanitizeMetricKey(m.key || e.target.value, idx + 1),
-                        })
-                      }
-                    />
-                    <button
-                      type="button"
-                      className="icon-btn-sm"
-                      disabled={disabled}
-                      onClick={() =>
-                        patchRollup({ ...cfg, metrics: cfg.metrics.filter((item) => item.id !== m.id) })
-                      }
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <div style={{ display: 'flex', gap: 4 }}>
-                    <input
-                      type="text"
-                      className="prop-input"
-                      style={{ width: 92, fontFamily: 'var(--font-mono)', fontSize: 10.5 }}
-                      value={m.key}
-                      disabled={disabled}
-                      placeholder="clave"
-                      onChange={(e) =>
-                        updateMetric(m.id, { key: sanitizeMetricKey(e.target.value, idx + 1) })
-                      }
-                    />
-                    <select
-                      className="prop-input"
-                      style={{ flex: 1 }}
-                      value={m.format ?? 'number'}
-                      disabled={disabled}
-                      onChange={(e) =>
-                        updateMetric(m.id, { format: e.target.value as NudoMetricFormat })
-                      }
-                    >
-                      <option value="number">Número</option>
-                      <option value="currency">Moneda</option>
-                      <option value="percent">%</option>
-                      <option value="integer">Entero</option>
-                    </select>
-                  </div>
-                  {m.kind === 'aggregate' ? (
+                  <option value="__auto_currency__">{tn('nudo.props.groupAutoCurrency')}</option>
+                  <option value="__none__">{tn('nudo.props.groupNone')}</option>
+                  {rollupAllCols.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                  {hasCustomGroupCol && (
+                    <option value={groupSelectValue}>{groupSelectValue} (actual)</option>
+                  )}
+                </select>
+              </label>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                {cfg.metrics.map((m, idx) => (
+                  <div
+                    key={m.id}
+                    style={{
+                      padding: 6,
+                      borderRadius: 8,
+                      border: '1px solid var(--border-subtle)',
+                      background: 'var(--bg-input)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        className="prop-input"
+                        style={{ flex: 1 }}
+                        value={m.label}
+                        disabled={disabled}
+                        placeholder="Nombre KPI"
+                        onChange={(e) =>
+                          updateMetric(m.id, {
+                            label: e.target.value,
+                            key: sanitizeMetricKey(m.key || e.target.value, idx + 1),
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="icon-btn-sm"
+                        disabled={disabled}
+                        onClick={() =>
+                          patchRollup({ ...cfg, metrics: cfg.metrics.filter((item) => item.id !== m.id) })
+                        }
+                      >
+                        ×
+                      </button>
+                    </div>
                     <div style={{ display: 'flex', gap: 4 }}>
+                      <input
+                        type="text"
+                        className="prop-input"
+                        style={{ width: 92, fontFamily: 'var(--font-mono)', fontSize: 10.5 }}
+                        value={m.key}
+                        disabled={disabled}
+                        placeholder="clave"
+                        onChange={(e) =>
+                          updateMetric(m.id, { key: sanitizeMetricKey(e.target.value, idx + 1) })
+                        }
+                      />
                       <select
                         className="prop-input"
-                        style={{ width: 92 }}
-                        value={m.op ?? 'sum'}
+                        style={{ flex: 1 }}
+                        value={m.format ?? 'number'}
                         disabled={disabled}
-                        onChange={(e) => updateMetric(m.id, { op: e.target.value as NudoAggOp })}
+                        onChange={(e) =>
+                          updateMetric(m.id, { format: e.target.value as NudoMetricFormat })
+                        }
                       >
-                        <option value="count">COUNT</option>
-                        <option value="sum">SUM</option>
-                        <option value="avg">AVG</option>
-                        <option value="min">MIN</option>
-                        <option value="max">MAX</option>
-                        <option value="sum_product">SUM×B</option>
+                        <option value="number">Número</option>
+                        <option value="currency">Moneda</option>
+                        <option value="percent">%</option>
+                        <option value="integer">Entero</option>
                       </select>
-                      {m.op !== 'count' && (
-                        <ColumnSelect
-                          style={{ flex: 1, minWidth: 0 }}
-                          value={m.column ?? ''}
-                          options={rollupNumCols}
-                          disabled={disabled}
-                          emptyLabel="Columna numérica…"
-                          onChange={(nextCol) => updateMetric(m.id, { column: nextCol })}
-                        />
-                      )}
-                      {m.op === 'sum_product' && (
-                        <ColumnSelect
-                          style={{ flex: 1, minWidth: 0 }}
-                          value={m.columnB ?? ''}
-                          options={rollupNumCols}
-                          disabled={disabled}
-                          emptyLabel="Columna B…"
-                          onChange={(nextCol) => updateMetric(m.id, { columnB: nextCol })}
-                        />
-                      )}
                     </div>
-                  ) : (
-                    <input
-                      type="text"
-                      className="prop-input"
-                      style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}
-                      value={m.formula ?? ''}
-                      disabled={disabled}
-                      placeholder="ej: comprometido - ejecutado"
-                      onChange={(e) => updateMetric(m.id, { formula: e.target.value })}
-                    />
-                  )}
-                </div>
-              ))}
-              {!disabled && (
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button
-                    type="button"
-                    className="tool-btn"
-                    style={{ flex: 1 }}
-                    onClick={() =>
-                      patchRollup({
-                        ...cfg,
-                        metrics: [
-                          ...cfg.metrics,
-                          {
-                            id: newId('nm'),
-                            key: `metric_${cfg.metrics.length + 1}`,
-                            label: 'Nueva métrica',
-                            kind: 'aggregate',
-                            op: 'sum',
-                            column: rollupNumCols[0] ?? '',
-                            format: 'number',
-                          },
-                        ],
-                      })
-                    }
-                  >
-                    {tn('nudo.rollup.addMetric')}
-                  </button>
-                  <button
-                    type="button"
-                    className="tool-btn"
-                    style={{ flex: 1 }}
-                    onClick={() =>
-                      patchRollup({
-                        ...cfg,
-                        metrics: [
-                          ...cfg.metrics,
-                          {
-                            id: newId('nm'),
-                            key: `formula_${cfg.metrics.length + 1}`,
-                            label: 'Fórmula',
-                            kind: 'formula',
-                            formula: '',
-                            format: 'number',
-                          },
-                        ],
-                      })
-                    }
-                  >
-                    {tn('nudo.rollup.addFormula')}
-                  </button>
-                </div>
-              )}
+                    {m.kind === 'aggregate' ? (
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <select
+                          className="prop-input"
+                          style={{ width: 92 }}
+                          value={m.op ?? 'sum'}
+                          disabled={disabled}
+                          onChange={(e) => updateMetric(m.id, { op: e.target.value as NudoAggOp })}
+                        >
+                          <option value="count">COUNT</option>
+                          <option value="sum">SUM</option>
+                          <option value="avg">AVG</option>
+                          <option value="min">MIN</option>
+                          <option value="max">MAX</option>
+                          <option value="sum_product">SUM×B</option>
+                        </select>
+                        {m.op !== 'count' && (
+                          <ColumnSelect
+                            style={{ flex: 1, minWidth: 0 }}
+                            value={m.column ?? ''}
+                            options={rollupNumCols}
+                            disabled={disabled}
+                            emptyLabel="Columna numérica…"
+                            onChange={(nextCol) => updateMetric(m.id, { column: nextCol })}
+                          />
+                        )}
+                        {m.op === 'sum_product' && (
+                          <ColumnSelect
+                            style={{ flex: 1, minWidth: 0 }}
+                            value={m.columnB ?? ''}
+                            options={rollupNumCols}
+                            disabled={disabled}
+                            emptyLabel="Columna B…"
+                            onChange={(nextCol) => updateMetric(m.id, { columnB: nextCol })}
+                          />
+                        )}
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        className="prop-input"
+                        style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}
+                        value={m.formula ?? ''}
+                        disabled={disabled}
+                        placeholder="ej: comprometido - ejecutado"
+                        onChange={(e) => updateMetric(m.id, { formula: e.target.value })}
+                      />
+                    )}
+                  </div>
+                ))}
+                {!disabled && (
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="tool-btn"
+                      style={{ flex: 1 }}
+                      onClick={() =>
+                        patchRollup({
+                          ...cfg,
+                          metrics: [
+                            ...cfg.metrics,
+                            {
+                              id: newId('nm'),
+                              key: `metric_${cfg.metrics.length + 1}`,
+                              label: 'Nueva métrica',
+                              kind: 'aggregate',
+                              op: 'sum',
+                              column: rollupNumCols[0] ?? '',
+                              format: 'number',
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      {tn('nudo.rollup.addMetric')}
+                    </button>
+                    <button
+                      type="button"
+                      className="tool-btn"
+                      style={{ flex: 1 }}
+                      onClick={() =>
+                        patchRollup({
+                          ...cfg,
+                          metrics: [
+                            ...cfg.metrics,
+                            {
+                              id: newId('nm'),
+                              key: `formula_${cfg.metrics.length + 1}`,
+                              label: 'Fórmula',
+                              kind: 'formula',
+                              formula: '',
+                              format: 'number',
+                            },
+                          ],
+                        })
+                      }
+                    >
+                      {tn('nudo.rollup.addFormula')}
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
+          </>
         );
       })()}
 

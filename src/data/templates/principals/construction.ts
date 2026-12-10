@@ -42,7 +42,7 @@ const SITE13_DEFAULT_PROPS: LabelDefaultPropSpec[] = [
   { name: 'Subsistema', type: 'select', options: SITE13_SUBSISTEMAS },
   { name: 'Gremio', type: 'text' },
   { name: 'Compuerta', type: 'select', options: SITE13_COMPUERTAS },
-  { name: 'Ventana Look-Ahead', type: 'select', options: SITE13_VENTANAS },
+  { name: 'Ventana Plan Anticipado', type: 'select', options: SITE13_VENTANAS },
   { name: 'Restricción / Bloqueo', type: 'text' },
   { name: 'Avance %', type: 'number' },
 ];
@@ -50,7 +50,7 @@ const SITE13_DEFAULT_PROPS: LabelDefaultPropSpec[] = [
 const SITE14_TIPOS = [
   'Compuerta',
   'Control de Calidad en Proceso',
-  'Punch List (Detalle)',
+  'Lista de Repasos',
   'Prueba Integral P18',
 ];
 const SITE14_ETAPAS = ['E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8', 'M6 P18'];
@@ -85,8 +85,8 @@ const SITE15_DEFAULT_PROPS: LabelDefaultPropSpec[] = [
 ];
 
 const SITE16_TIPOS = [
-  'RFI (Consulta Técnica)',
-  'Submittal (Muestra / Ficha)',
+  'Consulta Técnica',
+  'Muestra / Ficha',
   'Plano de Taller',
 ];
 const SITE16_ETAPAS = [
@@ -140,9 +140,9 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
   // --------------------------------------------------------------------------
   {
     id: 'site-master-schedule',
-    title: 'Plan de Obra por Etapas, Compuertas y Look-Ahead (E1–E8)',
+    title: 'Plan de Obra por Etapas, Compuertas y Plan Anticipado (E1–E8)',
     description:
-      'Planifica las 8 etapas de obra, sub-fases (E4.1/E4.2, E5.1–E5.3, E6.1–E6.3), 3 compuertas bioclimáticas, 1er encendido de losa y restricciones del Look-Ahead semanal.',
+      'Planifica las 8 etapas de obra, sub-fases (E4.1/E4.2, E5.1–E5.3, E6.1–E6.3), 3 compuertas bioclimáticas, 1er encendido de losa y restricciones de la Planificación Anticipada semanal.',
     tier: 'principal',
     profile: 'hybrid',
     category: 'construction-site',
@@ -158,13 +158,13 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         'Subsistema',
         'Gremio',
         'Compuerta',
-        'Ventana Look-Ahead',
+        'Ventana Plan Anticipado',
         'Restricción / Bloqueo',
         'Avance %',
       ],
       lienzoHighlights: [
         'Gantt maestro E1–E8',
-        'Tablero Look-Ahead (con Plan Maestro)',
+        'Tablero de Plan Anticipado (con Plan Maestro)',
         'Tabla viva de etapas y restricciones',
         'Calendario vivo de hitos',
         'Diagrama Cadena de 3 Compuertas',
@@ -201,7 +201,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         makeProp(`${prefix}-3`, 'Subsistema', 'select', sub, SITE13_SUBSISTEMAS),
         makeProp(`${prefix}-4`, 'Gremio', 'text', gremio),
         makeProp(`${prefix}-5`, 'Compuerta', 'select', compuerta, SITE13_COMPUERTAS),
-        makeProp(`${prefix}-6`, 'Ventana Look-Ahead', 'select', ventana, SITE13_VENTANAS),
+        makeProp(`${prefix}-6`, 'Ventana Plan Anticipado', 'select', ventana, SITE13_VENTANAS),
         makeProp(`${prefix}-7`, 'Restricción / Bloqueo', 'text', restriccion),
         makeProp(`${prefix}-8`, 'Avance %', 'number', avance),
       ];
@@ -499,7 +499,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 60,
               width: 480,
               height: 350,
-              title: 'Tablero Look-Ahead',
+              title: 'Tablero de Plan Anticipado',
             }),
             makeLiveBlock({
               id: 's13-table',
@@ -539,7 +539,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
   // --------------------------------------------------------------------------
   {
     id: 'site-qaqc-punchlist',
-    title: 'Control de Calidad de Campo, Compuertas y Punch List',
+    title: 'Control de Calidad de Campo, Compuertas y Lista de Repasos',
     description:
       'Verifica compuertas bioclimáticas, checklists de control de calidad en campo, incidencias con ciclo de reproceso y lista de detalles de cierre con evidencia fotográfica y plano de sectores.',
     tier: 'principal',
@@ -564,7 +564,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
       lienzoHighlights: [
         'Tablero de Control de Calidad con reproceso',
         'Gráfico de controles por etapa',
-        'Plano de sectores para pines Punch List',
+        'Plano de sectores para pines de Lista de Repasos',
         'Galería de evidencias foto/PDF',
       ],
       laneTag: 'hibrida',
@@ -575,7 +575,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
           ...makeFrameWithStickies(
             { x: 60, y: 60, width: 600, height: 260 },
             2,
-            'Plano de Sectores para Pines de Punch List',
+            'Plano de Sectores para Pines de Lista de Repasos',
             [
               'Paso 1: Soltá aquí una imagen del plano de planta.',
               'Paso 2: Usá la herramienta Comentario/Pin para marcar cada detalle en sitio.',
@@ -668,7 +668,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
               makeCard({
                 id: 's14-s2',
-                title: 'Detalle de cierre (Punch List)',
+                title: 'Detalle de cierre (Lista de Repasos)',
                 notes: 'Describir observación y gremio responsable de subsanar.',
                 label: 'Observado / Reproceso',
                 status: 'Backlog',
@@ -681,7 +681,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 properties: makeS14Props(
                   's14-s2',
                   'SUB05-E08-ZOC-01',
-                  'Punch List (Detalle)',
+                  'Lista de Repasos',
                   '',
                   'E8',
                   'SUB-05',
@@ -814,7 +814,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 properties: makeS14Props(
                   's14-5',
                   'SUB05-E08-ZOC-01',
-                  'Punch List (Detalle)',
+                  'Lista de Repasos',
                   'Hall Acceso',
                   'E8',
                   'SUB-05',
@@ -905,7 +905,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
             ...makeFrameWithStickies(
               { x: 60, y: 460, width: 600, height: 310 },
               2,
-              'Plano de Sectores para Pines de Punch List',
+              'Plano de Sectores para Pines de Lista de Repasos',
               [
                 '1. Insertá o arrastrá aquí la imagen del plano de planta.',
                 '2. Usá Comentario / Pin sobre el plano para ubicar cada detalle observado.',
@@ -1069,8 +1069,8 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Parte Diario',
                 status: 'Done',
                 priority: 'High',
-                x: 100,
-                y: 120,
+                x: 420,
+                y: 180,
                 startDelta: -3,
                 dueDelta: -3,
                 now,
@@ -1092,8 +1092,8 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Parte Diario',
                 status: 'Done',
                 priority: 'Medium',
-                x: 380,
-                y: 120,
+                x: 760,
+                y: 180,
                 startDelta: -2,
                 dueDelta: -2,
                 now,
@@ -1115,8 +1115,8 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Demora / Clima',
                 status: 'Done',
                 priority: 'High',
-                x: 660,
-                y: 120,
+                x: 1100,
+                y: 180,
                 startDelta: -1,
                 dueDelta: -1,
                 now,
@@ -1138,8 +1138,8 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Logística Obrador (E1)',
                 status: 'Done',
                 priority: 'High',
-                x: 240,
-                y: 310,
+                x: 80,
+                y: 180,
                 startDelta: -15,
                 dueDelta: -15,
                 now,
@@ -1166,8 +1166,8 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Seguridad / EPP',
                 status: 'In Progress',
                 priority: 'High',
-                x: 520,
-                y: 310,
+                x: 1440,
+                y: 180,
                 startDelta: 0,
                 dueDelta: 0,
                 now,
@@ -1189,9 +1189,19 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
             ];
 
+      const edges =
+        mode === 'skeleton'
+          ? [makeEdge('s15-se1', 's15-s2', 's15-s1', { label: 'Inicio partes', strokeStyle: 'solid' })]
+          : [
+              makeEdge('s15-e1', 's15-4', 's15-1', { label: 'Obrador listo', strokeStyle: 'solid' }),
+              makeEdge('s15-e2', 's15-1', 's15-2', { label: 'Jornada +1', strokeStyle: 'solid' }),
+              makeEdge('s15-e3', 's15-2', 's15-3', { label: 'Alerta clima', strokeStyle: 'dashed' }),
+              makeEdge('s15-e4', 's15-3', 's15-5', { label: 'Control EPP', strokeStyle: 'solid' }),
+            ];
+
       return {
         nodes,
-        edges: [],
+        edges,
         cardLabels,
         defaultView: 'table',
         defaultMode: 'vistas',
@@ -1255,9 +1265,9 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
   // --------------------------------------------------------------------------
   {
     id: 'site-rfi-submittals',
-    title: 'Registro de RFI y Aprobación de Muestras (Submittals)',
+    title: 'Registro de Consultas Técnicas y Aprobación de Muestras',
     description:
-      'Formaliza consultas técnicas de obra (RFI) y aprobaciones de muestras/fichas de contratistas (Submittals) con trazabilidad de responsable actual, vencimiento e impacto.',
+      'Formaliza consultas técnicas de obra y aprobaciones de muestras y fichas de contratistas con trazabilidad de responsable actual, vencimiento e impacto.',
     tier: 'principal',
     profile: 'hybrid',
     category: 'construction-site',
@@ -1278,8 +1288,8 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         'URL Documentación',
       ],
       lienzoHighlights: [
-        'Tablero de revisión RFI/Submittals',
-        'Gráfico de estado de RFIs y muestras',
+        'Tablero de revisión de Consultas y Muestras',
+        'Gráfico de estado de Consultas y Muestras',
         'Galería de croquis y planos de taller (PDF)',
         'Calendario de respuestas límite',
       ],
@@ -1290,13 +1300,13 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
         objects: [
           makeStaticKanbanObject(
             's16-fb-kanban',
-            'Ciclo de Revisión de RFIs y Submittals',
+            'Ciclo de Revisión de Consultas y Muestras',
             ['Borrador', 'Enviado / En Revisión', 'Revisar y Reenviar', 'Aprobado / Respondido'],
             [
-              ['RFI-003 Tablero PA'],
-              ['RFI-002 Encuentro babeta', 'SUBM-003 Muestra piedra'],
-              ['SUBM-002 Plano taller DVH'],
-              ['RFI-001 Pase viga', 'SUBM-001 Ficha EPS'],
+              ['CT-003 Tablero PA'],
+              ['CT-002 Encuentro babeta', 'MF-003 Muestra piedra'],
+              ['MF-002 Plano taller DVH'],
+              ['CT-001 Pase viga', 'MF-001 Ficha EPS'],
             ],
             { x: 60, y: 60, width: 840, height: 340 }
           ),
@@ -1306,7 +1316,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
             60,
             320,
             160,
-            'Regla de derivación:\nSi una RFI marca Impacto Costo o Impacto Plazo por cambio de alcance, derivar formalmente al Hilo de Órdenes de Cambio.'
+            'Regla de derivación:\nSi una Consulta Técnica marca Impacto Costo o Impacto Plazo por cambio de alcance, derivar formalmente al Hilo de Órdenes de Cambio.'
           ),
         ],
         connectors: [],
@@ -1345,7 +1355,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
           ? [
               makeCard({
                 id: 's16-s1',
-                title: 'RFI-001 Consulta técnica de obra',
+                title: 'CT-001 Consulta técnica de obra',
                 notes: 'Detallar consulta, plano de referencia y fecha límite en vencimiento.',
                 label: 'Enviado / En Revisión',
                 status: 'Backlog',
@@ -1357,8 +1367,8 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makeS16Props(
                   's16-s1',
-                  'RFI-001',
-                  'RFI (Consulta Técnica)',
+                  'CT-001',
+                  'Consulta Técnica',
                   'E2–E3 Estructura',
                   '@GestorCampo',
                   '@Estudio',
@@ -1369,7 +1379,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
               makeCard({
                 id: 's16-s2',
-                title: 'SUBM-001 Presentación de muestra / ficha técnica',
+                title: 'MF-001 Presentación de muestra / ficha técnica',
                 notes: 'Adjuntar ficha técnica o plano de taller del contratista.',
                 label: 'Borrador',
                 status: 'Backlog',
@@ -1381,8 +1391,8 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 now,
                 properties: makeS16Props(
                   's16-s2',
-                  'SUBM-001',
-                  'Submittal (Muestra / Ficha)',
+                  'MF-001',
+                  'Muestra / Ficha',
                   'E5 Envolvente / DVH',
                   '@Gremio',
                   '@Estudio',
@@ -1395,44 +1405,44 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
           : [
               makeCard({
                 id: 's16-1',
-                title: 'RFI-001 Interferencia pase de ventilación con viga HºAº',
+                title: 'CT-001 Interferencia pase de ventilación con viga HºAº',
                 notes: 'Resuelto desplazando pase 15 cm hacia eje interior sin afectar armadura.',
                 label: 'Aprobado / Respondido',
                 status: 'Done',
                 priority: 'High',
-                x: 100,
-                y: 120,
+                x: 80,
+                y: 350,
                 startDelta: -8,
                 dueDelta: -4,
                 now,
                 properties: makeS16Props(
                   's16-1',
-                  'RFI-001',
-                  'RFI (Consulta Técnica)',
+                  'CT-001',
+                  'Consulta Técnica',
                   'E2–E3 Estructura',
                   '@GestorCampo',
                   '@Estudio',
                   false,
                   false,
-                  'https://drive.ejemplo/rfi-001.pdf'
+                  'https://drive.ejemplo/ct-001.pdf'
                 ),
               }),
               makeCard({
                 id: 's16-2',
-                title: 'RFI-002 Detalle encuentro babeta zinguería con muro piedra',
+                title: 'CT-002 Detalle encuentro babeta zinguería con muro piedra',
                 notes: 'Requiere detalle constructivo para garantizar estanqueidad antes de Hito E5-A.',
                 label: 'Enviado / En Revisión',
                 status: 'In Progress',
                 priority: 'High',
-                x: 380,
-                y: 120,
+                x: 420,
+                y: 350,
                 startDelta: -1,
                 dueDelta: 3,
                 now,
                 properties: makeS16Props(
                   's16-2',
-                  'RFI-002',
-                  'RFI (Consulta Técnica)',
+                  'CT-002',
+                  'Consulta Técnica',
                   'E5 Envolvente / DVH',
                   '@GestorCampo',
                   '@Estudio',
@@ -1443,68 +1453,68 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
               makeCard({
                 id: 's16-3',
-                title: 'SUBM-001 Ficha técnica EPS 100mm 25 kg/m³ (EIFS)',
+                title: 'MF-001 Ficha técnica EPS 100mm 25 kg/m³ (EIFS)',
                 notes: 'Aprobado por cumplir conductividad térmica exigida en P07.',
                 label: 'Aprobado / Respondido',
                 status: 'Done',
                 priority: 'High',
-                x: 660,
-                y: 120,
+                x: 420,
+                y: 40,
                 startDelta: -10,
                 dueDelta: -5,
                 now,
                 properties: makeS16Props(
                   's16-3',
-                  'SUBM-001',
-                  'Submittal (Muestra / Ficha)',
+                  'MF-001',
+                  'Muestra / Ficha',
                   'E5 Envolvente / DVH',
                   '@Proveedor',
                   '@Estudio',
                   false,
                   false,
-                  'https://drive.ejemplo/subm-001-eps.pdf'
+                  'https://drive.ejemplo/mf-001-eps.pdf'
                 ),
               }),
               makeCard({
                 id: 's16-4',
-                title: 'SUBM-002 Plano de taller carpinterías DVH-RPT (apertura)',
+                title: 'MF-002 Plano de taller carpinterías DVH-RPT (apertura)',
                 notes: 'Corregir sentido de apertura en ventana cocina y reenviar para aprobación.',
                 label: 'Revisar y Reenviar',
                 status: 'In Progress',
                 priority: 'High',
-                x: 100,
-                y: 310,
+                x: 420,
+                y: 660,
                 startDelta: -3,
                 dueDelta: 4,
                 now,
                 properties: makeS16Props(
                   's16-4',
-                  'SUBM-002',
+                  'MF-002',
                   'Plano de Taller',
                   'E5 Envolvente / DVH',
                   '@GremioDVH',
                   '@GremioDVH',
                   true,
                   false,
-                  'https://drive.ejemplo/subm-002-dvh.pdf'
+                  'https://drive.ejemplo/mf-002-dvh.pdf'
                 ),
               }),
               makeCard({
                 id: 's16-5',
-                title: 'SUBM-003 Muestra piedra natural revestimiento fachada',
+                title: 'MF-003 Muestra piedra natural revestimiento fachada',
                 notes: 'Muestra física en obra esperando visto bueno de tonalidad.',
                 label: 'Enviado / En Revisión',
                 status: 'In Progress',
                 priority: 'Medium',
-                x: 380,
-                y: 310,
+                x: 1100,
+                y: 350,
                 startDelta: 0,
                 dueDelta: 6,
                 now,
                 properties: makeS16Props(
                   's16-5',
-                  'SUBM-003',
-                  'Submittal (Muestra / Ficha)',
+                  'MF-003',
+                  'Muestra / Ficha',
                   'E7–E8 Terminaciones',
                   '@GestorCampo',
                   '@Comitente',
@@ -1515,20 +1525,20 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
               makeCard({
                 id: 's16-6',
-                title: 'RFI-003 Ubicación definitiva tablero seccional Planta Alta',
+                title: 'CT-003 Ubicación definitiva tablero seccional Planta Alta',
                 notes: 'Coordinar con mobiliario empotrado de pasillo antes de picado.',
                 label: 'Borrador',
                 status: 'Backlog',
                 priority: 'Medium',
-                x: 660,
-                y: 310,
+                x: 760,
+                y: 350,
                 startDelta: 2,
                 dueDelta: 9,
                 now,
                 properties: makeS16Props(
                   's16-6',
-                  'RFI-003',
-                  'RFI (Consulta Técnica)',
+                  'CT-003',
+                  'Consulta Técnica',
                   'E6 Instalaciones',
                   '@Electricista',
                   '@Estudio',
@@ -1539,9 +1549,21 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
             ];
 
+      const edges =
+        mode === 'skeleton'
+          ? [makeEdge('s16-se1', 's16-s1', 's16-s2', { label: 'E5', strokeStyle: 'solid' })]
+          : [
+              makeEdge('s16-e1', 's16-1', 's16-3', { label: 'E5', strokeStyle: 'solid' }),
+              makeEdge('s16-e2', 's16-1', 's16-2', { label: 'E5', strokeStyle: 'solid' }),
+              makeEdge('s16-e3', 's16-1', 's16-4', { label: 'E5', strokeStyle: 'solid' }),
+              makeEdge('s16-e4', 's16-2', 's16-6', { label: 'E6', strokeStyle: 'solid' }),
+              makeEdge('s16-e5', 's16-4', 's16-6', { label: 'E6', strokeStyle: 'solid' }),
+              makeEdge('s16-e6', 's16-6', 's16-5', { label: 'E7–E8', strokeStyle: 'solid' }),
+            ];
+
       return {
         nodes,
-        edges: [],
+        edges,
         cardLabels,
         defaultView: 'table',
         defaultMode: 'vistas',
@@ -1561,7 +1583,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 60,
               width: 780,
               height: 350,
-              title: 'Ciclo de Revisión de RFIs y Submittals',
+              title: 'Ciclo de Revisión de Consultas y Muestras',
             }),
             makeBoundChart({
               id: 's16-chart',
@@ -1571,7 +1593,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               y: 60,
               width: 340,
               height: 240,
-              title: 'Estado de RFIs y Muestras',
+              title: 'Estado de Consultas y Muestras',
             }),
             makeStickyNote(
               's16-sticky',
@@ -1579,7 +1601,7 @@ export const CONSTRUCTION_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               320,
               340,
               140,
-              'Regla de derivación:\nSi una RFI marca Impacto Costo o Impacto Plazo por cambio de alcance, derivar formalmente al Hilo de Órdenes de Cambio.'
+              'Regla de derivación:\nSi una Consulta Técnica marca Impacto Costo o Impacto Plazo por cambio de alcance, derivar formalmente al Hilo de Órdenes de Cambio.'
             ),
             makeLiveBlock({
               id: 's16-gallery',

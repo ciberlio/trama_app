@@ -77,6 +77,8 @@ export type ConnectorEndCap = 'none' | 'arrow' | 'circle' | 'tbar' | 'diamond';
 
 export interface ConnectorStyle {
   label?: string;
+  /** Posición paramétrica de la pastilla de etiqueta sobre la curva (0.15..0.85, default 0.5). */
+  labelT?: number;
   kind?: ConnectorKind;
   anchor?: ConnectorAnchor;
   curve?: ConnectorCurve;

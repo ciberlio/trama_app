@@ -818,9 +818,6 @@ export const ARCHITECTURE_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               width: 400,
               height: 290,
               title: 'Balance de Superficies (m²)',
-              color: '#fffaf2',
-              borderColor: '#2a9d8f',
-              borderWidth: 1.5,
               nudoRollupConfig: {
                 autoGroupCurrency: false,
                 groupByColumn: '',
@@ -1425,8 +1422,8 @@ export const ARCHITECTURE_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Aprobado / Apto Obra',
                 status: 'Done',
                 priority: 'High',
-                x: 100,
-                y: 120,
+                x: 420,
+                y: 390,
                 startDelta: -10,
                 dueDelta: -2,
                 now,
@@ -1449,8 +1446,8 @@ export const ARCHITECTURE_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Revisión Cliente',
                 status: 'In Progress',
                 priority: 'Medium',
-                x: 380,
-                y: 120,
+                x: 760,
+                y: 390,
                 startDelta: -2,
                 dueDelta: 5,
                 now,
@@ -1473,8 +1470,8 @@ export const ARCHITECTURE_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Revisión Interna',
                 status: 'In Progress',
                 priority: 'High',
-                x: 660,
-                y: 120,
+                x: 760,
+                y: 80,
                 startDelta: -1,
                 dueDelta: 7,
                 now,
@@ -1497,8 +1494,8 @@ export const ARCHITECTURE_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Boceto / Selección',
                 status: 'Backlog',
                 priority: 'Medium',
-                x: 100,
-                y: 310,
+                x: 1100,
+                y: 235,
                 startDelta: 2,
                 dueDelta: 12,
                 now,
@@ -1521,8 +1518,8 @@ export const ARCHITECTURE_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Aprobado / Apto Obra',
                 status: 'Done',
                 priority: 'High',
-                x: 380,
-                y: 310,
+                x: 80,
+                y: 235,
                 startDelta: -14,
                 dueDelta: -5,
                 now,
@@ -1545,8 +1542,8 @@ export const ARCHITECTURE_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
                 label: 'Revisión Interna',
                 status: 'In Progress',
                 priority: 'High',
-                x: 660,
-                y: 310,
+                x: 420,
+                y: 80,
                 startDelta: 0,
                 dueDelta: 6,
                 now,
@@ -1564,9 +1561,20 @@ export const ARCHITECTURE_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               }),
             ];
 
+      const edges =
+        mode === 'skeleton'
+          ? [makeEdge('a12-se1', 'a12-s2', 'a12-s1', { label: 'Especificación', strokeStyle: 'solid' })]
+          : [
+              makeEdge('a12-e1', 'a12-5', 'a12-6', { label: 'Detalles P15', strokeStyle: 'solid' }),
+              makeEdge('a12-e2', 'a12-5', 'a12-1', { label: 'Revestimientos', strokeStyle: 'solid' }),
+              makeEdge('a12-e3', 'a12-1', 'a12-3', { label: 'Cocina', strokeStyle: 'solid' }),
+              makeEdge('a12-e4', 'a12-1', 'a12-2', { label: 'Baño', strokeStyle: 'solid' }),
+              makeEdge('a12-e5', 'a12-3', 'a12-4', { label: 'Iluminación', strokeStyle: 'solid' }),
+            ];
+
       return {
         nodes,
-        edges: [],
+        edges,
         cardLabels,
         defaultView: 'gallery',
         defaultMode: 'vistas',
@@ -1625,9 +1633,6 @@ export const ARCHITECTURE_PRINCIPAL_TEMPLATES: TemplateDefinition[] = [
               width: 400,
               height: 300,
               title: 'Presupuesto FF&E Valorizado por Moneda',
-              color: '#fffaf2',
-              borderColor: '#2a9d8f',
-              borderWidth: 1.5,
               nudoRollupConfig: {
                 autoGroupCurrency: true,
                 metrics: [

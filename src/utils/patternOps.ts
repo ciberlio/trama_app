@@ -308,6 +308,7 @@ export function instantiateBuiltinPattern(
         ...createEmptyLienzoState(),
         objects: built.lienzo.objects,
         connectors: built.lienzo.connectors,
+        spaces: built.lienzo.spaces ?? [],
       },
       slotIdMap,
       localNodeMap,

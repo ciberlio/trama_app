@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createInitialWorkspaceState } from '../../store';
 import { CREW17_CREW_LABELS } from '../../templates/principals/crewsInventory';
 import { NUDOS_ES } from '../../../i18n/nudosEs';
+import { computeConnectorPath } from '../../../components/connectors/connectorGeometry';
 import { computeBoundChartData, resolveChartBindingSource } from '../../../utils/chartBinding';
 import { ENTRAMADO_NODE_H, ENTRAMADO_NODE_W } from '../../../utils/entramadoLayout';
-import { evaluateLienzoNudos } from '../../../utils/nudoEngine';
+import { evaluateLienzoNudos, getNudoRowFieldValue } from '../../../utils/nudoEngine';
 import {
   captureCustomPatternFromWorkspace,
   instantiateBuiltinPattern,
@@ -144,10 +145,44 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
           inst.weaves.map((w) => [w.id, new Set(w.nodes.map((n) => n.id))])
         );
 
-        for (let i = 0; i < execObjects.length; i += 1) {
-          const a = execObjects[i];
+        const refFrame = execObjects.find(
+          (o) => o.type === 'frame' && o.title === 'Hilos de referencia'
+        );
+        expect(refFrame, `Falta Marco «Hilos de referencia» en ${pattern.id} (${mode})`).toBeDefined();
+
+        const workSpace = (execHilo.lienzo?.spaces ?? []).find(
+          (sp) => sp.name === 'Panel de trabajo'
+        );
+        expect(workSpace, `Falta Espacio «Panel de trabajo» en ${pattern.id} (${mode})`).toBeDefined();
+        expect(
+          rectsOverlap(refFrame!, workSpace!),
+          `Marco de referencias y Espacio de trabajo se solapan en ${pattern.id}`
+        ).toBe(false);
+
+        const nonContainerExecObjects = execObjects.filter((o) => o.type !== 'frame');
+        const isInsideRect = (child: Rect, parent: Rect): boolean =>
+          child.x >= parent.x &&
+          child.y >= parent.y &&
+          child.x + child.width <= parent.x + parent.width &&
+          child.y + child.height <= parent.y + parent.height;
+
+        for (let i = 0; i < nonContainerExecObjects.length; i += 1) {
+          const a = nonContainerExecObjects[i];
           if (a.type === 'hilo-ref') {
             expect(a.targetHiloId && hiloIdSet.has(a.targetHiloId)).toBe(true);
+            expect(
+              isInsideRect(a, refFrame!),
+              `hilo-ref ${a.id} fuera de Marco «Hilos de referencia» en ${pattern.id}`
+            ).toBe(true);
+          } else {
+            expect(
+              rectsOverlap(a, refFrame!),
+              `Bloque de trabajo ${a.id} invade Marco «Hilos de referencia» en ${pattern.id}`
+            ).toBe(false);
+            expect(
+              isInsideRect(a, workSpace!),
+              `Bloque de trabajo ${a.id} fuera de Espacio «Panel de trabajo» en ${pattern.id}`
+            ).toBe(true);
           }
           if (a.type === 'hilo-card') {
             expect(a.sourceHiloId && hiloIdSet.has(a.sourceHiloId)).toBe(true);
@@ -170,8 +205,8 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
             expect(data && data.length > 0).toBe(true);
           }
 
-          for (let j = i + 1; j < execObjects.length; j += 1) {
-            const b = execObjects[j];
+          for (let j = i + 1; j < nonContainerExecObjects.length; j += 1) {
+            const b = nonContainerExecObjects[j];
             expect(
               rectsOverlap(a, b),
               `Colisión en Lienzo ejecutivo de ${pattern.id} (${mode}): ${a.id} vs ${b.id}`
@@ -235,6 +270,12 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
     expect(clmChartEval.status).toBe('ok');
     expect(clmChartEval.availableCurrencies).toEqual(expect.arrayContaining(['USD', '$ARS']));
 
+    // O5c-A3: tabla comparativa de Patrón #4 expone Adjudicado para recálculo vivo
+    const biddingView = execHilo.lienzo!.objects.find(
+      (o) => o.type === 'hilo-view' && o.title?.includes('Cuadro Comparativo')
+    )!;
+    expect(biddingView.visibleColumns).toContain('Adjudicado');
+
     const alertsObj = execHilo.lienzo!.objects.find((o) => o.type === 'nudo-alerts')!;
     const alertItems = nudoEval.alertsResults[alertsObj.id].items;
     expect(alertItems.some((it) => Boolean(it.suggestedAction))).toBe(true);
@@ -266,6 +307,16 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
     }
 
     expect(Object.keys(nudoEval.chartResults)).toHaveLength(2);
+    // O5c-A1/B2: ambos gráficos categóricos de Patrón #2 usan barras agrupadas de 2 series con value2 numérico
+    const nudoCharts = execHilo.lienzo!.objects.filter((o) => o.type === 'chart' && o.chartNudoConfig);
+    expect(nudoCharts).toHaveLength(2);
+    for (const ch of nudoCharts) {
+      expect(ch.chartKind).toBe('bar');
+      const chRes = nudoEval.chartResults[ch.id];
+      expect(chRes.seriesLabels).toHaveLength(2);
+      expect(chRes.data.some((d) => typeof d.value2 === 'number')).toBe(true);
+    }
+
     const alertsObj = execHilo.lienzo!.objects.find((o) => o.type === 'nudo-alerts')!;
     const items = nudoEval.alertsResults[alertsObj.id].items;
     expect(items.some((it) => it.ruleLabel.includes('Sobrecarga'))).toBe(true);
@@ -338,6 +389,17 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
     expect(chartEval.status).toBe('ok');
     expect(chartEval.data.length).toBe(2);
 
+    // O5c-A3: alias de columnas puebla Código y Etapa en todas las filas de Consultas Técnicas
+    const masterTableEval = Object.values(nudoEval.tableResults)[0];
+    const rfiRows = masterTableEval.rows.filter((r) => r.sourceLabel.includes('Consultas Técnicas'));
+    expect(rfiRows.length).toBeGreaterThan(0);
+    for (const row of rfiRows) {
+      const code = String(getNudoRowFieldValue(row, 'Código') ?? '').trim();
+      const stage = String(getNudoRowFieldValue(row, 'Etapa') ?? '').trim();
+      expect(code.length, `Falta Código en fila de Consultas: ${row.title}`).toBeGreaterThan(0);
+      expect(stage.length, `Falta Etapa en fila de Consultas: ${row.title}`).toBeGreaterThan(0);
+    }
+
     const alertsObj = execHilo.lienzo!.objects.find((o) => o.type === 'nudo-alerts')!;
     expect(nudoEval.alertsResults[alertsObj.id].items.some((i) => Boolean(i.suggestedAction))).toBe(true);
   });
@@ -398,15 +460,21 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
     )!.value!;
     expect(projAfter).toBeCloseTo(projBefore + 10, 4);
 
-    // Gráfico 2 series m² Objetivo vs m² Proyectado + alerta accionable P07
-    const chartEval = Object.values(evalBefore.chartResults)[0];
+    // Gráfico 2 series m² Objetivo vs m² Proyectado en barras agrupadas + alerta accionable P07
+    const programChartObj = execHilo.lienzo!.objects.find(
+      (o) => o.type === 'chart' && o.chartNudoConfig
+    )!;
+    expect(programChartObj.chartKind).toBe('bar');
+    const chartEval = evalBefore.chartResults[programChartObj.id];
     expect(chartEval.seriesLabels).toEqual(['m² Objetivo', 'm² Proyectado']);
+    expect(chartEval.data.some((d) => typeof d.value2 === 'number')).toBe(true);
     const alertsObj = execHilo.lienzo!.objects.find((o) => o.type === 'nudo-alerts')!;
     expect(evalBefore.alertsResults[alertsObj.id].items.some((i) => Boolean(i.suggestedAction))).toBe(true);
   });
 
   it('Nomenclatura en español llano: NUDOS_ES y los 6 Patrones no exponen siglas técnicas prohibidas en UI', () => {
-    const forbidden = /\b(DAG|QA\/QC|QA-QC|Sprints?|ODC|CLM|OC|RAID)\b|(?:^|[^A-Za-z0-9])P&L(?=$|[^A-Za-z0-9])/i;
+    const forbidden =
+      /\b(DAG|QA\/QC|QA-QC|Sprints?|ODC|CLM|OC|RAID|RFIs?|Submittals?)\b|\bSUBM-|Punch\s*List|Look-?Ahead|(?:^|[^A-Za-z0-9])P&L(?=$|[^A-Za-z0-9])/i;
 
     for (const [key, val] of Object.entries(NUDOS_ES)) {
       expect(forbidden.test(val), `Sigla prohibida en NUDOS_ES[${key}]: ${val}`).toBe(false);
@@ -420,22 +488,75 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
         ...pattern.highlights,
         ...pattern.hilos.flatMap((h) => [h.title, h.description]),
       ];
+      for (const mode of ['sample', 'skeleton'] as const) {
+        const inst = instantiateBuiltinPattern(pattern, mode, {
+          existingWeaves: base.weaves,
+          existingFolders: base.folders,
+          entramado: base.entramado,
+        });
+        for (const ec of inst.entramadoConnections) {
+          if (ec.label) texts.push(ec.label);
+        }
+        for (const w of inst.weaves) {
+          texts.push(w.title, w.description);
+          for (const n of w.nodes) {
+            texts.push(n.title);
+            if (n.notes) texts.push(n.notes);
+          }
+          for (const obj of w.lienzo?.objects ?? []) {
+            if (obj.title) texts.push(obj.title);
+            if (obj.text) texts.push(obj.text);
+          }
+          for (const sp of w.lienzo?.spaces ?? []) {
+            texts.push(sp.name);
+          }
+          for (const conn of w.lienzo?.connectors ?? []) {
+            if (conn.label) texts.push(conn.label);
+          }
+        }
+      }
+      for (const txt of texts) {
+        expect(forbidden.test(txt), `Sigla prohibida en ${pattern.id}: «${txt}»`).toBe(false);
+      }
+    }
+  });
+
+  it('O5c-A1: cables desde hilo-ref calibrados con labelT ubican sus pastillas dentro del pasillo libre [174, 218]', () => {
+    const base = createInitialWorkspaceState();
+    const corridorChecks: Array<{ patternId: string; cableLabel: string }> = [
+      { patternId: 'pat-estudio-operaciones', cableLabel: 'Equipo' },
+      { patternId: 'pat-licitacion-contratos-compras', cableLabel: 'Cuadrillas ART' },
+      { patternId: 'pat-lanzamiento-producto-agil', cableLabel: 'Órdenes de Cambio' },
+      { patternId: 'pat-ejecutivo-catalogo-permisos', cableLabel: 'Programa m²' },
+      { patternId: 'pat-ejecutivo-catalogo-permisos', cableLabel: 'Superficies' },
+    ];
+
+    for (const check of corridorChecks) {
+      const pattern = BUILTIN_PATTERNS.find((p) => p.id === check.patternId)!;
       const inst = instantiateBuiltinPattern(pattern, 'sample', {
         existingWeaves: base.weaves,
         existingFolders: base.folders,
         entramado: base.entramado,
       });
       const execHilo = inst.weaves.find((w) => w.id === inst.executiveHiloId)!;
-      for (const obj of execHilo.lienzo?.objects ?? []) {
-        if (obj.title) texts.push(obj.title);
-        if (obj.text) texts.push(obj.text);
-      }
-      for (const conn of execHilo.lienzo?.connectors ?? []) {
-        if (conn.label) texts.push(conn.label);
-      }
-      for (const txt of texts) {
-        expect(forbidden.test(txt), `Sigla prohibida en ${pattern.id}: «${txt}»`).toBe(false);
-      }
+      const objectsById = new Map(execHilo.lienzo!.objects.map((o) => [o.id, o]));
+      const conn = execHilo.lienzo!.connectors.find((c) => c.label === check.cableLabel);
+      expect(conn, `No se encontró cable «${check.cableLabel}» en ${check.patternId}`).toBeDefined();
+      expect(typeof conn!.labelT).toBe('number');
+      expect(conn!.labelT!).toBeGreaterThanOrEqual(0.15);
+      expect(conn!.labelT!).toBeLessThanOrEqual(0.85);
+
+      const fromObj = objectsById.get(conn!.fromId)!;
+      const toObj = objectsById.get(conn!.toId)!;
+      const path = computeConnectorPath(fromObj, toObj, conn!);
+      expect(
+        path.labelY,
+        `Pastilla «${check.cableLabel}» en ${check.patternId} cayó fuera del pasillo libre [174, 218]: y=${path.labelY.toFixed(1)}`
+      ).toBeGreaterThanOrEqual(174);
+      expect(
+        path.labelY,
+        `Pastilla «${check.cableLabel}» en ${check.patternId} cayó fuera del pasillo libre [174, 218]: y=${path.labelY.toFixed(1)}`
+      ).toBeLessThanOrEqual(218);
     }
   });
 });

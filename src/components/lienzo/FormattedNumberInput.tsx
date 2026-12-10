@@ -75,9 +75,11 @@ export const FormattedNumberInput: React.FC<FormattedNumberInputProps> = ({
   return (
     <input
       type="text"
+      size={1}
       inputMode="decimal"
       className={className}
       style={{
+        minWidth: 0,
         textAlign: 'right',
         fontVariantNumeric: 'tabular-nums',
         ...style,
