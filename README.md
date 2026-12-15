@@ -1,12 +1,12 @@
-# TRAMA (`trama-app`) — `v1.0.0` Estable
+# TRAMA (`trama-app`) — `v1.1.0` Estable
 
-> **Estado:** Versión **`v1.0.0` estable** (local-first, 100% en español, estética Desert Dune, verificada en Chrome/Chromium).
+> **Estado:** Versión **`v1.1.0` estable** (local-first, 100 % en español llano, estética Desert Dune, verificada en Chrome/Chromium).
 
-**TRAMA** es un espacio visual conectado y local-first en español (estética cálida **Desert Dune**) que unifica dos escalas de trabajo dentro de cada proyecto (**Hilo**):
+**TRAMA** es un espacio visual conectado y local-first en español (estética cálida **Desert Dune**) que organiza iniciativas en la jerarquía **`Proyecto → Carpeta → Hilo`** y unifica dos escalas de trabajo dentro de cada **Hilo**:
 
-- **Vistas operativas sincronizadas (9 Vistas):** `Mapa`, `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck` y `Presentación` operando sobre una base común de tarjetas, con edición rápida inline en Mapa e historial Undo/Redo independiente.
-- **Lienzo espacial infinito y Nudos reactivos:** 35+ tipos de objetos (notas, texto enriquecido, Markdown, código, formas, marcos, carriles, matrices, diagramas, 10 gráficos SVG, ecuaciones, embebidos y bloques vivos conectados al Hilo, incluido `Mapa vivo` con zoom y paneo interno), conectores visuales y **Nudos reactivos** (grafo DAG acíclico sin duplicar filas, **Tabla Maestra Consolidada** con edición bidireccional, **Cuadro Resumen / Rollup** multi-moneda con fórmulas seguras, **Gráficos multi-Hilo**, **Alertas y Compuertas** y **Reglas asistidas en 1 clic** con «Revertir» atómico por deltas), e historial Undo/Redo por operaciones inversas.
-- **Entramado, Carpetas, Bolsillo, 54 Plantillas y Patrones de Sistema:** vista panorámica global en el Hub con carpetas arrastrables y redimensionables (incluyendo automáticamente los Portales estáticos de sus Hilos), Bolsillo transversal reutilizable entre Hilos y Lienzos, catálogo curado de **54 plantillas** (**21 Principales Híbridas** en 6 Pilares con base operativa + Lienzo sincronizado y etiquetas aisladas, más **33 Secundarias** visuales), **Patrones de Sistema** (**6 Patrones curados** multi-Hilo con Panel Ejecutivo vivo + **Mis Patrones propios** guardables desde Carpeta o selección y exportables en `.json` `trama-patron`) y motor global de **Comentarios con pines** (`Entramado`, `Lienzo`, `Mapa` y badges en `Documento`, `Tabla`, `Tablero` y `Galería`).
+- **Vistas operativas sincronizadas (9 Vistas):** `Mapa` (con conexiones y trazado ordenado 21/21 en el catálogo principal), `Documento`, `Tabla`, `Tablero`, `Gantt`, `Calendario`, `Galería`, `Deck` y `Presentación` operando sobre una base común de tarjetas, con edición rápida inline en Mapa e historial Undo/Redo independiente.
+- **Lienzo espacial infinito y Nudos reactivos:** 35+ tipos de objetos (notas, texto enriquecido, Markdown, código, formas, contenedores `Marco` y `Espacio`, carriles, matrices, diagramas, 10 gráficos SVG con **barras agrupadas de 2 series**, ejes rotados y **leyendas responsivas en 2 filas** en torta/dona, ecuaciones, embebidos y bloques vivos conectados al Hilo —incluidas tarjetas vivas multi-Hilo y `Mapa vivo` con zoom/paneo interno—), selección múltiple por arrastre (*marquee*) e historial inversible `H1`, bordes semánticos por capa con tintes de tarjeta, tablas con **auto-ajuste de columnas** y formato numérico `es-AR`, conectores con **pastillas deslizables (`labelT`)** y **Nudos reactivos** (grafo acíclico sin duplicar filas, **Tabla Maestra Consolidada** con edición bidireccional y alias de columnas, **Cuadro Resumen / Rollup** multi-moneda con fórmulas seguras, **Gráficos multi-Hilo**, **Alertas y Compuertas** y **Reglas asistidas en 1 clic** con «Revertir» atómico por deltas).
+- **Proyectos, Entramado, Carpetas, Bolsillo, 54 Plantillas y Patrones de Sistema:** organización transversal por **Proyectos** con filtrado global en Hub y **Entramado por Proyecto** (carpetas arrastrables/redimensionables, Portales estrictamente estáticos con renderizado de `Marco` y `Espacio`), Bolsillo reutilizable entre Hilos y Lienzos, catálogo curado de **54 plantillas** (**21 Principales Híbridas** en 6 Pilares con base operativa + Lienzo sincronizado y etiquetas aisladas, más **33 Secundarias** visuales), **Patrones de Sistema** (**6 Patrones curados** multi-Hilo con Panel Ejecutivo vivo + **Mis Patrones propios** guardables desde Carpeta o selección acotada de Hilos y exportables en `.json` `trama-patron`) y motor global de **Comentarios con pines** (`Entramado`, `Lienzo`, `Mapa` y badges en `Documento`, `Tabla`, `Tablero` y `Galería`).
 
 ---
 
@@ -60,7 +60,7 @@ TRAMA guarda todos tus datos localmente en el navegador, ligados estrictamente a
 - Se recomienda **exportar respaldos completos `.json` periódicamente** desde el Hub (*Respaldo e importación*).
 - Si se detecta un archivo dañado en `localStorage`, TRAMA activa el modo de protección (pausa escrituras y limpieza de adjuntos, retiene una copia única en `trama_workspace_v1_corrupt`, y ofrece descarga cruda, botón directo **«Restaurar respaldo (.json)»** y vista contraíble).
 
-### Limitación conocida en `v1.0.0`
+### Limitación conocida en `v1.1.0`
 - Los ajustes preestablecidos de tarjetas guardados en `mw_card_presets_v1` viven fuera de `WorkspaceState` y **no se incluyen en el respaldo `.json`** (previsto para el roadmap post-v1).
 
 ---
@@ -68,7 +68,7 @@ TRAMA guarda todos tus datos localmente en el navegador, ligados estrictamente a
 ## Respaldos, exportación e importación
 
 Desde **Hub → Respaldo / Importar**:
-- **Exportar respaldo completo TRAMA (`.json`):** guarda Hilos, 9 Vistas, Lienzos, Entramado (incl. marcos de carpetas redimensionados), Carpetas, Bolsillo, **Patrones propios**, Comentarios con pines y (opcionalmente) archivos multimedia de IndexedDB.
+- **Exportar respaldo completo TRAMA (`.json`):** guarda Proyectos, Carpetas, Hilos, 9 Vistas, Lienzos (incl. `Espacios`, Nudos y `labelT`), Entramado (incl. marcos de carpetas redimensionados y vistas por Proyecto), Bolsillo, **Patrones propios**, Comentarios con pines y (opcionalmente) archivos multimedia de IndexedDB.
 - **Restaurar respaldo completo (`.json` TRAMA):** valida y restaura el espacio completo (también saca a la aplicación del modo de protección si hubo corrupción de storage).
 - **Patrones de Sistema individuales (`format: 'trama-patron'`, `.json`):** exporta e importa Patrones propios reutilizables tanto desde **Hub → Plantillas → Patrones de Sistema** como desde **Hub → Respaldo / Importar**.
 - **Tableros y archivos externos:** importa archivos **«Hilo completo (.json)»**, tableros de otras apps (`.json`) y archivos `.md`, `.opml`, `.csv` y diagramas Mermaid `.mmd` como nuevos Hilos conservando propiedades y relaciones (`edges`), además de migración completa desde otra app vía DevTools.

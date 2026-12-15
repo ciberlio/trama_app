@@ -3,6 +3,7 @@ import type { WorkspaceState } from '../../data/store';
 import { detectJsonImportKind, rehydrateTramaBackup } from '../exporters';
 import { parseHiloImportFile, shiftImportedComments } from '../hiloImporters';
 import backupFixture from './__fixtures__/backup-v1.0.0.json';
+import backupV11Fixture from './__fixtures__/backup-v1.1.0.json';
 import hiloFixture from './__fixtures__/hilo-completo-v1.0.0.json';
 
 describe('backupContractV1 — Fixture congelado v1.0.0 (M4 / M13)', () => {
@@ -194,5 +195,44 @@ describe('backupContractV1 — Fixture congelado v1.0.0 (M4 / M13)', () => {
     expect(rehydrated.schemaVersion).toBe(1);
     expect(rehydrated.weaves[0].lienzo?.connectors[0]?.labelT).toBeCloseTo(0.27, 4);
     expect(rehydrated.entramado.connections[0]?.labelT).toBeCloseTo(0.74, 4);
+  });
+
+  it('C-2: importa el fixture congelado backup-v1.1.0.json conservando Proyectos, Patrones propios, Nudos, columnAliases, spaces y labelT', async () => {
+    const parsed: unknown = JSON.parse(JSON.stringify(backupV11Fixture));
+    expect(detectJsonImportKind(parsed)).toBe('trama');
+
+    const restored = await rehydrateTramaBackup(parsed);
+    expect(restored.schemaVersion).toBe(1);
+    expect(restored.projects).toHaveLength(1);
+    expect(restored.projects?.[0]?.id).toBe('prj-v11-obra');
+    expect(restored.folders[0]?.projectId).toBe('prj-v11-obra');
+    expect(restored.entramado.projectViewports?.['prj-v11-obra']).toEqual({
+      x: 40,
+      y: 20,
+      zoom: 0.9,
+    });
+    expect(restored.entramado.connections[0]?.labelT).toBeCloseTo(0.54, 4);
+
+    // Patrones propios + Espacios dentro del Patrón
+    expect(restored.customPatterns).toHaveLength(1);
+    expect(restored.customPatterns?.[0]?.hilos[0]?.lienzo?.spaces).toHaveLength(1);
+
+    // Panel Ejecutivo con Marco + Espacio + Nudos con columnAliases y labelT
+    const panel = restored.weaves.find((w) => w.id === 'wv-v11-panel')!;
+    expect(panel.lienzo?.spaces).toHaveLength(1);
+    expect(panel.lienzo?.spaces?.[0]?.name).toBe('Panel de trabajo');
+    const dataConn = panel.lienzo?.connectors.find((c) => c.id === 'cn-v11-1')!;
+    expect(dataConn.kind).toBe('nudo');
+    expect(dataConn.labelT).toBeCloseTo(0.52, 4);
+    expect(dataConn.nudo?.mode).toBe('data');
+    expect(dataConn.nudo?.columnAliases).toEqual({
+      'N° Ref': 'Código',
+      'Etapa / Rubro': 'Etapa',
+    });
+
+    // Etiquetas aisladas por Hilo
+    const consultas = restored.weaves.find((w) => w.id === 'wv-v11-consultas')!;
+    expect(consultas.cardLabels).toHaveLength(1);
+    expect(consultas.edges).toHaveLength(1);
   });
 });

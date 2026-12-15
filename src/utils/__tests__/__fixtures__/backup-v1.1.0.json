@@ -1,0 +1,326 @@
+{
+  "format": "trama-backup",
+  "version": 1,
+  "exportedAt": "2026-12-14T23:55:00.000Z",
+  "includesMedia": false,
+  "workspace": {
+    "schemaVersion": 1,
+    "projects": [
+      {
+        "id": "prj-v11-obra",
+        "name": "Proyecto Casa Sur v1.1",
+        "description": "Contrato congelado TRAMA v1.1.0 con Proyectos, Patrones propios, Nudos, Espacios y labelT.",
+        "color": "#ee7c2b",
+        "createdAt": 1797292500000,
+        "updatedAt": 1797292500000
+      }
+    ],
+    "folders": [
+      {
+        "id": "fld-v11-dir",
+        "name": "Dirección de Obra",
+        "color": "#3b7a9e",
+        "projectId": "prj-v11-obra"
+      }
+    ],
+    "weaves": [
+      {
+        "id": "wv-v11-consultas",
+        "title": "Registro de Consultas Técnicas y Muestras",
+        "description": "Consultas técnicas y muestras de obra en español llano.",
+        "folderId": "fld-v11-dir",
+        "starred": false,
+        "trashed": false,
+        "updatedAt": 1797292500000,
+        "lastView": "table",
+        "lastMode": "vistas",
+        "cardLabels": [
+          {
+            "id": "lbl-v11-rev",
+            "name": "Enviado / En Revisión",
+            "color": "#d9a441",
+            "defaultProperties": [
+              { "name": "N° Ref", "type": "text" },
+              {
+                "name": "Tipo",
+                "type": "select",
+                "options": ["Consulta Técnica", "Muestra / Ficha", "Plano de Taller"]
+              },
+              { "name": "Etapa / Rubro", "type": "text" }
+            ]
+          }
+        ],
+        "nodes": [
+          {
+            "id": "nd-v11-1",
+            "title": "CT-001 Interferencia pase de ventilación",
+            "notes": "Verificar desplazamiento de 15 cm en viga.",
+            "x": 80,
+            "y": 120,
+            "width": 250,
+            "color": "#f4e8d0",
+            "status": "In Progress",
+            "priority": "High",
+            "label": "Enviado / En Revisión",
+            "tags": ["obra"],
+            "kind": "card",
+            "properties": [
+              { "id": "pr-v11-1", "name": "N° Ref", "type": "text", "value": "CT-001" },
+              {
+                "id": "pr-v11-2",
+                "name": "Tipo",
+                "type": "select",
+                "value": "Consulta Técnica",
+                "options": ["Consulta Técnica", "Muestra / Ficha", "Plano de Taller"]
+              },
+              { "id": "pr-v11-3", "name": "Etapa / Rubro", "type": "text", "value": "E2–E3 Estructura" }
+            ]
+          },
+          {
+            "id": "nd-v11-2",
+            "title": "MF-001 Ficha técnica EPS 100mm",
+            "notes": "Aprobación de conductividad térmica.",
+            "x": 420,
+            "y": 120,
+            "width": 250,
+            "color": "#f4e8d0",
+            "status": "Done",
+            "priority": "Medium",
+            "label": "Enviado / En Revisión",
+            "tags": ["muestra"],
+            "kind": "card",
+            "properties": [
+              { "id": "pr-v11-4", "name": "N° Ref", "type": "text", "value": "MF-001" },
+              {
+                "id": "pr-v11-5",
+                "name": "Tipo",
+                "type": "select",
+                "value": "Muestra / Ficha",
+                "options": ["Consulta Técnica", "Muestra / Ficha", "Plano de Taller"]
+              },
+              { "id": "pr-v11-6", "name": "Etapa / Rubro", "type": "text", "value": "E5 Envolvente / DVH" }
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "id": "ed-v11-1",
+            "source": "nd-v11-1",
+            "target": "nd-v11-2",
+            "kind": "arrow",
+            "strokeStyle": "solid",
+            "label": "E5"
+          }
+        ],
+        "strokes": [],
+        "comments": [],
+        "lienzo": {
+          "objects": [],
+          "connectors": [],
+          "comments": [],
+          "spaces": [],
+          "spaceMode": "off",
+          "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        }
+      },
+      {
+        "id": "wv-v11-panel",
+        "title": "Tablero de Dirección de Obra",
+        "description": "Panel Ejecutivo v1.1 con Marco, Espacio, Nudos y pastillas calibradas.",
+        "folderId": "fld-v11-dir",
+        "starred": true,
+        "trashed": false,
+        "updatedAt": 1797292500000,
+        "lastView": "mindmap",
+        "lastMode": "lienzo",
+        "nodes": [],
+        "edges": [],
+        "strokes": [],
+        "comments": [],
+        "lienzo": {
+          "objects": [
+            {
+              "id": "obj-v11-frame",
+              "type": "frame",
+              "x": 0,
+              "y": 0,
+              "width": 1644,
+              "height": 172,
+              "title": "Hilos de referencia",
+              "borderColor": "#ee7c2b",
+              "borderWidth": 2,
+              "borderStyle": "solid"
+            },
+            {
+              "id": "obj-v11-ref",
+              "type": "hilo-ref",
+              "x": 24,
+              "y": 44,
+              "width": 380,
+              "height": 108,
+              "title": "Consultas y Muestras",
+              "targetHiloId": "wv-v11-consultas"
+            },
+            {
+              "id": "obj-v11-table",
+              "type": "nudo-table",
+              "x": 1200,
+              "y": 244,
+              "width": 420,
+              "height": 340,
+              "title": "Bandeja Consolidada",
+              "nudoTableConfig": {
+                "showSourceColumn": true,
+                "visibleColumns": ["Código", "Etapa"]
+              }
+            },
+            {
+              "id": "obj-v11-chart",
+              "type": "chart",
+              "chartKind": "bar",
+              "x": 612,
+              "y": 608,
+              "width": 564,
+              "height": 270,
+              "title": "Carga Consolidada por Hilo (Nudo)",
+              "chartNudoConfig": {
+                "groupBy": "sourceHilo",
+                "valueOp": "count"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "cn-v11-1",
+              "fromId": "obj-v11-ref",
+              "toId": "obj-v11-table",
+              "kind": "nudo",
+              "curve": "curved",
+              "label": "Consultas",
+              "labelT": 0.52,
+              "nudo": {
+                "mode": "data",
+                "columnAliases": {
+                  "N° Ref": "Código",
+                  "Etapa / Rubro": "Etapa"
+                }
+              }
+            },
+            {
+              "id": "cn-v11-2",
+              "fromId": "obj-v11-table",
+              "toId": "obj-v11-chart",
+              "kind": "nudo",
+              "curve": "curved",
+              "label": "Desde Tabla Maestra",
+              "labelT": 0.72,
+              "nudo": {
+                "mode": "data"
+              }
+            }
+          ],
+          "comments": [],
+          "spaces": [
+            {
+              "id": "spc-v11-work",
+              "name": "Panel de trabajo",
+              "x": 0,
+              "y": 220,
+              "width": 1644,
+              "height": 682,
+              "color": "#2a9d8f"
+            }
+          ],
+          "spaceMode": "off",
+          "viewport": { "x": 0, "y": 0, "zoom": 1 }
+        }
+      }
+    ],
+    "tasks": [],
+    "habits": [],
+    "quickDraft": "",
+    "pocket": [],
+    "cardLabels": [
+      { "id": "lbl-card", "name": "Tarjeta", "color": "#ee7c2b" }
+    ],
+    "entramado": {
+      "positions": {
+        "wv-v11-consultas": { "x": 80, "y": 100 },
+        "wv-v11-panel": { "x": 460, "y": 100 }
+      },
+      "connections": [
+        {
+          "id": "ec-v11-1",
+          "fromHiloId": "wv-v11-consultas",
+          "toHiloId": "wv-v11-panel",
+          "label": "Consultas y muestras",
+          "labelT": 0.54
+        }
+      ],
+      "portals": [
+        {
+          "id": "pt-v11-1",
+          "hiloId": "wv-v11-panel",
+          "x": 460,
+          "y": 280,
+          "width": 540,
+          "height": 340,
+          "mode": "lienzo"
+        }
+      ],
+      "folderFrames": {
+        "fld-v11-dir": { "x": 40, "y": 50, "width": 1000, "height": 620 }
+      },
+      "comments": [],
+      "viewport": { "x": 0, "y": 0, "zoom": 1 },
+      "projectViewports": {
+        "prj-v11-obra": { "x": 40, "y": 20, "zoom": 0.9 }
+      }
+    },
+    "customPatterns": [
+      {
+        "id": "cpat-v11-sample",
+        "title": "Patrón Propio Dirección v1.1",
+        "description": "Snapshot de Patrón propio con Espacios y Nudos.",
+        "folderDefaultName": "Dirección de Obra",
+        "folderColor": "#3b7a9e",
+        "createdAt": 1797292500000,
+        "updatedAt": 1797292500000,
+        "captureMode": "with-data",
+        "hilos": [
+          {
+            "slotKey": "s1",
+            "title": "Consultas Técnicas",
+            "description": "Hilo origen",
+            "lastView": "table",
+            "lastMode": "vistas",
+            "nodes": [],
+            "edges": [],
+            "strokes": [],
+            "lienzo": {
+              "objects": [],
+              "connectors": [],
+              "comments": [],
+              "spaces": [
+                {
+                  "id": "spc-cpat-1",
+                  "name": "Zona de trabajo",
+                  "x": 0,
+                  "y": 200,
+                  "width": 1200,
+                  "height": 600,
+                  "color": "#2a9d8f"
+                }
+              ],
+              "spaceMode": "off",
+              "viewport": { "x": 0, "y": 0, "zoom": 1 }
+            }
+          }
+        ],
+        "layout": [{ "slotKey": "s1", "x": 0, "y": 0 }],
+        "connections": [],
+        "portals": []
+      }
+    ]
+  }
+}

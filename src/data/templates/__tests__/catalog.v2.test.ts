@@ -653,7 +653,7 @@ describe('Catálogo Modular Plantillas v2 (completo B0–B3)', () => {
     }
   });
 
-  it('O5c Bloque B (O5c-M2): las 21 Plantillas Principales conectan tarjetas en vista Mapa sin huérfanos ni auto-bucles', () => {
+  it('O5c Bloque B + C-1: las 21 Plantillas Principales conectan tarjetas en vista Mapa sin huérfanos, auto-bucles ni solapamiento', () => {
     const fixedNow = 1_760_000_000_000;
     for (const tpl of PRINCIPAL_TEMPLATES) {
       for (const mode of ['sample', 'skeleton'] as const) {
@@ -678,6 +678,20 @@ describe('Catálogo Modular Plantillas v2 (completo B0–B3)', () => {
             `${tpl.id} (${mode}) edge.target huérfano: ${edge.target}`
           ).toBe(true);
           expect(edge.source).not.toBe(edge.target);
+        }
+
+        // C-1: ninguna pareja de tarjetas debe solaparse visualmente en Mapa (tarjeta real ~250×280 px)
+        for (let i = 0; i < inst.nodes.length; i += 1) {
+          for (let j = i + 1; j < inst.nodes.length; j += 1) {
+            const a = inst.nodes[i];
+            const b = inst.nodes[j];
+            const dx = Math.abs(a.x - b.x);
+            const dy = Math.abs(a.y - b.y);
+            expect(
+              dx < 260 && dy < 295,
+              `Solapamiento en Mapa de ${tpl.id} (${mode}): «${a.title}» (${a.x},${a.y}) vs «${b.title}» (${b.x},${b.y}) [dx=${dx}, dy=${dy}]`
+            ).toBe(false);
+          }
         }
       }
     }
