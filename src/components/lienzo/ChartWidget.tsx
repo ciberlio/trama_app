@@ -4,6 +4,7 @@ import { t } from '../../i18n/es';
 import { tn } from '../../i18n/nudosEs';
 import type { ChartBindingMode, LienzoObject } from '../../types/lienzo';
 import { computeBoundChartData, resolveChartBindingSource } from '../../utils/chartBinding';
+import { computeBarChartScale, computeBarRectMetrics } from '../../utils/chartBarGeometry';
 import type { NudoChartEvalResult } from '../../utils/nudoEngine';
 import { formatEsArNumber } from '../../utils/numberFormat';
 import { computeWidgetTintColors } from '../../utils/lienzoStyleDefaults';
@@ -122,42 +123,91 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
       const groupW = Math.min(44, slot * 0.72);
       const pairGap = Math.min(3, slot * 0.12);
       const pairBarW = Math.max(2, (groupW - pairGap) / 2);
+      const barScale =
+        kind === 'bar'
+          ? computeBarChartScale(
+              isGroupedDualBar
+                ? data.flatMap((d) => [d.value, d.value2 ?? 0])
+                : data.map((d) => d.value),
+              16,
+              132
+            )
+          : null;
       return (
         <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: '100%', display: 'block' }}>
-          <line
-            x1={plotLeft}
-            y1="132"
-            x2={plotLeft + plotW}
-            y2="132"
-            stroke="#e2cfb0"
-            strokeWidth="1.2"
-          />
+          {barScale ? (
+            <>
+              {barScale.hasNegative && (
+                <>
+                  <line
+                    x1={plotLeft}
+                    y1="132"
+                    x2={plotLeft + plotW}
+                    y2="132"
+                    stroke="#eedec2"
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={plotLeft >= 20 ? plotLeft - 4 : 2}
+                    y={plotLeft >= 20 ? barScale.baselineY + 3 : barScale.baselineY - 3}
+                    textAnchor={plotLeft >= 20 ? 'end' : 'start'}
+                    fill="#756357"
+                    fontSize="8.5"
+                  >
+                    0
+                  </text>
+                </>
+              )}
+              <line
+                x1={plotLeft}
+                y1={barScale.baselineY}
+                x2={plotLeft + plotW}
+                y2={barScale.baselineY}
+                stroke={barScale.hasNegative ? '#c8b08a' : '#e2cfb0'}
+                strokeWidth="1.2"
+              />
+            </>
+          ) : (
+            <line
+              x1={plotLeft}
+              y1="132"
+              x2={plotLeft + plotW}
+              y2="132"
+              stroke="#e2cfb0"
+              strokeWidth="1.2"
+            />
+          )}
           {data.map((d, i) => {
-            const v1 = Math.max(0, d.value);
-            const v2 = Math.max(0, d.value2 ?? 0);
-            const h1 = (v1 / maxVal) * 116;
-            const y1 = 132 - h1;
-
-            if (isGroupedDualBar && effectiveSeriesLabels) {
+            if (isGroupedDualBar && effectiveSeriesLabels && barScale) {
+              const m1 = computeBarRectMetrics(d.value, barScale, 16, 132);
+              const m2 = computeBarRectMetrics(d.value2 ?? 0, barScale, 16, 132);
               const groupX = plotLeft + i * slot + (slot - groupW) / 2;
-              const h2 = (v2 / maxVal) * 116;
-              const y2 = 132 - h2;
               const centerX = groupX + groupW / 2;
               const rotX = centerX + 4;
               return (
                 <g key={i}>
-                  <rect x={groupX} y={y1} width={pairBarW} height={h1} rx={3} fill="#ee7c2b">
-                    <title>{`${d.label} · ${effectiveSeriesLabels[0]}: ${formatEsArNumber(d.value)}`}</title>
+                  <rect
+                    x={groupX}
+                    y={m1.y}
+                    width={pairBarW}
+                    height={m1.height}
+                    rx={3}
+                    fill="#ee7c2b"
+                    opacity={m1.isNegative ? 0.78 : undefined}
+                  >
+                    <title>{`${d.label} · ${effectiveSeriesLabels[0]}: ${formatEsArNumber(m1.safeValue)}`}</title>
                   </rect>
                   <rect
                     x={groupX + pairBarW + pairGap}
-                    y={y2}
+                    y={m2.y}
                     width={pairBarW}
-                    height={h2}
+                    height={m2.height}
                     rx={3}
                     fill="#2a9d8f"
+                    opacity={m2.isNegative ? 0.78 : undefined}
                   >
-                    <title>{`${d.label} · ${effectiveSeriesLabels[1]}: ${formatEsArNumber(d.value2 ?? 0)}`}</title>
+                    <title>{`${d.label} · ${effectiveSeriesLabels[1]}: ${formatEsArNumber(m2.safeValue)}`}</title>
                   </rect>
                   {shouldRotateAxis ? (
                     <text
@@ -181,8 +231,52 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
               );
             }
 
+            if (barScale) {
+              const m1 = computeBarRectMetrics(d.value, barScale, 16, 132);
+              const x = plotLeft + i * slot + (slot - barW) / 2;
+              const centerX = x + barW / 2;
+              const rotX = centerX + 4;
+              return (
+                <g key={i}>
+                  <rect
+                    x={x}
+                    y={m1.y}
+                    width={barW}
+                    height={m1.height}
+                    rx={4}
+                    fill={DESERT_DUNE_CHART_COLORS[i % DESERT_DUNE_CHART_COLORS.length]}
+                    opacity={m1.isNegative ? 0.78 : undefined}
+                  >
+                    <title>{`${d.label}: ${formatEsArNumber(m1.safeValue)}`}</title>
+                  </rect>
+                  {shouldRotateAxis ? (
+                    <text
+                      x={rotX}
+                      y={142}
+                      textAnchor="end"
+                      transform={`rotate(-25, ${rotX}, 142)`}
+                      fill="#756357"
+                      fontSize="9.2"
+                    >
+                      {formatAxisLabel(d.label, 14)}
+                      <title>{d.label}</title>
+                    </text>
+                  ) : (
+                    <text x={centerX} y={148} textAnchor="middle" fill="#756357" fontSize="10">
+                      {formatAxisLabel(d.label, 14)}
+                      <title>{d.label}</title>
+                    </text>
+                  )}
+                </g>
+              );
+            }
+
+            const v1 = Math.max(0, d.value);
+            const v2 = Math.max(0, d.value2 ?? 0);
+            const h1 = (v1 / maxVal) * 116;
+            const y1 = 132 - h1;
             const x = plotLeft + i * slot + (slot - barW) / 2;
-            const h2 = kind === 'stacked' ? (v2 / maxVal) * 116 : 0;
+            const h2 = (v2 / maxVal) * 116;
             const y2 = y1 - h2;
             const centerX = x + barW / 2;
             const rotX = centerX + 4;
@@ -198,7 +292,7 @@ export const ChartWidget: React.FC<ChartWidgetProps> = ({
                 >
                   <title>{`${d.label}: ${formatEsArNumber(d.value)}`}</title>
                 </rect>
-                {kind === 'stacked' && h2 > 0 && (
+                {h2 > 0 && (
                   <rect x={x} y={y2} width={barW} height={h2} rx={4} fill="#726a95" opacity={0.88}>
                     <title>{`${d.label}: ${formatEsArNumber(d.value2 ?? 0)}`}</title>
                   </rect>

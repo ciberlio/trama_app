@@ -524,11 +524,18 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
   it('O5c-A1: cables desde hilo-ref calibrados con labelT ubican sus pastillas dentro del pasillo libre [174, 218]', () => {
     const base = createInitialWorkspaceState();
     const corridorChecks: Array<{ patternId: string; cableLabel: string }> = [
+      { patternId: 'pat-obra-residencial', cableLabel: 'Plan E1–E8' },
+      { patternId: 'pat-estudio-operaciones', cableLabel: 'Flujo de Caja' },
+      { patternId: 'pat-estudio-operaciones', cableLabel: 'Capacidad' },
       { patternId: 'pat-estudio-operaciones', cableLabel: 'Equipo' },
+      { patternId: 'pat-direccion-obra-campo', cableLabel: 'Control de Calidad' },
+      { patternId: 'pat-licitacion-contratos-compras', cableLabel: 'Compulsa' },
       { patternId: 'pat-licitacion-contratos-compras', cableLabel: 'Cuadrillas ART' },
+      { patternId: 'pat-lanzamiento-producto-agil', cableLabel: 'Ciclos' },
       { patternId: 'pat-lanzamiento-producto-agil', cableLabel: 'Órdenes de Cambio' },
       { patternId: 'pat-ejecutivo-catalogo-permisos', cableLabel: 'Programa m²' },
       { patternId: 'pat-ejecutivo-catalogo-permisos', cableLabel: 'Superficies' },
+      { patternId: 'pat-ejecutivo-catalogo-permisos', cableLabel: 'Catálogo SUB' },
     ];
 
     for (const check of corridorChecks) {
@@ -557,6 +564,59 @@ describe('P2 — Catálogo de 6 Patrones Curados (M1 / R2-M2 / R4)', () => {
         path.labelY,
         `Pastilla «${check.cableLabel}» en ${check.patternId} cayó fuera del pasillo libre [174, 218]: y=${path.labelY.toFixed(1)}`
       ).toBeLessThanOrEqual(218);
+    }
+  });
+
+  it('M-1: ninguna pastilla de conector de los 6 Patrones cae dentro de un bloque ajeno ni se superpone con pastillas hermanas', () => {
+    const base = createInitialWorkspaceState();
+    for (const pattern of BUILTIN_PATTERNS) {
+      for (const mode of ['sample', 'skeleton'] as const) {
+        const inst = instantiateBuiltinPattern(pattern, mode, {
+          existingWeaves: base.weaves,
+          existingFolders: base.folders,
+          entramado: base.entramado,
+        });
+        const execHilo = inst.weaves.find((w) => w.id === inst.executiveHiloId)!;
+        const objects = execHilo.lienzo!.objects;
+        const objectsById = new Map(objects.map((o) => [o.id, o]));
+        const pills: Array<{ label: string; x: number; y: number }> = [];
+
+        for (const conn of execHilo.lienzo!.connectors) {
+          if (!conn.label) continue;
+          const fromObj = objectsById.get(conn.fromId)!;
+          const toObj = objectsById.get(conn.toId)!;
+          const path = computeConnectorPath(fromObj, toObj, conn);
+          pills.push({ label: conn.label, x: path.labelX, y: path.labelY });
+
+          for (const other of objects) {
+            if (other.type === 'frame' || other.id === conn.fromId || other.id === conn.toId) {
+              continue;
+            }
+            const insideForeign =
+              path.labelX >= other.x &&
+              path.labelX <= other.x + other.width &&
+              path.labelY >= other.y &&
+              path.labelY <= other.y + other.height;
+            expect(
+              insideForeign,
+              `Pastilla «${conn.label}» en ${pattern.id} (${mode}) cayó dentro de «${other.title ?? other.id}» en (${path.labelX.toFixed(1)}, ${path.labelY.toFixed(1)})`
+            ).toBe(false);
+          }
+        }
+
+        for (let i = 0; i < pills.length; i += 1) {
+          for (let j = i + 1; j < pills.length; j += 1) {
+            const a = pills[i];
+            const b = pills[j];
+            if (Math.abs(a.y - b.y) < 24) {
+              expect(
+                Math.abs(a.x - b.x),
+                `Pastillas hermanas muy cerca en ${pattern.id} (${mode}): «${a.label}» vs «${b.label}» (Δx=${Math.abs(a.x - b.x).toFixed(1)})`
+              ).toBeGreaterThanOrEqual(120);
+            }
+          }
+        }
+      }
     }
   });
 });

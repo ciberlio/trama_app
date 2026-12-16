@@ -195,4 +195,69 @@ describe('storeResilience — C1 / C2 / A6 / A7 / M3 / M8 / N1–N4', () => {
     expect(notified).toEqual(['test']);
     detach();
   });
+
+  it('B-1 / B-2: normalizeLienzo y normalizeEntramado sanean entradas corruptas y recortan labelT', () => {
+    const base = createInitialWorkspaceState();
+    const firstWeave = base.weaves[0];
+    const dirty = {
+      ...base,
+      weaves: [
+        {
+          ...firstWeave,
+          lienzo: {
+            objects: [
+              null,
+              42,
+              { type: 'sticky' },
+              { id: 'o1', type: 'sticky', x: 0, y: 0, width: 100, height: 100 },
+            ],
+            spaces: [
+              null,
+              { id: 'sp-nan', x: Number.NaN, y: 0, width: 100, height: 100 },
+              { id: 'sp-zero', x: 0, y: 0, width: 0, height: 100 },
+              { id: 'sp-ok', x: 10, y: 20, width: 400, height: 300 },
+            ],
+            connectors: [
+              null,
+              { id: 'c1', fromId: 'o1', toId: 'o1', kind: 'arrow', labelT: 2.5 },
+              { id: 'c2', fromId: 'o1', toId: 'o1', kind: 'arrow', labelT: -0.4 },
+              { id: 'c3', fromId: 'o1', toId: 'o1', kind: 'nudo', labelT: Number.NaN },
+            ],
+            comments: [null, { id: 'cm1', x: 0, y: 0, text: 'ok', createdAt: 1 }],
+          },
+        },
+      ],
+      entramado: {
+        ...base.entramado,
+        connections: [
+          null,
+          { id: 'ec1', fromHiloId: 'a', toHiloId: 'b', labelT: 9 },
+        ],
+        portals: [
+          null,
+          { id: 'p-bad', hiloId: 'a', x: 0, y: 0, width: -10, height: 100 },
+        ],
+        comments: [null, { id: 'ecm1', x: 0, y: 0, text: 'ok', createdAt: 1 }],
+      },
+    };
+
+    const migrated = migrateWorkspace(dirty);
+    const lienzo = migrated.weaves[0].lienzo!;
+
+    expect(lienzo.objects.map((o) => o.id)).toEqual(['o1']);
+    expect(lienzo.spaces).toEqual([
+      { id: 'sp-ok', x: 10, y: 20, width: 400, height: 300, name: 'Espacio', color: '#2a9d8f' },
+    ]);
+    expect(lienzo.connectors).toHaveLength(3);
+    expect(lienzo.connectors[0].labelT).toBe(0.85);
+    expect(lienzo.connectors[1].labelT).toBe(0.15);
+    expect(lienzo.connectors[2].kind).toBe('arrow');
+    expect('labelT' in lienzo.connectors[2]).toBe(false);
+    expect(lienzo.comments?.map((c) => c.id)).toEqual(['cm1']);
+
+    expect(migrated.entramado.connections).toHaveLength(1);
+    expect(migrated.entramado.connections[0].labelT).toBe(0.85);
+    expect(migrated.entramado.portals).toEqual([]);
+    expect(migrated.entramado.comments?.map((c) => c.id)).toEqual(['ecm1']);
+  });
 });

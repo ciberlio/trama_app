@@ -157,7 +157,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     },
                   ],
                 },
-                cables: [{ fromObjectId: 'p1-exec-gantt', label: 'Plan E1–E8' }],
+                cables: [{ fromObjectId: 'exec-ref-s4', label: 'Plan E1–E8', labelT: 0.34 }],
               },
             },
             {
@@ -301,7 +301,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     value2Column: 'Capacidad Máx. (hs)',
                   },
                   cables: [
-                    { fromObjectId: 'exec-ref-s3', label: 'Capacidad', labelT: 0.84, curve: 'elbow' },
+                    { fromObjectId: 'exec-ref-s3', label: 'Capacidad', labelT: 0.32, curve: 'curved' },
                   ],
                 },
               },
@@ -347,7 +347,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     },
                   ],
                 },
-                cables: [{ fromObjectId: 'p2-exec-pnl', label: 'Flujo de Caja', labelT: 0.22 }],
+                cables: [{ fromObjectId: 'exec-ref-s1', label: 'Flujo de Caja', labelT: 0.52 }],
               },
               bottom: {
                 kind: 'nudo-alerts',
@@ -496,8 +496,8 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     {
                       fromObjectId: 'p3-exec-nudo-table',
                       label: 'Desde Tabla Maestra',
-                      labelT: 0.72,
-                      curve: 'curved',
+                      labelT: 0.71,
+                      curve: 'elbow',
                     },
                   ],
                 },
@@ -515,7 +515,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                   visibleColumns: ['Código', 'Etapa', 'En poder de'],
                 },
                 cables: [
-                  { fromObjectId: 'p3-exec-qaqc', label: 'Control de Calidad', labelT: 0.22 },
+                  { fromObjectId: 'exec-ref-s2', label: 'Control de Calidad', labelT: 0.56 },
                   {
                     fromObjectId: 'exec-ref-s4',
                     label: 'Consultas',
@@ -756,7 +756,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                   ],
                 },
                 cables: [
-                  { fromObjectId: 'p4-exec-bidding', label: 'Compulsa', labelT: 0.22 },
+                  { fromObjectId: 'exec-ref-s1', label: 'Compulsa', labelT: 0.54 },
                   { fromObjectId: 'p4-exec-inv', label: 'Inventario' },
                 ],
               },
@@ -914,8 +914,8 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                     {
                       fromObjectId: 'p5-exec-nudo-table',
                       label: 'Desde Tabla Maestra',
-                      labelT: 0.72,
-                      curve: 'curved',
+                      labelT: 0.71,
+                      curve: 'elbow',
                     },
                   ],
                 },
@@ -934,9 +934,9 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                 },
                 cables: [
                   {
-                    fromObjectId: 'p5-exec-kanban',
+                    fromObjectId: 'exec-ref-s1',
                     label: 'Ciclos',
-                    labelT: 0.2,
+                    labelT: 0.52,
                     columnAliases: { Responsable: 'En poder de' },
                   },
                   { fromObjectId: 'exec-ref-s2', label: 'Órdenes de Cambio', labelT: 0.6 },
@@ -1117,7 +1117,7 @@ export const BUILTIN_PATTERNS: BuiltinPatternDefinition[] = [
                   ],
                 },
                 cables: [
-                  { fromObjectId: 'p6-exec-catalog', label: 'Catálogo SUB' },
+                  { fromObjectId: 'exec-ref-s2', label: 'Catálogo SUB', labelT: 0.29, curve: 'elbow' },
                   { fromObjectId: 'p6-exec-permits', label: 'Permisos' },
                 ],
               },

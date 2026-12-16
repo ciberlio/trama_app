@@ -691,19 +691,37 @@ function sanitizeLienzoObjectNudoConfigs(rawObj: unknown): unknown {
   return next;
 }
 
+function sanitizeLabelT(
+  raw: Record<string, unknown>,
+  copy?: Record<string, unknown>
+): Record<string, unknown> {
+  if (!('labelT' in raw)) return copy ?? raw;
+  const val = raw.labelT;
+  if (typeof val === 'number' && Number.isFinite(val)) {
+    const clamped = Math.max(0.15, Math.min(0.85, val));
+    if (clamped === val) return copy ?? raw;
+    const next = copy ?? { ...raw };
+    next.labelT = clamped;
+    return next;
+  }
+  const next = copy ?? { ...raw };
+  delete next.labelT;
+  return next;
+}
+
 function sanitizeLienzoConnector(rawConn: unknown): unknown {
   if (!isPlainObject(rawConn)) return rawConn;
+  let copy: Record<string, unknown> | undefined;
   if (rawConn.kind === 'nudo') {
     const nudo = rawConn.nudo;
     const valid = isPlainObject(nudo) && (nudo.mode === 'data' || nudo.mode === 'rule');
     if (!valid) {
       // Degradación defensiva B4: conector con kind:'nudo' sin config válida pasa a 'arrow'
-      const next: Record<string, unknown> = { ...rawConn, kind: 'arrow' };
-      delete next.nudo;
-      return next;
+      copy = { ...rawConn, kind: 'arrow' };
+      delete copy.nudo;
     }
   }
-  return rawConn;
+  return sanitizeLabelT(rawConn, copy);
 }
 
 function normalizeLienzo(raw: unknown): HiloLienzoState {
@@ -713,13 +731,58 @@ function normalizeLienzo(raw: unknown): HiloLienzoState {
   const vp = obj.viewport && typeof obj.viewport === 'object' ? obj.viewport : empty.viewport;
   return {
     objects: Array.isArray(obj.objects)
-      ? (obj.objects.map(sanitizeLienzoObjectNudoConfigs) as HiloLienzoState['objects'])
+      ? ((obj.objects as unknown[])
+          .filter(
+            (o): o is Record<string, unknown> =>
+              isPlainObject(o) &&
+              typeof o.id === 'string' &&
+              o.id.trim().length > 0 &&
+              typeof o.type === 'string'
+          )
+          .map(sanitizeLienzoObjectNudoConfigs) as HiloLienzoState['objects'])
       : [],
     connectors: Array.isArray(obj.connectors)
-      ? (obj.connectors.map(sanitizeLienzoConnector) as HiloLienzoState['connectors'])
+      ? ((obj.connectors as unknown[])
+          .filter(
+            (c): c is Record<string, unknown> =>
+              isPlainObject(c) &&
+              typeof c.id === 'string' &&
+              c.id.trim().length > 0 &&
+              typeof c.fromId === 'string' &&
+              typeof c.toId === 'string'
+          )
+          .map(sanitizeLienzoConnector) as HiloLienzoState['connectors'])
       : [],
-    comments: Array.isArray(obj.comments) ? obj.comments : [],
-    spaces: Array.isArray(obj.spaces) ? obj.spaces : [],
+    comments: Array.isArray(obj.comments)
+      ? ((obj.comments as unknown[]).filter(
+          (c): c is Record<string, unknown> =>
+            isPlainObject(c) && typeof c.id === 'string' && c.id.trim().length > 0
+        ) as unknown as HiloLienzoState['comments'])
+      : [],
+    spaces: Array.isArray(obj.spaces)
+      ? ((obj.spaces as unknown[])
+          .filter(
+            (s): s is Record<string, unknown> =>
+              isPlainObject(s) &&
+              typeof s.id === 'string' &&
+              s.id.trim().length > 0 &&
+              typeof s.x === 'number' &&
+              Number.isFinite(s.x) &&
+              typeof s.y === 'number' &&
+              Number.isFinite(s.y) &&
+              typeof s.width === 'number' &&
+              Number.isFinite(s.width) &&
+              s.width > 0 &&
+              typeof s.height === 'number' &&
+              Number.isFinite(s.height) &&
+              s.height > 0
+          )
+          .map((s) => ({
+            ...s,
+            name: typeof s.name === 'string' && s.name.trim() ? s.name : 'Espacio',
+            color: typeof s.color === 'string' && s.color.trim() ? s.color : '#2a9d8f',
+          })) as HiloLienzoState['spaces'])
+      : [],
     spaceMode: obj.spaceMode === 'guided' || obj.spaceMode === 'assigned' ? obj.spaceMode : 'off',
     viewport: {
       x: typeof vp.x === 'number' && Number.isFinite(vp.x) ? vp.x : 0,
@@ -803,10 +866,43 @@ function normalizeEntramado(raw: unknown, validProjectIds?: Set<string>): Entram
 
   return {
     positions: obj.positions && typeof obj.positions === 'object' && !Array.isArray(obj.positions) ? obj.positions : {},
-    connections: Array.isArray(obj.connections) ? obj.connections : [],
-    portals: Array.isArray(obj.portals) ? obj.portals : [],
+    connections: Array.isArray(obj.connections)
+      ? ((obj.connections as unknown[])
+          .filter(
+            (c): c is Record<string, unknown> =>
+              isPlainObject(c) &&
+              typeof c.id === 'string' &&
+              c.id.trim().length > 0 &&
+              ((typeof c.fromHiloId === 'string' && typeof c.toHiloId === 'string') ||
+                (typeof c.fromId === 'string' && typeof c.toId === 'string'))
+          )
+          .map((c) => sanitizeLabelT(c)) as unknown as EntramadoState['connections'])
+      : [],
+    portals: Array.isArray(obj.portals)
+      ? ((obj.portals as unknown[]).filter(
+          (p): p is Record<string, unknown> =>
+            isPlainObject(p) &&
+            typeof p.id === 'string' &&
+            typeof p.hiloId === 'string' &&
+            typeof p.x === 'number' &&
+            Number.isFinite(p.x) &&
+            typeof p.y === 'number' &&
+            Number.isFinite(p.y) &&
+            typeof p.width === 'number' &&
+            Number.isFinite(p.width) &&
+            p.width > 0 &&
+            typeof p.height === 'number' &&
+            Number.isFinite(p.height) &&
+            p.height > 0
+        ) as unknown as EntramadoState['portals'])
+      : [],
     folderFrames,
-    comments: Array.isArray(obj.comments) ? obj.comments : [],
+    comments: Array.isArray(obj.comments)
+      ? ((obj.comments as unknown[]).filter(
+          (c): c is Record<string, unknown> =>
+            isPlainObject(c) && typeof c.id === 'string' && c.id.trim().length > 0
+        ) as unknown as EntramadoState['comments'])
+      : [],
     viewport: {
       x: typeof vp.x === 'number' && Number.isFinite(vp.x) ? vp.x : 0,
       y: typeof vp.y === 'number' && Number.isFinite(vp.y) ? vp.y : 0,
