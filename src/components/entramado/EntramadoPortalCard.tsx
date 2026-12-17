@@ -20,6 +20,7 @@ import {
 } from '../../types/lienzo';
 import { evaluateLienzoNudos } from '../../utils/nudoEngine';
 import { remapDarkColorOr } from '../../utils/paletteRemap';
+import { projectWebpageObjectBounds } from '../../utils/webEmbedResolver';
 
 export const PORTAL_MODE_OPTIONS: { id: EntramadoPortalMode; label: string }[] = [
   { id: 'lienzo', label: getViewLabel('lienzo') },
@@ -132,9 +133,15 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
   const bodyW = Math.max(240, portal.width - 16);
   const bodyH = Math.max(150, portal.height - 54);
 
+  // C-2: proyectar siempre tarjetas webpage colapsadas en Portales estáticos del Entramado
+  const portalObjects = useMemo(
+    () => lienzo.objects.map((o) => projectWebpageObjectBounds(o, false)),
+    [lienzo.objects]
+  );
+
   const lienzoBounds = useMemo(
-    () => getLienzoBounds(lienzo.objects, lienzo.spaces),
-    [lienzo.objects, lienzo.spaces]
+    () => getLienzoBounds(portalObjects, lienzo.spaces),
+    [portalObjects, lienzo.spaces]
   );
 
   const fitScale = Math.min(bodyW / lienzoBounds.width, bodyH / lienzoBounds.height, 1);
@@ -148,7 +155,7 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
   }, [hilo, portal.mode, lienzo, allWeaves, cardLabels]);
 
   const renderableConnectors = useMemo<RenderableConnector[]>(() => {
-    const byId = new Map(lienzo.objects.map((o) => [o.id, o]));
+    const byId = new Map(portalObjects.map((o) => [o.id, o]));
     const list: RenderableConnector[] = [];
     for (const c of lienzo.connectors) {
       const from = byId.get(c.fromId);
@@ -178,14 +185,14 @@ export const EntramadoPortalCard: React.FC<EntramadoPortalCardProps> = ({
       });
     }
     return list;
-  }, [lienzo.connectors, lienzo.objects, nudoEval]);
+  }, [lienzo.connectors, portalObjects, nudoEval]);
 
   const sortedObjects = useMemo(
     () =>
-      [...lienzo.objects].sort(
+      [...portalObjects].sort(
         (a, b) => Number(isContainerType(b.type)) - Number(isContainerType(a.type))
       ),
-    [lienzo.objects]
+    [portalObjects]
   );
 
   const readOnlyLiveBlock = useMemo(() => {

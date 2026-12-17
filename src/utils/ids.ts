@@ -164,6 +164,9 @@ export function cloneAndRemapObject(
   if (obj.filterLabels) {
     cloned.filterLabels = [...obj.filterLabels];
   }
+  if (obj.advancedMapFilterStatuses) {
+    cloned.advancedMapFilterStatuses = [...obj.advancedMapFilterStatuses];
+  }
   if (obj.deckSubViews) {
     cloned.deckSubViews = [...obj.deckSubViews];
   }
@@ -250,6 +253,11 @@ export function remapIds(
   }
 
   const nextObjects = objects.map((obj) => cloneAndRemapObject(obj, idMap[obj.id]));
+  for (const cloned of nextObjects) {
+    if (cloned.advancedMapFrameId && idMap[cloned.advancedMapFrameId]) {
+      cloned.advancedMapFrameId = idMap[cloned.advancedMapFrameId];
+    }
+  }
 
   const nextConnectors = connectors.map((conn) =>
     cloneNudoConnectorFields({

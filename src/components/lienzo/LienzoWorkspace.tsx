@@ -62,6 +62,7 @@ import { invertLienzoCommand, type HybridTemplateInsertPayload } from '../../dat
 import type {
   CardLabelDef,
   DeckPanelItem,
+  NodeStatus,
   ViewLens,
   WeaveCardNode,
   WeaveFolder,
@@ -69,6 +70,7 @@ import type {
   WeaveSpace,
 } from '../../data/store';
 import { getLienzoTypeLabel, t } from '../../i18n/es';
+import { tam } from '../../i18n/advancedMapEs';
 import { tm } from '../../i18n/lienzoMultiEs';
 import { tn } from '../../i18n/nudosEs';
 import type {
@@ -132,8 +134,21 @@ import {
   type MarqueeRect,
 } from '../../utils/lienzoSelection';
 import { pickFallbackHiloInScope } from '../../utils/projectScope';
+import {
+  buildConvertToAdvancedMapCommand,
+  buildSyncAdvancedMapCommand,
+  collectAdvancedMapSourceData,
+} from '../../utils/advancedMapBuilder';
+import {
+  WEB_DEFAULT_EXPANDED_HEIGHT,
+  WEB_DEFAULT_EXPANDED_WIDTH,
+  projectWebpageObjectBounds,
+  resolveWebEmbed,
+} from '../../utils/webEmbedResolver';
+import { AdvancedMapConfirmModal } from './AdvancedMapConfirmModal';
 
 const LazyPlantillasGallery = lazyWithRetry(() => import('../PlantillasGallery'));
+const LazyWebFocusModal = lazyWithRetry(() => import('../web/WebFocusModal'));
 
 export interface PromoteToCardResult {
   cardId: string;
@@ -286,6 +301,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
 
     const lienzoRef = useRef<HiloLienzoState>(lienzo);
     lienzoRef.current = lienzo;
+    const projectedBaseObjectsRef = useRef<LienzoObject[]>(lienzo.objects);
 
     const [dragOffset, setDragOffset] = useState<{ ids: Set<string>; dx: number; dy: number } | null>(null);
     const [resizeMap, setResizeMap] = useState<
@@ -301,6 +317,46 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     const [drawingStroke, setDrawingStroke] = useState<LienzoObject | null>(null);
     const drawingStrokeRef = useRef<LienzoObject | null>(null);
     drawingStrokeRef.current = drawingStroke;
+
+    // Bloque I — Estado efímero local de Tarjetas Web (siempre colapsadas al montar el Hilo, 0 RAM)
+    const [expandedWebIds, setExpandedWebIds] = useState<Set<string>>(() => new Set());
+    const expandedWebIdsRef = useRef<Set<string>>(expandedWebIds);
+    expandedWebIdsRef.current = expandedWebIds;
+
+    const [editingWebUrlIds, setEditingWebUrlIds] = useState<Set<string>>(() => new Set());
+    const [focusedWebpageId, setFocusedWebpageId] = useState<string | null>(null);
+    const [pendingAdvancedMapObjId, setPendingAdvancedMapObjId] = useState<string | null>(null);
+
+    const handleToggleWebExpand = useCallback((id: string, nextExpanded: boolean) => {
+      setExpandedWebIds((prev) => {
+        const target = lienzoRef.current.objects.find((o) => o.id === id);
+        if (nextExpanded && target?.webBookmarkOnly) {
+          if (!prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.delete(id);
+          expandedWebIdsRef.current = next;
+          return next;
+        }
+        const has = prev.has(id);
+        if (nextExpanded === has) return prev;
+        const next = new Set(prev);
+        if (nextExpanded) next.add(id);
+        else next.delete(id);
+        expandedWebIdsRef.current = next;
+        return next;
+      });
+    }, []);
+
+    const handleEditingWebUrlChange = useCallback((id: string, editing: boolean) => {
+      setEditingWebUrlIds((prev) => {
+        const has = prev.has(id);
+        if (editing === has) return prev;
+        const next = new Set(prev);
+        if (editing) next.add(id);
+        else next.delete(id);
+        return next;
+      });
+    }, []);
 
     // Invertible Undo/Redo stacks (H1 — StrictMode-safe, free layer only)
     const [undoStack, setUndoStack] = useState<LienzoCommand[]>([]);
@@ -379,7 +435,14 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       lastDy?: number;
       lastResizeMap?: Record<string, { x: number; y: number; width: number; height: number }>;
       lastSpaceRect?: { id: string; x: number; y: number; width: number; height: number };
-      contained?: { id: string; origX: number; origY: number; origW: number; origH: number }[];
+      contained?: {
+        id: string;
+        origX: number;
+        origY: number;
+        origW: number;
+        origH: number;
+        preserveSize?: boolean;
+      }[];
       // Marquee transient state (O3-A2 / R2-O3-1)
       pointerId?: number;
       startWorldX?: number;
@@ -391,20 +454,38 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       lastMarqueeRect?: MarqueeRect;
     } | null>(null);
 
-    // Saneamiento reactivo si Undo/Redo o cambios externos eliminan objetos seleccionados
+    // Saneamiento reactivo si Undo/Redo o cambios externos eliminan objetos seleccionados o activan webBookmarkOnly
     useEffect(() => {
-      const existing = new Set(lienzo.objects.map((o) => o.id));
+      const existingById = new Map(lienzo.objects.map((o) => [o.id, o]));
       setSelectedIds((prev) => {
         if (prev.length === 0) return prev;
-        const filtered = prev.filter((id) => existing.has(id));
+        const filtered = prev.filter((id) => existingById.has(id));
         return filtered.length === prev.length ? prev : filtered;
       });
+      setExpandedWebIds((prev) => {
+        if (prev.size === 0) return prev;
+        let changed = false;
+        const next = new Set<string>();
+        for (const id of prev) {
+          const o = existingById.get(id);
+          if (o && o.type === 'webpage' && !o.webBookmarkOnly) {
+            next.add(id);
+          } else {
+            changed = true;
+          }
+        }
+        if (!changed) return prev;
+        expandedWebIdsRef.current = next;
+        return next;
+      });
+      setFocusedWebpageId((prev) => (prev && existingById.has(prev) ? prev : null));
+      setPendingAdvancedMapObjId((prev) => (prev && existingById.has(prev) ? prev : null));
     }, [lienzo.objects]);
 
-    // O3-M1.1: Espacio + arrastre para panear en modo Seleccionar (sin activar botones enfocados)
+    // O3-M1.1 + C-3: Espacio + arrastre para panear en modo Seleccionar (sin capturar Shift+Espacio)
     useEffect(() => {
       const onSpaceDown = (e: KeyboardEvent) => {
-        if (e.code !== 'Space') return;
+        if (e.code !== 'Space' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
         const active = document.activeElement as HTMLElement | null;
         if (isEditableTarget(e.target) || isEditableTarget(active)) return;
         e.preventDefault();
@@ -572,6 +653,163 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       [readOnly, onPromoteToCard, flushAll, clearHistory, showToast, setSingleSelectedId]
     );
 
+    const commitViewport = useCallback(
+      (nextVp: LienzoViewport) => {
+        setViewport(nextVp);
+        viewportRef.current = nextVp;
+        onViewportCommit?.(nextVp);
+      },
+      [onViewportCommit]
+    );
+
+    const dispatchCommand = useCallback(
+      (command: LienzoCommand, recordHistory = true) => {
+        onCommand(command);
+        if (recordHistory) {
+          const nextUndo = [...undoStackRef.current.slice(-49), command];
+          undoStackRef.current = nextUndo;
+          redoStackRef.current = [];
+          setUndoStack(nextUndo);
+          setRedoStack([]);
+        }
+      },
+      [onCommand]
+    );
+
+    // Bloque II — Conversión a Mapa Avanzado (1 solo Ctrl+Z) y sincronización aditiva
+    const resolveMapSourceHilo = useCallback(
+      (obj: LienzoObject): { hilo: WeaveSpace | null; reason?: 'missing' | 'trashed'; title?: string } => {
+        if (!hilo) return { hilo: null, reason: 'missing' };
+        if (!obj.sourceHiloId || obj.sourceHiloId === hilo.id) {
+          return { hilo };
+        }
+        const found = (allWeaves ?? []).find((w) => w.id === obj.sourceHiloId);
+        if (!found) return { hilo: null, reason: 'missing' };
+        if (found.trashed) return { hilo: null, reason: 'trashed', title: found.title };
+        return { hilo: found };
+      },
+      [hilo, allWeaves]
+    );
+
+    const executeConvertToAdvancedMap = useCallback(
+      (
+        mapObj: LienzoObject,
+        filterOverride?: { filterLabels?: string[]; filterStatuses?: NodeStatus[] }
+      ) => {
+        if (readOnly || !hilo) return;
+        flushAll();
+        const latestObj = lienzoRef.current.objects.find((o) => o.id === mapObj.id) ?? mapObj;
+        const resolved = resolveMapSourceHilo(latestObj);
+        if (!resolved.hilo) {
+          showToast(
+            resolved.reason === 'trashed'
+              ? tam('amap.toast.sourceTrashed', { title: resolved.title || '' })
+              : tam('amap.toast.sourceMissing')
+          );
+          return;
+        }
+        const result = buildConvertToAdvancedMapCommand({
+          mapObj: latestObj,
+          currentHiloId: hilo.id,
+          sourceHilo: resolved.hilo,
+          lienzo: lienzoRef.current,
+          filterLabels: filterOverride?.filterLabels,
+          filterStatuses: filterOverride?.filterStatuses,
+        });
+        if (!result) {
+          showToast(tam('amap.toast.emptySelection'));
+          return;
+        }
+        dispatchCommand(result.command);
+        setSingleSelectedId(result.frameId);
+        setPendingAdvancedMapObjId(null);
+        showToast(
+          result.cardsCount === 1 && result.edgesCount === 0
+            ? tam('amap.toast.convertedSingle')
+            : tam('amap.toast.converted', {
+                cards: result.cardsCount,
+                edges: result.edgesCount,
+              })
+        );
+      },
+      [readOnly, hilo, flushAll, resolveMapSourceHilo, dispatchCommand, setSingleSelectedId, showToast]
+    );
+
+    const handleRequestConvertToAdvancedMap = useCallback(
+      (mapObj: LienzoObject) => {
+        if (readOnly || !hilo) return;
+        const latestObj = lienzoRef.current.objects.find((o) => o.id === mapObj.id) ?? mapObj;
+        const resolved = resolveMapSourceHilo(latestObj);
+        if (!resolved.hilo) {
+          showToast(
+            resolved.reason === 'trashed'
+              ? tam('amap.toast.sourceTrashed', { title: resolved.title || '' })
+              : tam('amap.toast.sourceMissing')
+          );
+          return;
+        }
+        const sourceData = collectAdvancedMapSourceData(resolved.hilo, {
+          originBlockId: latestObj.originBlockId,
+          filterLabels: latestObj.filterLabels,
+        });
+        if (sourceData.cards.length === 0) {
+          showToast(tam('amap.toast.emptySelection'));
+          return;
+        }
+        const attachedNudosCount = lienzoRef.current.connectors.filter(
+          (c) => c.kind === 'nudo' && (c.fromId === latestObj.id || c.toId === latestObj.id)
+        ).length;
+        if (sourceData.cards.length > 25 || attachedNudosCount > 0) {
+          setPendingAdvancedMapObjId(latestObj.id);
+          return;
+        }
+        executeConvertToAdvancedMap(latestObj);
+      },
+      [readOnly, hilo, resolveMapSourceHilo, executeConvertToAdvancedMap, showToast]
+    );
+
+    const handleSyncAdvancedMap = useCallback(
+      (frameId: string) => {
+        if (readOnly || !hilo) return;
+        flushAll();
+        const frameObj = lienzoRef.current.objects.find((o) => o.id === frameId);
+        if (!frameObj || frameObj.type !== 'frame' || !frameObj.advancedMapFrame) return;
+        const res = buildSyncAdvancedMapCommand({
+          frameObj,
+          currentHilo: hilo,
+          allWeaves: allWeaves ?? [hilo],
+          lienzo: lienzoRef.current,
+          projectedObjects: projectedBaseObjectsRef.current,
+        });
+        if (res.status === 'unavailable') {
+          showToast(tam('amap.toast.sourceMissing'));
+          return;
+        }
+        if (res.status === 'trashed') {
+          showToast(tam('amap.toast.sourceTrashed', { title: res.sourceHiloTitle }));
+          return;
+        }
+        if (res.status === 'up-to-date') {
+          showToast(tam('amap.toast.upToDate'));
+          return;
+        }
+        dispatchCommand(res.command);
+        if (res.addedCardsCount > 0 && res.addedEdgesCount > 0) {
+          showToast(
+            tam('amap.toast.synced', {
+              cards: res.addedCardsCount,
+              edges: res.addedEdgesCount,
+            })
+          );
+        } else if (res.addedCardsCount > 0) {
+          showToast(tam('amap.toast.syncedCardsOnly', { cards: res.addedCardsCount }));
+        } else {
+          showToast(tam('amap.toast.syncedEdgesOnly', { edges: res.addedEdgesCount }));
+        }
+      },
+      [readOnly, hilo, allWeaves, flushAll, dispatchCommand, showToast]
+    );
+
     const resolvedLiveBlockRenderer = useMemo(() => {
       if (renderLiveBlock) return renderLiveBlock;
       if (!hilo || !onUpdateCard) return undefined;
@@ -608,6 +846,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           onOpenFullView={(v) => onOpenFullView?.(v)}
           onNavigateToHilo={(targetId, targetView) => onNavigateToHilo?.(targetId, targetView)}
           onRestoreHilo={(targetId) => onRestoreHilo?.(targetId)}
+          onConvertToAdvancedMap={readOnly ? undefined : handleRequestConvertToAdvancedMap}
         />
       );
     }, [
@@ -624,30 +863,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       onOpenFullView,
       onNavigateToHilo,
       onRestoreHilo,
+      handleRequestConvertToAdvancedMap,
     ]);
-
-    const commitViewport = useCallback(
-      (nextVp: LienzoViewport) => {
-        setViewport(nextVp);
-        viewportRef.current = nextVp;
-        onViewportCommit?.(nextVp);
-      },
-      [onViewportCommit]
-    );
-
-    const dispatchCommand = useCallback(
-      (command: LienzoCommand, recordHistory = true) => {
-        onCommand(command);
-        if (recordHistory) {
-          const nextUndo = [...undoStackRef.current.slice(-49), command];
-          undoStackRef.current = nextUndo;
-          redoStackRef.current = [];
-          setUndoStack(nextUndo);
-          setRedoStack([]);
-        }
-      },
-      [onCommand]
-    );
 
     useImperativeHandle(
       ref,
@@ -876,7 +1093,12 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           text: 'sin(x) * 3',
         },
         video: { width: 420, height: 280, title: 'Video', url: '' },
-        webpage: { width: 480, height: 340, title: 'Página web', url: '' },
+        webpage: {
+          width: WEB_DEFAULT_EXPANDED_WIDTH,
+          height: WEB_DEFAULT_EXPANDED_HEIGHT,
+          title: 'Página web',
+          url: '',
+        },
         html: {
           width: 520,
           height: 300,
@@ -1142,13 +1364,13 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       [readOnly, flushAll, dispatchCommand, setSingleSelectedId]
     );
 
-    // Acciones en lote para multiselección (Ola 3 — H1 inversible)
+    // Acciones en lote para multiselección (Ola 3 — H1 inversible, usando bounds proyectados C-1)
     const handleAlignSelection = useCallback(
       (axis: AlignAxis) => {
         if (readOnly) return;
         flushAll();
         const curIds = new Set(selectedIdsRef.current);
-        const objs = lienzoRef.current.objects.filter((o) => curIds.has(o.id));
+        const objs = projectedBaseObjectsRef.current.filter((o) => curIds.has(o.id));
         const movableCount = objs.filter((o) => !o.locked).length;
         const cmd = buildAlignObjectsCommand(
           objs,
@@ -1165,7 +1387,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         if (readOnly) return;
         flushAll();
         const curIds = new Set(selectedIdsRef.current);
-        const objs = lienzoRef.current.objects.filter((o) => curIds.has(o.id));
+        const objs = projectedBaseObjectsRef.current.filter((o) => curIds.has(o.id));
         const movableCount = objs.filter((o) => !o.locked).length;
         const cmd = buildDistributeObjectsCommand(
           objs,
@@ -1281,10 +1503,29 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       [readOnly, dispatchCommand]
     );
 
+    // C-1: test de centro (cx, cy) sobre objetos proyectados, pero origW/origH siempre desde persistidos
+    const getContainedWithPersistedSize = useCallback((container: LienzoObject) => {
+      const persistedById = new Map(lienzoRef.current.objects.map((o) => [o.id, o]));
+      return getContainedSnapshot(container, projectedBaseObjectsRef.current).map((hit) => {
+        const persisted = persistedById.get(hit.id);
+        const isCollapsedWeb =
+          persisted?.type === 'webpage' &&
+          (!expandedWebIdsRef.current.has(persisted.id) || Boolean(persisted.webBookmarkOnly));
+        return {
+          id: hit.id,
+          origX: persisted?.x ?? hit.origX,
+          origY: persisted?.y ?? hit.origY,
+          origW: persisted?.width ?? hit.origW,
+          origH: persisted?.height ?? hit.origH,
+          ...(isCollapsedWeb ? { preserveSize: true } : {}),
+        };
+      });
+    }, []);
+
     const handleAddStickyInside = useCallback(
       (container: LienzoObject) => {
         if (readOnly) return;
-        const inside = getContainedSnapshot(container, lienzoRef.current.objects);
+        const inside = getContainedSnapshot(container, projectedBaseObjectsRef.current);
         const col = inside.length % 2;
         const row = Math.floor(inside.length / 2);
         const sticky: LienzoObject = {
@@ -1306,7 +1547,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
     const handleArrangeInside = useCallback(
       (container: LienzoObject, layout: 'grid' | 'row') => {
         if (readOnly) return;
-        const inside = getContainedSnapshot(container, lienzoRef.current.objects);
+        const inside = getContainedWithPersistedSize(container);
         if (inside.length === 0) return;
         const cols =
           layout === 'row' ? inside.length : Math.max(2, Math.ceil(Math.sqrt(inside.length)));
@@ -1322,13 +1563,24 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         const commands: LienzoCommand[] = inside.map((c, idx) => {
           const col = idx % cols;
           const row = Math.floor(idx / cols);
+          const nextX = container.x + padX + col * (cellW + gap);
+          const nextY = container.y + padY + row * (cellH + gap);
+          // C-1: no sobrescribir width/height expandido de una webpage colapsada
+          if (c.preserveSize) {
+            return {
+              type: 'patchObject',
+              id: c.id,
+              before: { x: c.origX, y: c.origY },
+              after: { x: nextX, y: nextY },
+            };
+          }
           return {
             type: 'patchObject',
             id: c.id,
             before: { x: c.origX, y: c.origY, width: c.origW, height: c.origH },
             after: {
-              x: container.x + padX + col * (cellW + gap),
-              y: container.y + padY + row * (cellH + gap),
+              x: nextX,
+              y: nextY,
               width: cellW,
               height: cellH,
             },
@@ -1336,7 +1588,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         });
         dispatchCommand({ type: 'batch', commands });
       },
-      [readOnly, dispatchCommand]
+      [readOnly, dispatchCommand, getContainedWithPersistedSize]
     );
 
     const handleObjectPointerDown = (e: React.PointerEvent, id: string) => {
@@ -1357,7 +1609,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       e.stopPropagation();
       if (tool === 'comment') {
         if (readOnly) return;
-        const targetObj = lienzoRef.current.objects.find((o) => o.id === id);
+        const targetObj = projectedBaseObjectsRef.current.find((o) => o.id === id);
         const rect = canvasRef.current?.getBoundingClientRect();
         const vp = viewportRef.current;
         if (targetObj && rect) {
@@ -1522,7 +1774,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
 
       if (target.locked) return;
 
-      const moveIds = collectMovableGroupIds(nextSelection, lienzoRef.current.objects);
+      const moveIds = collectMovableGroupIds(nextSelection, projectedBaseObjectsRef.current);
       if (moveIds.length === 0) return;
 
       dragState.current = {
@@ -1537,7 +1789,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         lastDy: 0,
         contained:
           nextSelection.length === 1
-            ? getContainedSnapshot(target, lienzoRef.current.objects)
+            ? getContainedSnapshot(target, projectedBaseObjectsRef.current)
             : [],
       };
     };
@@ -1547,6 +1799,13 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       e.stopPropagation();
       const target = lienzoRef.current.objects.find((o) => o.id === id);
       if (!target || target.locked) return;
+      // C-1: bloquear redimensionado de webpage colapsada o en modo marcador
+      if (
+        target.type === 'webpage' &&
+        (!expandedWebIdsRef.current.has(target.id) || Boolean(target.webBookmarkOnly))
+      ) {
+        return;
+      }
       setSingleSelectedId(id);
       dragState.current = {
         kind: 'obj-resize',
@@ -1557,7 +1816,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         origW: target.width,
         origH: target.height,
         objId: id,
-        contained: getContainedSnapshot(target, lienzoRef.current.objects),
+        contained: getContainedWithPersistedSize(target),
       };
     };
 
@@ -1733,12 +1992,22 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           [st.objId]: { x: st.origX, y: st.origY, width: newW, height: newH },
         };
         for (const child of st.contained || []) {
-          nextMap[child.id] = {
-            x: Math.round(st.origX + (child.origX - st.origX) * sx),
-            y: Math.round(st.origY + (child.origY - st.origY) * sy),
-            width: Math.max(80, Math.round(child.origW * sx)),
-            height: Math.max(48, Math.round(child.origH * sy)),
-          };
+          if (child.preserveSize) {
+            const projChild = projectedBaseObjectsRef.current.find((o) => o.id === child.id);
+            nextMap[child.id] = {
+              x: Math.round(st.origX + (child.origX - st.origX) * sx),
+              y: Math.round(st.origY + (child.origY - st.origY) * sy),
+              width: projChild?.width ?? child.origW,
+              height: projChild?.height ?? child.origH,
+            };
+          } else {
+            nextMap[child.id] = {
+              x: Math.round(st.origX + (child.origX - st.origX) * sx),
+              y: Math.round(st.origY + (child.origY - st.origY) * sy),
+              width: Math.max(80, Math.round(child.origW * sx)),
+              height: Math.max(48, Math.round(child.origH * sy)),
+            };
+          }
         }
         st.lastResizeMap = nextMap;
         setResizeMap(nextMap);
@@ -1807,7 +2076,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           return;
         }
         if (st.lastMarqueeRect) {
-          const picked = selectObjectsInMarquee(lienzoRef.current.objects, st.lastMarqueeRect);
+          const picked = selectObjectsInMarquee(
+            projectedBaseObjectsRef.current,
+            st.lastMarqueeRect
+          );
           if (st.additive) {
             const merged = Array.from(new Set([...(st.baseSelection ?? []), ...picked]));
             setSelectedIds(merged);
@@ -1843,12 +2115,23 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
           for (const child of st.contained || []) {
             const cn = map[child.id];
             if (cn) {
-              commands.push({
-                type: 'patchObject',
-                id: child.id,
-                before: { x: child.origX, y: child.origY, width: child.origW, height: child.origH },
-                after: cn,
-              });
+              if (child.preserveSize) {
+                if (cn.x !== child.origX || cn.y !== child.origY) {
+                  commands.push({
+                    type: 'patchObject',
+                    id: child.id,
+                    before: { x: child.origX, y: child.origY },
+                    after: { x: cn.x, y: cn.y },
+                  });
+                }
+              } else {
+                commands.push({
+                  type: 'patchObject',
+                  id: child.id,
+                  before: { x: child.origX, y: child.origY, width: child.origW, height: child.origH },
+                  after: cn,
+                });
+              }
             }
           }
           if (commands.length === 1) {
@@ -1905,9 +2188,9 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         if (target?.closest('.left-sidebar, .properties-panel, .side-drawer, .spaces-popover')) {
           return;
         }
-        // M6 + R4: permitir scroll vertical nativo en contenedores internos .nudo-scroll-body sin bloquear Ctrl+rueda / pinch
-        const nudoScroll = target?.closest('.nudo-scroll-body') as HTMLElement | null;
-        if (nudoScroll && !e.ctrlKey && nudoScroll.scrollHeight > nudoScroll.clientHeight) {
+        // M6 + R4 + A-2: permitir scroll vertical nativo en contenedores internos sin bloquear Ctrl+rueda / pinch
+        const innerScroll = target?.closest('.nudo-scroll-body, .lienzo-inner-scroll') as HTMLElement | null;
+        if (innerScroll && !e.ctrlKey && innerScroll.scrollHeight > innerScroll.clientHeight) {
           return;
         }
         e.preventDefault();
@@ -1956,6 +2239,16 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         const isEditingText = isEditableTarget(e.target) || isEditableTarget(active);
 
         if (e.key === 'Escape') {
+          if (focusedWebpageId) {
+            e.preventDefault();
+            setFocusedWebpageId(null);
+            return;
+          }
+          if (pendingAdvancedMapObjId) {
+            e.preventDefault();
+            setPendingAdvancedMapObjId(null);
+            return;
+          }
           if (isEditingText) {
             active?.blur();
             return;
@@ -1993,6 +2286,21 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         }
 
         if (isEditingText) return;
+
+        // Bloque I (C-3): Shift + Espacio abre Modo Foco en la tarjeta webpage seleccionada
+        if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'Space') {
+          if (selectedIdsRef.current.length === 1) {
+            const sel = lienzoRef.current.objects.find((o) => o.id === selectedIdsRef.current[0]);
+            if (sel && sel.type === 'webpage' && sel.url) {
+              const check = resolveWebEmbed(sel.url);
+              if (check && !check.blockedSameOrigin) {
+                e.preventDefault();
+                setFocusedWebpageId(sel.id);
+                return;
+              }
+            }
+          }
+        }
 
         if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'a') {
           e.preventDefault();
@@ -2053,6 +2361,8 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       selectedConnectorId,
       readOnly,
       templatesModalOpen,
+      focusedWebpageId,
+      pendingAdvancedMapObjId,
       spacesOpen,
       activeDrawer,
       tool,
@@ -2260,8 +2570,20 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
       URL.revokeObjectURL(url);
     };
 
+    // C-1: proyección efímera de bounds colapsados para `webpage` antes de aplicar drag/resize
+    const projectedBaseObjects = useMemo(
+      () =>
+        lienzo.objects.map((o) =>
+          projectWebpageObjectBounds(o, expandedWebIds.has(o.id), {
+            editingUrl: editingWebUrlIds.has(o.id),
+          })
+        ),
+      [lienzo.objects, expandedWebIds, editingWebUrlIds]
+    );
+    projectedBaseObjectsRef.current = projectedBaseObjects;
+
     const renderedObjects = useMemo(() => {
-      const mapped = lienzo.objects.map((o) => {
+      const mapped = projectedBaseObjects.map((o) => {
         if (dragOffset && dragOffset.ids.has(o.id)) {
           return { ...o, x: o.x + dragOffset.dx, y: o.y + dragOffset.dy };
         }
@@ -2271,7 +2593,7 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
         return o;
       });
       return drawingStroke ? [...mapped, drawingStroke] : mapped;
-    }, [lienzo.objects, dragOffset, resizeMap, drawingStroke]);
+    }, [projectedBaseObjects, dragOffset, resizeMap, drawingStroke]);
 
     const renderedSpaces = useMemo(() => {
       if (!spaceTransient) return spaces;
@@ -2643,6 +2965,11 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                       onNavigateToHilo={onNavigateToHilo}
                       onSelectObject={(targetId) => setSingleSelectedId(targetId)}
                       onApplyNudoActions={onApplyNudoActions}
+                      isWebExpanded={expandedWebIds.has(obj.id)}
+                      onToggleWebExpand={handleToggleWebExpand}
+                      onOpenWebFocus={(targetId) => setFocusedWebpageId(targetId)}
+                      onEditingWebUrlChange={handleEditingWebUrlChange}
+                      onSyncAdvancedMap={readOnly ? undefined : handleSyncAdvancedMap}
                     />
                   </ErrorBoundary>
                 ))}
@@ -3684,6 +4011,10 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                 onArrangeInside={handleArrangeInside}
                 nudoEval={nudoEval}
                 onQuickConnectNudo={handleQuickConnectNudo}
+                isWebExpanded={expandedWebIds.has(selectedObj.id)}
+                onToggleWebExpand={handleToggleWebExpand}
+                onOpenWebFocus={(targetId) => setFocusedWebpageId(targetId)}
+                onSyncAdvancedMap={readOnly ? undefined : handleSyncAdvancedMap}
                 onOpenComments={() => {
                   setActiveDrawer('comments');
                   if (!readOnly) {
@@ -3941,6 +4272,51 @@ export const LienzoWorkspace = forwardRef<LienzoWorkspaceHandle, LienzoWorkspace
                     />
                   </Suspense>
                 </ErrorBoundary>
+              );
+            })()}
+
+            {/* Bloque I — Modal Modo Foco para Tarjeta Web (lazy + Suspense local para no disparar RouteFallback) */}
+            {focusedWebpageId && (() => {
+              const focusedWebObj = lienzo.objects.find((o) => o.id === focusedWebpageId);
+              if (!focusedWebObj || focusedWebObj.type !== 'webpage' || !focusedWebObj.url) {
+                return null;
+              }
+              const WebFocusModalComp = LazyWebFocusModal.getComponent(0);
+              return (
+                <Suspense fallback={null}>
+                  <WebFocusModalComp
+                    url={focusedWebObj.url}
+                    title={focusedWebObj.title}
+                    readOnly={readOnly || Boolean(focusedWebObj.locked)}
+                    driveFolderView={
+                      focusedWebObj.webDriveFolderView === 'list' ? 'list' : 'grid'
+                    }
+                    onChangeDriveFolderView={(view) =>
+                      handleUpdateObject(focusedWebObj.id, { webDriveFolderView: view })
+                    }
+                    onClose={() => setFocusedWebpageId(null)}
+                  />
+                </Suspense>
+              );
+            })()}
+
+            {/* Bloque II — Modal de confirmación para Mapa Avanzado (> 25 tarjetas o Nudos previos) */}
+            {pendingAdvancedMapObjId && (() => {
+              const mapObj = lienzo.objects.find((o) => o.id === pendingAdvancedMapObjId);
+              if (!mapObj) return null;
+              const resolved = resolveMapSourceHilo(mapObj);
+              if (!resolved.hilo) return null;
+              const attachedNudosCount = lienzo.connectors.filter(
+                (c) => c.kind === 'nudo' && (c.fromId === mapObj.id || c.toId === mapObj.id)
+              ).length;
+              return (
+                <AdvancedMapConfirmModal
+                  mapObj={mapObj}
+                  sourceHilo={resolved.hilo}
+                  attachedNudosCount={attachedNudosCount}
+                  onConfirm={(sel) => executeConvertToAdvancedMap(mapObj, sel)}
+                  onClose={() => setPendingAdvancedMapObjId(null)}
+                />
               );
             })()}
           </div>

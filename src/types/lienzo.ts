@@ -261,6 +261,13 @@ export interface LienzoObject {
   nudoRollupConfig?: NudoRollupConfig;
   nudoAlertsConfig?: NudoAlertsConfig;
   chartNudoConfig?: ChartNudoConfig;
+  // Bloque I — Tarjeta web expandible (webpage)
+  webBookmarkOnly?: boolean;
+  webDriveFolderView?: 'grid' | 'list';
+  // Bloque II — Mapa Avanzado (frame + hilo-card vinculadas)
+  advancedMapFrame?: boolean;
+  advancedMapFrameId?: string;
+  advancedMapFilterStatuses?: ('Backlog' | 'In Progress' | 'Done')[];
   updatedAt?: number;
 }
 

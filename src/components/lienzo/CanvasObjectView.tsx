@@ -3,6 +3,7 @@ import { isMediaUri, saveMediaBlob } from '../../data/mediaStore';
 import type { CardLabelDef, WeaveCardNode, WeaveSpace } from '../../data/store';
 import { useMediaUrl } from '../../hooks/useMediaUrl';
 import { getLienzoTypeLabel, t } from '../../i18n/es';
+import { tam } from '../../i18n/advancedMapEs';
 import type { LienzoObject } from '../../types/lienzo';
 import type { ResolvedNudoAction } from '../../types/nudos';
 import type { LienzoNudosEvaluation } from '../../utils/nudoEngine';
@@ -48,6 +49,13 @@ interface CanvasObjectViewProps {
   onNavigateToHilo?: (hiloId: string) => void;
   onSelectObject?: (id: string) => void;
   onApplyNudoActions?: (actions: ResolvedNudoAction[]) => void;
+  // Bloque I — Tarjeta Web Expandible
+  isWebExpanded?: boolean;
+  onToggleWebExpand?: (id: string, nextExpanded: boolean) => void;
+  onOpenWebFocus?: (id: string) => void;
+  onEditingWebUrlChange?: (id: string, editing: boolean) => void;
+  // Bloque II — Mapa Avanzado
+  onSyncAdvancedMap?: (frameId: string) => void;
 }
 
 /**
@@ -905,6 +913,11 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
   onNavigateToHilo,
   onSelectObject,
   onApplyNudoActions,
+  isWebExpanded = false,
+  onToggleWebExpand,
+  onOpenWebFocus,
+  onEditingWebUrlChange,
+  onSyncAdvancedMap,
 }) => {
   const isContainer = obj.type === 'frame' || obj.type === 'swimlanes' || obj.type === 'matrix';
   const effectiveReadOnly = readOnly || Boolean(obj.locked);
@@ -1055,10 +1068,29 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
             onChange={(e) => onUpdate(obj.id, { title: e.target.value })}
             aria-label={t('lienzo.obj.frameTitleAria')}
           />
-          <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-muted)' }}>
-            {obj.locked ? t('lienzo.lockedTag') : ''}
-            {typeLabel}
-          </span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+            {obj.advancedMapFrame && (
+              <span className="amap-frame-badge">{tam('amap.frame.badge')}</span>
+            )}
+            {obj.advancedMapFrame && !effectiveReadOnly && onSyncAdvancedMap && (
+              <button
+                type="button"
+                className="icon-btn-sm amap-frame-sync-btn"
+                title={tam('amap.frame.syncTitle')}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSyncAdvancedMap(obj.id);
+                }}
+              >
+                ↻ {tam('amap.frame.syncBtn')}
+              </button>
+            )}
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-muted)' }}>
+              {obj.locked ? t('lienzo.lockedTag') : ''}
+              {typeLabel}
+            </span>
+          </div>
         </div>
         <div style={{ flex: 1, pointerEvents: 'none' }} />
         {!effectiveReadOnly && onResizeStart && (
@@ -1098,6 +1130,16 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
     obj.type === 'hilo-view' || obj.type === 'hilo-card' || obj.type === 'hilo-ref';
   const widgetTint = computeWidgetTintColors(obj.color);
 
+  // A-2: en hilo-card mostrar título y etiqueta vivos de la tarjeta (sin texto estático duplicado/obsoleto)
+  const liveCardHead = (() => {
+    if (obj.type !== 'hilo-card' || !obj.targetCardId) return null;
+    const isExt = Boolean(obj.sourceHiloId && obj.sourceHiloId !== currentHiloId);
+    const pool = isExt
+      ? allWeaves?.find((w) => w.id === obj.sourceHiloId)?.nodes ?? []
+      : hiloNodes ?? [];
+    return pool.find((n) => n.id === obj.targetCardId && n.kind !== 'widget') ?? null;
+  })();
+
   return (
     <div
       className={`canvas-obj ${isContainer ? 'is-container obj-frame-card' : 'obj-widget'} ${selected ? 'selected' : ''}`}
@@ -1126,11 +1168,13 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
             aria-label={t('lienzo.obj.containerTitleAria', { type: typeLabel })}
           />
         ) : (
-          <span>{obj.title || typeLabel}</span>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {liveCardHead?.title || obj.title || typeLabel}
+          </span>
         )}
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-muted)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10, color: 'var(--text-muted)', flexShrink: 0 }}>
           {obj.locked ? t('lienzo.lockedTag') : ''}
-          {typeLabel}
+          {liveCardHead?.label || typeLabel}
         </span>
       </div>
       <div className="obj-widget-body">
@@ -1263,7 +1307,16 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
         )}
 
         {(obj.type === 'video' || obj.type === 'webpage' || obj.type === 'pdf' || obj.type === 'html') && (
-          <EmbedWidget obj={obj} readOnly={effectiveReadOnly} onUpdate={onUpdate} />
+          <EmbedWidget
+            obj={obj}
+            readOnly={effectiveReadOnly}
+            onUpdate={onUpdate}
+            isSelected={selected}
+            isWebExpanded={isWebExpanded}
+            onToggleWebExpand={onToggleWebExpand}
+            onOpenWebFocus={onOpenWebFocus}
+            onEditingWebUrlChange={onEditingWebUrlChange}
+          />
         )}
 
         {obj.type === 'markdown' && (
@@ -1502,13 +1555,15 @@ export const CanvasObjectView: React.FC<CanvasObjectViewProps> = ({
           />
         )}
       </div>
-      {!effectiveReadOnly && onResizeStart && (
-        <div
-          className="obj-resize-handle"
-          title={t('lienzo.props.resize')}
-          onPointerDown={(e) => onResizeStart(e, obj.id)}
-        />
-      )}
+      {!effectiveReadOnly &&
+        onResizeStart &&
+        !(obj.type === 'webpage' && (!isWebExpanded || Boolean(obj.webBookmarkOnly))) && (
+          <div
+            className="obj-resize-handle"
+            title={t('lienzo.props.resize')}
+            onPointerDown={(e) => onResizeStart(e, obj.id)}
+          />
+        )}
     </div>
   );
 };

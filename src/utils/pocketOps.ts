@@ -105,6 +105,7 @@ export function createPocketItemFromLienzoObject(
   now: number = Date.now()
 ): Omit<PocketItem, 'id'> {
   const deepCopy: LienzoObject = JSON.parse(JSON.stringify(obj)) as LienzoObject;
+  delete deepCopy.advancedMapFrameId;
   const typeLabel = getLienzoTypeLabel(obj.type);
   const rawTitle =
     obj.type === 'sticky' || obj.type === 'text' || obj.type === 'shape'

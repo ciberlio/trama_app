@@ -70,7 +70,7 @@ export function computeAutoColumnWidthPx(spec: {
     case 'label':
       return clamp(Math.max(headerChars * 6.8 + 16, valueChars * 6.8 + 20), 76, 132);
     case 'url':
-      return clamp(Math.max(headerChars * 6.8 + 16, valueChars * 6.4 + 28), 118, 176);
+      return clamp(Math.max(headerChars * 6.8 + 16, valueChars * 6.4 + 46), 136, 196);
     case 'multiselect':
       return clamp(Math.max(headerChars * 6.8 + 16, valueChars * 6.6 + 22), 96, 168);
     case 'title':

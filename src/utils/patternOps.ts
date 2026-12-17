@@ -770,13 +770,28 @@ export function captureCustomPatternFromWorkspace(
         : h.strokes.map((st) => ({ ...st, points: st.points.map((pt) => ({ ...pt })) }));
 
     const rawLienzo = h.lienzo ?? createEmptyLienzoState();
-    const cleanedObjects: LienzoObject[] = rawLienzo.objects.map((o) => {
+    const prunedObjectIds = new Set<string>();
+    const cleanedObjects: LienzoObject[] = [];
+    for (const o of rawLienzo.objects) {
+      if (
+        options.captureMode === 'structure-only' &&
+        o.type === 'hilo-card' &&
+        o.advancedMapFrameId &&
+        (!o.targetCardId || !survivingCardIds.has(o.targetCardId))
+      ) {
+        prunedObjectIds.add(o.id);
+        continue;
+      }
+
       const next: LienzoObject = {
         ...o,
         ...(o.rows ? { rows: o.rows.map((r) => [...r]) } : {}),
         ...(o.columnOrder ? { columnOrder: [...o.columnOrder] } : {}),
         ...(o.visibleColumns ? { visibleColumns: [...o.visibleColumns] } : {}),
         ...(o.filterLabels ? { filterLabels: [...o.filterLabels] } : {}),
+        ...(o.advancedMapFilterStatuses
+          ? { advancedMapFilterStatuses: [...o.advancedMapFilterStatuses] }
+          : {}),
         ...(o.deckSubViews ? { deckSubViews: [...o.deckSubViews] } : {}),
         ...(o.chartSeriesLabels
           ? { chartSeriesLabels: [o.chartSeriesLabels[0], o.chartSeriesLabels[1]] }
@@ -809,13 +824,15 @@ export function captureCustomPatternFromWorkspace(
       // A5: clonado profundo de configuraciones de receptores Nudo
       cloneNudoObjectConfigs(o, next);
 
-      return next;
-    });
+      cleanedObjects.push(next);
+    }
 
     const lienzo: HiloLienzoState = {
       objects: cleanedObjects,
-      // A5 + B4: clonado profundo y saneamiento defensivo de conectores Nudo
-      connectors: rawLienzo.connectors.map((c) => cloneNudoConnectorFields(c)),
+      // A5 + B4: clonado profundo y saneamiento defensivo de conectores Nudo (podando incidentes a tarjetas huérfanas M-4)
+      connectors: rawLienzo.connectors
+        .filter((c) => !prunedObjectIds.has(c.fromId) && !prunedObjectIds.has(c.toId))
+        .map((c) => cloneNudoConnectorFields(c)),
       comments: [],
       spaces: rawLienzo.spaces.map((sp) => ({ ...sp })),
       spaceMode: rawLienzo.spaceMode,

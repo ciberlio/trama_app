@@ -11,6 +11,7 @@ import type {
 } from '../../data/store';
 import { filterLiveBlockNodes } from '../../utils/chartBinding';
 import { getPriorityLabel, getStatusLabel, getViewLabel, t } from '../../i18n/es';
+import { tam } from '../../i18n/advancedMapEs';
 import type { DeckLivePanelKind, LienzoObject } from '../../types/lienzo';
 import {
   collectTablePropertyColumns,
@@ -28,7 +29,9 @@ import {
   type TableColumnSizeSpec,
 } from '../../utils/tableColumnSizing';
 import { toSafeExternalHref } from '../../utils/urlSafety';
+import { UrlQuickPreviewButton } from '../web/WebQuickPreviewContext';
 import { FormattedNumberInput } from './FormattedNumberInput';
+import { LiveHiloCardBody } from './LiveHiloCardBody';
 import {
   LiveMiniCalendarView,
   LiveMiniDocView,
@@ -50,6 +53,7 @@ export interface LiveHiloViewWidgetProps {
   onOpenFullView: (view: ViewLens) => void;
   onNavigateToHilo: (hiloId: string, targetView?: ViewLens) => void;
   onRestoreHilo: (hiloId: string) => void;
+  onConvertToAdvancedMap?: (obj: LienzoObject) => void;
 }
 
 const STATUS_VALUES: NodeStatus[] = ['Backlog', 'In Progress', 'Done'];
@@ -81,6 +85,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
   onOpenFullView,
   onNavigateToHilo,
   onRestoreHilo,
+  onConvertToAdvancedMap,
 }) => {
   const [dragCardId, setDragCardId] = useState<string | null>(null);
 
@@ -328,124 +333,16 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
     }
 
     return (
-      <div
-        style={{ display: 'flex', flexDirection: 'column', gap: 6, height: '100%' }}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        {isExternalSource && (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 6,
-              fontSize: 10,
-              color: '#1f7a6f',
-              fontWeight: 600,
-            }}
-          >
-            <span
-              style={{
-                padding: '1px 7px',
-                borderRadius: 999,
-                background: 'rgba(42, 157, 143, 0.12)',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-              title={sourceHilo.title}
-            >
-              De: {sourceHilo.title}
-            </span>
-          </div>
-        )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-          <input
-            type="text"
-            className="board-title-input"
-            style={{ fontSize: 12, fontWeight: 700, padding: '4px 7px' }}
-            value={card.title}
-            readOnly={readOnly}
-            onChange={(e) => onUpdateCard(sourceHilo.id, card.id, { title: e.target.value })}
-          />
-          {!readOnly && (
-            <button
-              type="button"
-              className="icon-btn-sm"
-              style={{ whiteSpace: 'nowrap' }}
-              onClick={() =>
-                isExternalSource
-                  ? onNavigateToHilo(sourceHilo.id)
-                  : onOpenFullView('mindmap')
-              }
-            >
-              {isExternalSource ? 'Abrir Hilo' : t('lienzo.live.openInVistas')}
-            </button>
-          )}
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 4 }}>
-          <select
-            className="dash-select"
-            style={{ padding: '3px 5px', fontSize: 10.5 }}
-            value={card.status}
-            disabled={readOnly}
-            onChange={(e) =>
-              onUpdateCard(sourceHilo.id, card.id, { status: e.target.value as NodeStatus })
-            }
-          >
-            {STATUS_VALUES.map((st) => (
-              <option key={st} value={st}>
-                {getStatusLabel(st)}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="dash-select"
-            style={{ padding: '3px 5px', fontSize: 10.5 }}
-            value={card.priority}
-            disabled={readOnly}
-            onChange={(e) =>
-              onUpdateCard(sourceHilo.id, card.id, { priority: e.target.value as NodePriority })
-            }
-          >
-            {PRIORITY_VALUES.map((pr) => (
-              <option key={pr} value={pr}>
-                {getPriorityLabel(pr)}
-              </option>
-            ))}
-          </select>
-
-          <input
-            type="date"
-            className="board-title-input"
-            style={{ padding: '2px 4px', fontSize: 10 }}
-            value={card.dueDate || ''}
-            readOnly={readOnly}
-            onChange={(e) => onUpdateCard(sourceHilo.id, card.id, { dueDate: e.target.value })}
-          />
-        </div>
-
-        <textarea
-          value={card.notes || ''}
-          readOnly={readOnly}
-          placeholder={t('lienzo.live.notesPlaceholder')}
-          onChange={(e) => onUpdateCard(sourceHilo.id, card.id, { notes: e.target.value })}
-          style={{
-            flex: 1,
-            width: '100%',
-            padding: 6,
-            background: 'var(--bg-input)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 6,
-            fontSize: 11.5,
-            lineHeight: 1.45,
-            resize: 'none',
-            outline: 'none',
-          }}
-        />
-      </div>
+      <LiveHiloCardBody
+        card={card}
+        sourceHilo={sourceHilo}
+        isExternalSource={isExternalSource}
+        labelByKey={labelByKey}
+        readOnly={readOnly}
+        onUpdateCard={onUpdateCard}
+        onOpenFullView={onOpenFullView}
+        onNavigateToHilo={onNavigateToHilo}
+      />
     );
   }
 
@@ -559,17 +456,33 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
           </span>
         )}
       </div>
-      <button
-        type="button"
-        className="icon-btn-sm"
-        onClick={() =>
-          isExternalSource && externalSource
-            ? onNavigateToHilo(externalSource.id, targetFullView)
-            : onOpenFullView(targetFullView)
-        }
-      >
-        {isExternalSource ? 'Abrir en Hilo origen' : t('lienzo.live.openFullView')} ↗
-      </button>
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+        {targetFullView === 'mindmap' &&
+          !readOnly &&
+          !compact &&
+          filteredCards.length > 0 &&
+          onConvertToAdvancedMap && (
+            <button
+              type="button"
+              className="icon-btn-sm amap-convert-btn"
+              title={tam('amap.convert.btnTitle')}
+              onClick={() => onConvertToAdvancedMap(obj)}
+            >
+              {tam('amap.convert.btn')}
+            </button>
+          )}
+        <button
+          type="button"
+          className="icon-btn-sm"
+          onClick={() =>
+            isExternalSource && externalSource
+              ? onNavigateToHilo(externalSource.id, targetFullView)
+              : onOpenFullView(targetFullView)
+          }
+        >
+          {isExternalSource ? 'Abrir en Hilo origen' : t('lienzo.live.openFullView')} ↗
+        </button>
+      </div>
     </div>
   );
 
@@ -614,7 +527,7 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
       >
         {headerBar('gallery')}
-        <LiveMiniGalleryView cards={filteredCards} labelByKey={labelByKey} />
+        <LiveMiniGalleryView cards={filteredCards} labelByKey={labelByKey} readOnly={readOnly} />
       </div>
     );
   }
@@ -1004,23 +917,28 @@ export const LiveHiloViewWidget: React.FC<LiveHiloViewWidgetProps> = ({
                 onChange={(e) => commitProp(e.target.value)}
               />
               {safeHref && (
-                <a
-                  href={safeHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={t('lienzo.live.openDoc')}
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    color: '#3b7a9e',
-                    textDecoration: 'none',
-                    padding: '0 3px',
-                    flexShrink: 0,
-                  }}
-                >
-                  ↗
-                </a>
+                <>
+                  {!readOnly && (
+                    <UrlQuickPreviewButton url={safeHref} title={colDef.name} />
+                  )}
+                  <a
+                    href={safeHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={t('lienzo.live.openDoc')}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      color: '#3b7a9e',
+                      textDecoration: 'none',
+                      padding: '0 3px',
+                      flexShrink: 0,
+                    }}
+                  >
+                    ↗
+                  </a>
+                </>
               )}
             </div>
           );

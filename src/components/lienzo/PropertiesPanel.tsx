@@ -25,9 +25,11 @@ import {
 } from 'lucide-react';
 import { isMediaUri } from '../../data/mediaStore';
 import type { WeaveCardNode, WeaveFolder, WeaveProject, WeaveSpace } from '../../data/store';
-import { getLienzoTypeLabel, getViewLabel, t } from '../../i18n/es';
+import { getLienzoTypeLabel, getStatusLabel, getViewLabel, t } from '../../i18n/es';
+import { tam } from '../../i18n/advancedMapEs';
 import { tn } from '../../i18n/nudosEs';
 import { tp } from '../../i18n/projectsUiEs';
+import { tw } from '../../i18n/webEmbedEs';
 import type {
   ChartBindingMode,
   DeckLivePanelKind,
@@ -51,6 +53,7 @@ import {
   getMatrixSize,
 } from '../../utils/lienzoEnhancements';
 import { getNudoRowFieldValue, type LienzoNudosEvaluation } from '../../utils/nudoEngine';
+import { resolveWebEmbed } from '../../utils/webEmbedResolver';
 import { NudoPropertiesSection, type QuickNudoTargetType } from './nudos/NudoPropertiesSection';
 
 const NON_PROMOTABLE_TYPES = new Set<LienzoObjectType>([
@@ -95,6 +98,12 @@ interface PropertiesPanelProps {
   onClose: () => void;
   nudoEval?: LienzoNudosEvaluation;
   onQuickConnectNudo?: (originId: string, targetType: QuickNudoTargetType) => void;
+  // Bloque I — Tarjeta Web Expandible
+  isWebExpanded?: boolean;
+  onToggleWebExpand?: (id: string, nextExpanded: boolean) => void;
+  onOpenWebFocus?: (id: string) => void;
+  // Bloque II — Mapa Avanzado
+  onSyncAdvancedMap?: (frameId: string) => void;
 }
 
 function downloadFile(name: string, content: string, mime: string) {
@@ -129,6 +138,10 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
   onClose,
   nudoEval,
   onQuickConnectNudo,
+  isWebExpanded = false,
+  onToggleWebExpand,
+  onOpenWebFocus,
+  onSyncAdvancedMap,
 }) => {
   const [colorsOpen, setColorsOpen] = useState(true);
   const [borderOpen, setBorderOpen] = useState(false);
@@ -819,6 +832,62 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
         </div>
       )}
 
+      {/* Bloque II — Marco de Mapa Avanzado (origen y sincronización aditiva) */}
+      {obj.type === 'frame' && obj.advancedMapFrame && (() => {
+        const isExt = Boolean(obj.sourceHiloId && obj.sourceHiloId !== currentHiloId);
+        const extHilo = isExt ? allWeaves?.find((w) => w.id === obj.sourceHiloId) : undefined;
+        const sourceLabel = !isExt
+          ? tam('amap.props.currentHilo')
+          : extHilo
+            ? extHilo.trashed
+              ? `${extHilo.title} (en papelera)`
+              : extHilo.title
+            : 'Hilo origen (no disponible)';
+        const filterSummaryParts: string[] = [];
+        if (obj.filterLabels && obj.filterLabels.length > 0) {
+          filterSummaryParts.push(obj.filterLabels.join(', '));
+        }
+        if (obj.advancedMapFilterStatuses && obj.advancedMapFilterStatuses.length > 0) {
+          filterSummaryParts.push(
+            obj.advancedMapFilterStatuses.map((s) => getStatusLabel(s)).join(', ')
+          );
+        }
+        return (
+          <div className="prop-section">
+            <div className="prop-section-title">{tam('amap.props.sectionTitle')}</div>
+            <div style={{ fontSize: 11, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+              <strong>{tam('amap.props.sourceHilo')}:</strong> {sourceLabel}
+            </div>
+            <div style={{ fontSize: 10.5, color: 'var(--text-muted)', lineHeight: 1.35 }}>
+              <strong>{tam('amap.props.filtersLabel')}:</strong>{' '}
+              {filterSummaryParts.length > 0
+                ? filterSummaryParts.join(' · ')
+                : tam('amap.props.noFilters')}
+            </div>
+            {!disabled && onSyncAdvancedMap && (
+              <>
+                <button
+                  type="button"
+                  className="tool-btn primary-fill"
+                  style={{
+                    width: '100%',
+                    background: 'var(--accent-teal)',
+                    borderColor: 'var(--accent-teal)',
+                    color: '#ffffff',
+                  }}
+                  onClick={() => onSyncAdvancedMap(obj.id)}
+                >
+                  <span>↻ {tam('amap.props.syncNow')}</span>
+                </button>
+                <span style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.3 }}>
+                  {tam('amap.props.syncHint')}
+                </span>
+              </>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Container contents actions (Frame, Swimlanes, Matrix) */}
       {isContainer && !disabled && (
         <div className="prop-section">
@@ -994,6 +1063,94 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({
           </div>
         </div>
       )}
+
+      {/* Bloque I — Tarjeta Web Expandible y Google Drive */}
+      {obj.type === 'webpage' && !disabled && (() => {
+        const resolved = obj.url ? resolveWebEmbed(obj.url, { driveFolderView: obj.webDriveFolderView }) : null;
+        const bookmarkOnly = Boolean(obj.webBookmarkOnly);
+        const folderView = obj.webDriveFolderView === 'list' ? 'list' : 'grid';
+        return (
+          <div className="prop-section">
+            <div className="prop-section-title">{tw('web.props.sectionTitle')}</div>
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: 7,
+                fontSize: 11.5,
+                color: 'var(--text-primary)',
+                cursor: 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={bookmarkOnly}
+                onChange={(e) => {
+                  const nextBookmark = e.target.checked;
+                  onUpdate(obj.id, { webBookmarkOnly: nextBookmark });
+                  if (nextBookmark) {
+                    onToggleWebExpand?.(obj.id, false);
+                  }
+                }}
+                style={{ marginTop: 2, accentColor: 'var(--action-primary-bg)' }}
+              />
+              <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <strong style={{ fontWeight: 700 }}>{tw('web.props.bookmarkToggle')}</strong>
+                <span style={{ fontSize: 10, color: 'var(--text-muted)', lineHeight: 1.3 }}>
+                  {tw('web.props.bookmarkDesc')}
+                </span>
+              </span>
+            </label>
+
+            {resolved?.supportsFolderView && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div className="sub-label">{tw('web.props.folderViewLabel')}</div>
+                <div className="tool-grid-2">
+                  <button
+                    type="button"
+                    className={`tool-btn ${folderView === 'grid' ? 'active' : ''}`}
+                    onClick={() => onUpdate(obj.id, { webDriveFolderView: 'grid' })}
+                  >
+                    {tw('web.drive.grid')}
+                  </button>
+                  <button
+                    type="button"
+                    className={`tool-btn ${folderView === 'list' ? 'active' : ''}`}
+                    onClick={() => onUpdate(obj.id, { webDriveFolderView: 'list' })}
+                  >
+                    {tw('web.drive.list')}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {resolved && !resolved.blockedSameOrigin && (
+              <div className="tool-grid-2">
+                {!bookmarkOnly && onToggleWebExpand && (
+                  <button
+                    type="button"
+                    className="tool-btn"
+                    onClick={() => onToggleWebExpand(obj.id, !isWebExpanded)}
+                  >
+                    {isWebExpanded ? tw('web.props.collapseBtn') : tw('web.props.expandBtn')}
+                  </button>
+                )}
+                {onOpenWebFocus && (
+                  <button
+                    type="button"
+                    className="tool-btn primary-fill"
+                    style={bookmarkOnly ? { gridColumn: '1 / -1' } : undefined}
+                    onClick={() => onOpenWebFocus(obj.id)}
+                  >
+                    {tw('web.props.focusBtn')}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Shape properties */}
       {obj.type === 'shape' && !disabled && (

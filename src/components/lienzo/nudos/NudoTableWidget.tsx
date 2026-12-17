@@ -23,6 +23,7 @@ import {
   type TableColumnSizeSpec,
 } from '../../../utils/tableColumnSizing';
 import { toSafeExternalHref } from '../../../utils/urlSafety';
+import { UrlQuickPreviewButton } from '../../web/WebQuickPreviewContext';
 import { FormattedNumberInput } from '../FormattedNumberInput';
 import { useRegisterFlush } from '../flushRegistry';
 
@@ -388,15 +389,18 @@ export const NudoTableWidget: React.FC<NudoTableWidgetProps> = ({
             onCommit={(nextVal) => commitCardProp(row, colName, nextVal)}
           />
           {safeHref && (
-            <a
-              href={safeHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="nudo-url-link"
-              title={safeHref}
-            >
-              ↗
-            </a>
+            <>
+              {!readOnly && <UrlQuickPreviewButton url={safeHref} title={colName} />}
+              <a
+                href={safeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="nudo-url-link"
+                title={safeHref}
+              >
+                ↗
+              </a>
+            </>
           )}
         </div>
       );

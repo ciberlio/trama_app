@@ -688,6 +688,54 @@ function sanitizeLienzoObjectNudoConfigs(rawObj: unknown): unknown {
       delete next[key];
     }
   }
+  // Saneamiento defensivo inline (Bloque I + Bloque II, cero imports nuevos)
+  if ('webBookmarkOnly' in rawObj && rawObj.webBookmarkOnly !== undefined && typeof rawObj.webBookmarkOnly !== 'boolean') {
+    ensureCopy();
+    delete next.webBookmarkOnly;
+  }
+  if (
+    'webDriveFolderView' in rawObj &&
+    rawObj.webDriveFolderView !== undefined &&
+    rawObj.webDriveFolderView !== 'grid' &&
+    rawObj.webDriveFolderView !== 'list'
+  ) {
+    ensureCopy();
+    delete next.webDriveFolderView;
+  }
+  if ('advancedMapFrame' in rawObj && rawObj.advancedMapFrame !== undefined && rawObj.advancedMapFrame !== true) {
+    ensureCopy();
+    delete next.advancedMapFrame;
+  }
+  if (
+    'advancedMapFrameId' in rawObj &&
+    rawObj.advancedMapFrameId !== undefined &&
+    (typeof rawObj.advancedMapFrameId !== 'string' || rawObj.advancedMapFrameId.trim().length === 0)
+  ) {
+    ensureCopy();
+    delete next.advancedMapFrameId;
+  }
+  if ('advancedMapFilterStatuses' in rawObj && rawObj.advancedMapFilterStatuses !== undefined) {
+    if (!Array.isArray(rawObj.advancedMapFilterStatuses)) {
+      ensureCopy();
+      delete next.advancedMapFilterStatuses;
+    } else {
+      const validStatuses: NodeStatus[] = [];
+      const seenStatuses = new Set<NodeStatus>();
+      for (const s of rawObj.advancedMapFilterStatuses) {
+        if ((s === 'Backlog' || s === 'In Progress' || s === 'Done') && !seenStatuses.has(s)) {
+          seenStatuses.add(s);
+          validStatuses.push(s);
+        }
+      }
+      if (validStatuses.length === 0) {
+        ensureCopy();
+        delete next.advancedMapFilterStatuses;
+      } else if (validStatuses.length !== rawObj.advancedMapFilterStatuses.length) {
+        ensureCopy();
+        next.advancedMapFilterStatuses = validStatuses;
+      }
+    }
+  }
   return next;
 }
 

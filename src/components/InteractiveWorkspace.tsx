@@ -33,6 +33,8 @@ import {
   type TablePropertyColDef,
 } from '../utils/cardProperties';
 import { NewTablePropertyForm, TablePropertyCell } from './table/TablePropertyCell';
+import { toSafeExternalHref } from '../utils/urlSafety';
+import { UrlQuickPreviewButton } from './web/WebQuickPreviewContext';
 import { CardCommentBadge } from './comments/CardCommentBadge';
 import { CommentPinLayer, type PendingCommentPin } from './comments/CommentPinLayer';
 import type { WorkspaceComment } from '../types/lienzo';
@@ -3314,16 +3316,26 @@ export function InteractiveWorkspace({
                                   placeholder="https://..."
                                   className="flex-1 min-w-0 h-7 px-2 rounded-lg bg-background border border-border text-[11px] outline-none focus:border-primary"
                                 />
-                                {typeof prop.value === 'string' && prop.value && (
-                                  <a
-                                    href={prop.value}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="px-2 h-7 rounded-lg bg-primary/15 text-primary flex items-center text-[11px] font-semibold"
-                                  >
-                                    Abrir
-                                  </a>
-                                )}
+                                {(() => {
+                                  const safeHref =
+                                    typeof prop.value === 'string'
+                                      ? toSafeExternalHref(prop.value)
+                                      : null;
+                                  if (!safeHref) return null;
+                                  return (
+                                    <>
+                                      <UrlQuickPreviewButton url={safeHref} title={prop.name} />
+                                      <a
+                                        href={safeHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="px-2 h-7 rounded-lg bg-primary/15 text-primary flex items-center text-[11px] font-semibold"
+                                      >
+                                        Abrir
+                                      </a>
+                                    </>
+                                  );
+                                })()}
                               </div>
                             )}
 

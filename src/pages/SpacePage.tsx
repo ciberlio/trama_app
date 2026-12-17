@@ -5,6 +5,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Icon } from '../components/Icon';
 import { InteractiveWorkspace, type WorkspaceViewport } from '../components/InteractiveWorkspace';
 import { CommentsDrawer } from '../components/comments/CommentsDrawer';
+import { WebQuickPreviewProvider } from '../components/web/WebQuickPreviewContext';
 import { useHiloHistory, type HiloVistasSnapshot } from '../hooks/useHiloHistory';
 import { useOutsideMenuDismiss, useWorkspaceShortcuts } from '../hooks/useWorkspaceShortcuts';
 import type {
@@ -867,6 +868,7 @@ export function SpacePage() {
   );
 
   return (
+    <WebQuickPreviewProvider resetKey={weave?.id}>
     <div className="h-screen w-full flex overflow-hidden bg-background">
       {/* Left Workspace Sidebar (Picture 3) */}
       {sidebarOpen && (
@@ -1780,5 +1782,6 @@ export function SpacePage() {
         </div>
       )}
     </div>
+    </WebQuickPreviewProvider>
   );
 }

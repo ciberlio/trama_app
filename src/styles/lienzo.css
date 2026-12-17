@@ -1824,6 +1824,661 @@
       font-weight: 600;
       line-height: 1.3;
     }
+
+    /* Bloque I — Tarjeta Web Expandible y Google Drive */
+    & .web-embed-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      height: 100%;
+      min-height: 0;
+    }
+
+    & .web-embed-collapsed {
+      justify-content: space-between;
+      padding: 2px 0;
+    }
+
+    & .web-embed-meta-row,
+    & .web-embed-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
+    & .web-embed-provider-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #ffffff;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    & .web-embed-bookmark-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 6px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      background: #efe1c6;
+      color: #6d5b49;
+      white-space: nowrap;
+    }
+
+    & .web-embed-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      margin-left: auto;
+      flex-wrap: wrap;
+    }
+
+    & .web-embed-primary-btn {
+      background: var(--action-primary-bg);
+      color: var(--action-primary-text);
+      border-color: var(--action-primary-bg);
+    }
+
+    & .web-embed-url-preview {
+      font-size: 11px;
+      color: var(--text-primary);
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 4px 7px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    & .web-embed-input-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    & .web-embed-url-input-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+    }
+
+    & .web-embed-url-input {
+      width: 100%;
+      min-width: 0;
+      font-size: 11px;
+      padding: 4px 24px 4px 7px;
+    }
+
+    & .web-embed-url-clear-btn {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 999px;
+      background: rgba(117, 99, 87, 0.14);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    & .web-embed-url-clear-btn:hover {
+      background: rgba(200, 75, 49, 0.18);
+      color: var(--danger-color);
+    }
+
+    & .web-embed-hint {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      line-height: 1.3;
+    }
+
+    & .web-embed-hint-line {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    & .web-embed-error {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--danger-color);
+      line-height: 1.3;
+    }
+
+    & .web-embed-seg {
+      display: inline-flex;
+      align-items: center;
+      background: #eadac0;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 1px;
+      gap: 1px;
+    }
+
+    & .web-embed-seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    & .web-embed-seg-btn.active {
+      background: #fffaf2;
+      color: var(--text-primary);
+      box-shadow: 0 1px 2px rgba(47, 36, 25, 0.12);
+    }
+
+    & .web-embed-frame-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      background: #ffffff;
+    }
+
+    & .web-embed-iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+      background: #ffffff;
+    }
+
+    & .web-embed-shield {
+      position: absolute;
+      inset: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    & .web-embed-footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-right: 12px;
+      font-size: 10px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      min-height: 22px;
+    }
+
+    & .web-embed-footer-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & .web-embed-interact-btn {
+      flex-shrink: 0;
+      border: 1px solid rgba(47, 36, 25, 0.2);
+      border-radius: 999px;
+      background: rgba(47, 36, 25, 0.84);
+      color: #fffaf2;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    & .web-embed-interact-btn:hover {
+      background: #2f2419;
+    }
+
+    & .web-embed-release-btn {
+      flex-shrink: 0;
+      border: none;
+      border-radius: 999px;
+      background: #ee7c2b;
+      color: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    & .web-embed-release-btn:hover {
+      background: #d96b1f;
+    }
+
+    & .web-embed-blocked-box {
+      padding: 14px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--danger-color);
+      background: #fdeceb;
+      height: 100%;
+    }
+
+    /* Bloque II — Tarjeta viva enriquecida (LiveHiloCardBody) y Mapa Avanzado */
+    & .lienzo-inner-scroll {
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+
+    & .amap-convert-btn {
+      background: rgba(42, 157, 143, 0.14);
+      border-color: rgba(42, 157, 143, 0.45);
+      color: #1c6e64;
+      font-weight: 700;
+    }
+
+    & .amap-convert-btn:hover {
+      background: #2a9d8f;
+      border-color: #2a9d8f;
+      color: #ffffff;
+    }
+
+    & .amap-frame-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(42, 157, 143, 0.16);
+      color: #1c6e64;
+      font-size: 9.5px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    & .amap-frame-sync-btn {
+      background: #fffaf2;
+      border-color: rgba(42, 157, 143, 0.45);
+      color: #1c6e64;
+      font-weight: 700;
+      font-size: 10px;
+      padding: 1px 7px;
+    }
+
+    & .amap-frame-sync-btn:hover {
+      background: #2a9d8f;
+      color: #ffffff;
+      border-color: #2a9d8f;
+    }
+
+    & .live-card-body {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      height: 100%;
+      min-height: 0;
+    }
+
+    & .live-card-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    & .live-card-badges {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    & .live-card-source-pill {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(42, 157, 143, 0.12);
+      color: #1f7a6f;
+      font-size: 9.5px;
+      font-weight: 700;
+      max-width: 110px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & .live-card-label-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: 9.5px;
+      font-weight: 700;
+      max-width: 115px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & .live-card-label-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    & .live-card-top-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+
+    & .live-card-tabs {
+      display: inline-flex;
+      background: #eadac0;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      padding: 1px;
+      gap: 1px;
+    }
+
+    & .live-card-tab {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    & .live-card-tab.active {
+      background: #fffaf2;
+      color: var(--text-primary);
+      box-shadow: 0 1px 2px rgba(47, 36, 25, 0.12);
+    }
+
+    & .live-card-meta-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    & .live-card-select {
+      padding: 2px 4px;
+      font-size: 10px;
+      min-width: 0;
+    }
+
+    & .live-card-date {
+      padding: 2px 4px;
+      font-size: 9.5px;
+      min-width: 0;
+    }
+
+    & .live-card-summary-region {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    & .live-card-title-input {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 6px;
+      flex-shrink: 0;
+    }
+
+    & .live-card-pills-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    & .live-card-prop-pill,
+    & .live-card-check-pill,
+    & .live-card-link-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-size: 9.5px;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & .live-card-check-pill {
+      background: rgba(42, 157, 143, 0.12);
+      border-color: rgba(42, 157, 143, 0.35);
+      color: #1c6e64;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    & .live-card-link-pill {
+      background: rgba(59, 122, 158, 0.1);
+      border-color: rgba(59, 122, 158, 0.3);
+      color: #2c5f7c;
+      font-weight: 600;
+      padding-right: 4px;
+    }
+
+    & .live-card-link-label {
+      max-width: 72px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & .live-card-link-ext {
+      color: #3b7a9e;
+      font-weight: 700;
+      text-decoration: none;
+      padding: 0 2px;
+      flex-shrink: 0;
+    }
+
+    & .live-card-notes {
+      flex: 1;
+      min-height: 36px;
+      width: 100%;
+      padding: 5px 6px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      font-size: 11px;
+      line-height: 1.4;
+      resize: none;
+      outline: none;
+    }
+
+    & .live-card-props-region {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-right: 2px;
+    }
+
+    & .live-card-empty-hint {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      padding: 6px 2px;
+    }
+
+    & .live-card-props-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    & .live-card-prop-row {
+      display: grid;
+      grid-template-columns: minmax(68px, 38%) 1fr;
+      align-items: center;
+      gap: 5px;
+      font-size: 10.5px;
+    }
+
+    & .live-card-prop-row.vertical {
+      grid-template-columns: 1fr;
+      gap: 3px;
+    }
+
+    & .live-card-prop-name {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    & .live-card-prop-system {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+
+    & .live-card-prop-input {
+      width: 100%;
+      min-width: 0;
+      font-size: 10.5px;
+      padding: 2px 5px;
+    }
+
+    & .live-card-prop-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+
+    & .live-card-prop-url-wrap {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    & .live-card-multi-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px;
+    }
+
+    & .live-card-multi-chip {
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      font-size: 9.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    & .live-card-multi-chip.active {
+      background: rgba(238, 124, 43, 0.16);
+      border-color: #ee7c2b;
+      color: #c45b12;
+    }
+
+    & .live-card-checklist {
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 5px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    & .live-card-checklist-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    & .live-card-check-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      font-size: 10.5px;
+    }
+
+    & .live-card-check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      cursor: pointer;
+    }
+
+    & .live-card-check-label span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    & .live-card-check-label span.done {
+      text-decoration: line-through;
+      color: var(--text-muted);
+    }
+
+    & .live-card-check-del {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+      padding: 0 3px;
+    }
+
+    & .live-card-check-del:hover {
+      color: var(--danger-color);
+    }
+
+    & .live-card-check-add {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
   }
 
   @media (max-width: 780px) {

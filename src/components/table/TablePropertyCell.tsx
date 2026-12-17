@@ -9,6 +9,8 @@ import {
   upsertCardPropertyValue,
   type TablePropertyColDef,
 } from '../../utils/cardProperties';
+import { toSafeExternalHref } from '../../utils/urlSafety';
+import { UrlQuickPreviewButton } from '../web/WebQuickPreviewContext';
 
 const ADD_NEW_OPTION_SENTINEL = '__ADD_NEW__';
 
@@ -249,15 +251,32 @@ export const TablePropertyCell: React.FC<TablePropertyCellProps> = ({
 
   if (effectiveType === 'url') {
     const val = typeof prop?.value === 'string' ? prop.value : '';
+    const safeHref = toSafeExternalHref(val);
     return (
       <td className="py-2.5 px-3 border-r border-border/40 min-w-[160px]">
-        <input
-          type="url"
-          value={val}
-          placeholder="https://..."
-          onChange={(e) => commitValue(e.target.value)}
-          className="w-full bg-transparent text-[12px] text-[#3b7a9e] underline-offset-2 outline-none focus:bg-background/70 px-1.5 py-0.5 rounded-lg"
-        />
+        <div className="flex items-center gap-1">
+          <input
+            type="url"
+            value={val}
+            placeholder="https://..."
+            onChange={(e) => commitValue(e.target.value)}
+            className="flex-1 min-w-0 bg-transparent text-[12px] text-[#3b7a9e] underline-offset-2 outline-none focus:bg-background/70 px-1.5 py-0.5 rounded-lg"
+          />
+          {safeHref && (
+            <>
+              <UrlQuickPreviewButton url={safeHref} title={colDef.name} />
+              <a
+                href={safeHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={safeHref}
+                className="inline-flex items-center justify-center shrink-0 w-6 h-6 rounded-md text-[#3b7a9e] hover:bg-[#3b7a9e]/15 font-bold text-[12px] no-underline"
+              >
+                ↗
+              </a>
+            </>
+          )}
+        </div>
       </td>
     );
   }

@@ -16,6 +16,7 @@ import {
 } from '../../utils/liveMiniViews';
 import { formatEsArNumber } from '../../utils/numberFormat';
 import { toSafeExternalHref } from '../../utils/urlSafety';
+import { UrlQuickPreviewButton } from '../web/WebQuickPreviewContext';
 
 function formatDocPropValue(prop: CardProperty): string | null {
   if (prop.value === undefined || prop.value === null) return null;
@@ -534,7 +535,8 @@ export const LiveMiniCalendarView: React.FC<{
 export const LiveMiniGalleryView: React.FC<{
   cards: WeaveCardNode[];
   labelByKey: Map<string, CardLabelDef>;
-}> = ({ cards, labelByKey }) => {
+  readOnly?: boolean;
+}> = ({ cards, labelByKey, readOnly = false }) => {
   if (cards.length === 0) {
     return (
       <div style={{ padding: 12, fontSize: 11.5, color: 'var(--text-muted)' }}>
@@ -593,22 +595,71 @@ export const LiveMiniGalleryView: React.FC<{
                 {docAttachment.isPdf ? 'PDF' : 'DOC / LINK'}
               </span>
               {safeDocHref && (
-                <span style={{ fontSize: 10, fontWeight: 700, color: '#ee7c2b' }}>↗</span>
+                <div
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                >
+                  {!readOnly && (
+                    <UrlQuickPreviewButton
+                      url={safeDocHref}
+                      title={card.title || docAttachment.shortName}
+                    />
+                  )}
+                  <a
+                    href={safeDocHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={t('lienzo.live.openDoc')}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      color: '#ee7c2b',
+                      textDecoration: 'none',
+                      padding: '0 2px',
+                    }}
+                  >
+                    ↗
+                  </a>
+                </div>
               )}
             </div>
-            <div
-              style={{
-                fontSize: 10,
-                fontWeight: 600,
-                color: '#463f39',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-              title={docAttachment.shortName}
-            >
-              {docAttachment.shortName}
-            </div>
+            {safeDocHref ? (
+              <a
+                href={safeDocHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={docAttachment.shortName}
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                style={{
+                  fontSize: 10,
+                  fontWeight: 600,
+                  color: '#463f39',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                  textDecoration: 'none',
+                  display: 'block',
+                }}
+              >
+                {docAttachment.shortName}
+              </a>
+            ) : (
+              <div
+                style={{
+                  fontSize: 10,
+                  fontWeight: 600,
+                  color: '#463f39',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+                title={docAttachment.shortName}
+              >
+                {docAttachment.shortName}
+              </div>
+            )}
           </div>
         ) : null;
         return (
@@ -632,21 +683,7 @@ export const LiveMiniGalleryView: React.FC<{
                 />
               </div>
             ) : docHeaderBody ? (
-              safeDocHref ? (
-                <a
-                  href={safeDocHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={t('lienzo.live.openDoc')}
-                  onClick={(e) => e.stopPropagation()}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}
-                >
-                  {docHeaderBody}
-                </a>
-              ) : (
-                docHeaderBody
-              )
+              docHeaderBody
             ) : (
               <div style={{ height: 10, background: accent }} />
             )}
