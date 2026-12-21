@@ -4,11 +4,13 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { WorkspaceBanners } from './components/WorkspaceBanners';
 import { WorkspaceProvider } from './data/WorkspaceContext';
 import { t } from './i18n/es';
-import { HubPage } from './pages/HubPage';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 
 const LazyLandingPage = lazyWithRetry(() =>
   import('./pages/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const LazyHubPage = lazyWithRetry(() =>
+  import('./pages/HubPage').then((m) => ({ default: m.HubPage }))
 );
 const LazySpacePage = lazyWithRetry(() =>
   import('./pages/SpacePage').then((m) => ({ default: m.SpacePage }))
@@ -43,6 +45,7 @@ function AppRoutes() {
   const [routeRetryNonce, setRouteRetryNonce] = useState(0);
 
   const LandingPageComp = LazyLandingPage.getComponent(routeRetryNonce);
+  const HubPageComp = LazyHubPage.getComponent(routeRetryNonce);
   const SpacePageComp = LazySpacePage.getComponent(routeRetryNonce);
 
   return (
@@ -55,7 +58,7 @@ function AppRoutes() {
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<LandingPageComp />} />
-          <Route path="/hub" element={<HubPage />} />
+          <Route path="/hub" element={<HubPageComp />} />
           <Route path="/hilo/:id" element={<SpacePageComp />} />
           <Route path="/space/:id" element={<SpaceRedirect />} />
           <Route path="*" element={<Navigate to="/hub" replace />} />

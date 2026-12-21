@@ -793,6 +793,20 @@ export function captureCustomPatternFromWorkspace(
           ? { advancedMapFilterStatuses: [...o.advancedMapFilterStatuses] }
           : {}),
         ...(o.deckSubViews ? { deckSubViews: [...o.deckSubViews] } : {}),
+        ...(o.flowchartArrowDirs ? { flowchartArrowDirs: [...o.flowchartArrowDirs] } : {}),
+        ...(o.kanbanColumns
+          ? {
+              kanbanColumns: o.kanbanColumns.map((col) => ({
+                ...col,
+                cards: col.cards.map((c) => ({ ...c })),
+              })),
+            }
+          : {}),
+        ...(o.ganttTasks ? { ganttTasks: o.ganttTasks.map((t) => ({ ...t })) } : {}),
+        ...(o.hubRecords ? { hubRecords: o.hubRecords.map((r) => ({ ...r })) } : {}),
+        ...(o.calendarEvents ? { calendarEvents: o.calendarEvents.map((ev) => ({ ...ev })) } : {}),
+        ...(o.processNodes ? { processNodes: o.processNodes.map((pn) => ({ ...pn })) } : {}),
+        ...(o.processEdges ? { processEdges: o.processEdges.map((pe) => ({ ...pe })) } : {}),
         ...(o.chartSeriesLabels
           ? { chartSeriesLabels: [o.chartSeriesLabels[0], o.chartSeriesLabels[1]] }
           : {}),

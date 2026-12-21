@@ -1,7 +1,23 @@
 # Changelog — TRAMA (`trama-app`)
 
 Todos los cambios relevantes posteriores a `v1.0.0` están documentados en este archivo.
-TRAMA mantiene **retrocompatibilidad completa de respaldos (`schemaVersion = 1`)** desde `v1.0.0` hasta `v1.1.1`.
+TRAMA mantiene **retrocompatibilidad completa de respaldos (`schemaVersion = 1`)** desde `v1.0.0` en adelante.
+
+---
+
+## [`Unreleased`] — Posterior a `v1.1.1`
+
+### Agregado y Mejorado
+- **Tarjeta Web Expandible + Google Drive / Workspace y Vista Rápida (`6db58ec`):**
+  - Motor puro `src/utils/webEmbedResolver.ts` con auto-resolución para 11 proveedores (Google Drive archivos y carpetas `#grid`/`#list`, Google Docs y Sheets `/preview` + `/edit?rm=minimal` con `?gid=`/`#gid=`, Google Slides, Google Maps regional + zoom `z`, Figma, YouTube, Vimeo, Miro y PDF directo) + web estándar, validación estricta de esquemas y bloqueo `blockedSameOrigin`.
+  - Tarjeta `webpage` plegada por defecto al abrir un Hilo (`0 RAM`), separación estricta entre geometría proyectada (`projectWebpageObjectBounds`) y tamaño expandido persistido (`C-1`), proyección compacta en Portales estáticos del Entramado (`C-2`), escudo interactivo, modo `Solo marcador` (`webBookmarkOnly`) y `WebFocusModal` lazy vía `createPortal` con captura de teclado (`Shift + Espacio` / `Esc`, `C-3`).
+  - `UrlQuickPreviewButton` (SVG inline `14×14`) y `WebQuickPreviewProvider` en Tabla, Inspector de tarjeta, mini-Tabla viva, Galería PDF/URL, Tabla de Nudos y Tarjetas vivas.
+- **Crear Mapa Avanzado y Tarjeta Viva Enriquecida (`6db58ec`):**
+  - Motor puro `src/utils/advancedMapBuilder.ts`: conversión atómica en 1 `batch` (`Ctrl+Z`) de cualquier bloque `Mapa vivo` en 1 Marco contenedor (`advancedMapFrame`) + `N` tarjetas vivas (`hilo-card`) con detección de clusters de Tabla (`55×65 px`), BFS tolerante a ciclos, garantía de 0 solapamientos y sincronización manual estrictamente aditiva (`A-3`).
+  - `LiveHiloCardBody.tsx` conmutable entre Resumen y Editor scrolleable (`.lienzo-inner-scroll`) de propiedades y checklist con draft local + `useRegisterFlush`.
+- **Gobernanza magra, presupuesto de bundle y blindaje automatizado de contratos:**
+  - `HubPage` desacoplada con `lazyWithRetry` en `src/App.tsx` para reducir sustancialmente el peso del chunk inicial `index-*.js`.
+  - `GEMINI.md` simplificado exclusivamente a reglas activas e invariantes, plantillas versionadas en `docs/plans/` (`_PLANTILLA_TRIAGE.md` y `_PLANTILLA_PLAN.md`), matriz exhaustiva de portabilidad (`portabilityContract.test.ts` tipada sobre `keyof LienzoObject`) y suite `workflowStateE2E.test.ts`.
 
 ---
 
